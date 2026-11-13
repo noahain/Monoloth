@@ -1,0 +1,213 @@
+/* =============================================================
+   MONOLITH v3 — TOKEN LAYER
+   Structure and semantic aliases. Literal colours live in
+   colors.css; materials live in skins.css.
+   ============================================================= */
+
+:root {
+    /* ---------- semantic colour aliases ---------- */
+    --surface-canvas: var(--c-canvas);
+    --surface-pane: var(--c-pane);
+    --surface-raised: var(--c-raised);
+    --surface-overlay: var(--c-overlay);
+    --surface-sunken: var(--c-sunken);
+
+    --fill-subtle: var(--c-fill-subtle);
+    --fill: var(--c-fill);
+    --fill-hover: var(--c-fill-hover);
+    --fill-active: var(--c-fill-active);
+
+    --line-faint: var(--c-line-faint);
+    --line-subtle: var(--c-line-subtle);
+    --line-default: var(--c-line-default);
+    --line-strong: var(--c-line-strong);
+    --line-emphasis: var(--c-line-emphasis);
+
+    --fg-strong: var(--c-fg-strong);
+    --fg: var(--c-fg);
+    --fg-body: var(--c-fg-body);
+    --fg-muted: var(--c-fg-muted);
+    --fg-faint: var(--c-fg-faint);
+    --fg-disabled: var(--c-fg-disabled);
+
+    --accent: var(--c-accent);
+    --accent-hover: var(--c-accent-hover);
+    --accent-pressed: var(--c-accent-pressed);
+    --accent-text: var(--c-accent-text);
+    --accent-contrast: var(--c-accent-contrast);
+    --tint-accent: var(--c-tint-accent);
+
+    --accent-green: var(--c-accent-green);
+    --accent-green-hover: var(--c-accent-green-hover);
+    --accent-green-pressed: var(--c-accent-green-pressed);
+    --tint-green: var(--c-tint-green);
+    --green-contrast: var(--c-canvas);
+
+    --accent-red: var(--c-accent-red);
+    --accent-red-hover: var(--c-accent-red-hover);
+    --accent-red-pressed: var(--c-accent-red-pressed);
+    --tint-red: var(--c-tint-red);
+    --red-contrast: var(--c-canvas);
+
+    --accent-warning: var(--c-accent-warning);
+    --accent-warning-hover: var(--c-accent-warning-hover);
+    --accent-warning-pressed: var(--c-accent-warning-pressed);
+    --tint-warning: var(--c-tint-warning);
+    --warning-contrast: var(--c-canvas);
+
+    --accent-blue: var(--c-accent-blue);
+    --accent-blue-hover: var(--c-accent-blue-hover);
+    --accent-blue-pressed: var(--c-accent-blue-pressed);
+    --tint-blue: var(--c-tint-blue);
+    --blue-contrast: var(--c-canvas);
+
+    --accent-cyan: var(--c-accent-cyan);
+    --accent-purple: var(--c-accent-purple);
+
+    /* ---------- focus ---------- */
+    --focus-ring: var(--accent-text);
+    --focus-ring-offset: 1px;
+
+    /* ---------- chrome + floating surfaces ---------- */
+    --chrome-bg: var(--surface-canvas);
+    --chrome-line: var(--line-subtle);
+    --sidebar-bg: var(--chrome-bg);
+    --stage-bg: var(--chrome-bg);
+    --trail-bg: transparent;
+    --surface-bg: var(--surface-overlay);
+    --surface-line: var(--line-default);
+    --surface-shadow: 0 16px 40px var(--c-shadow-color);
+    --backdrop-bg: var(--c-backdrop);
+    --blur-overlay: 16px;
+    --menu-bg: var(--surface-overlay);
+    --menu-line: var(--line-default);
+
+    /* ---------- skin hooks ---------- */
+    --skin-window-backdrop: none;
+    --skin-overlay-backdrop: none;
+    --skin-chrome-sheen: none;
+    --skin-chrome-texture: none;
+    --skin-panel-sheen: none;
+    --skin-overlay-sheen: none;
+    --skin-texture: none;
+    --skin-edge: transparent;
+    --skin-highlight: transparent;
+    --skin-glow: transparent;
+    --skin-panel-shadow: none;
+    --skin-chrome-shadow: none;
+    --skin-text-halo: none;
+    --skin-button-sheen: none;
+    --skin-button-streak: none;
+    --skin-button-glow: none;
+    --skin-window-controls-bg: transparent;
+    --skin-window-controls-border: transparent;
+    --skin-window-controls-shadow: none;
+    --skin-tab-indicator: var(--fill-active);
+    --skin-seg-indicator: var(--fill-active);
+    --skin-dialog-bg: var(--surface-bg);
+    --skin-dialog-border: var(--surface-line);
+    --swatch-backdrop: linear-gradient(135deg, var(--surface-raised), var(--surface-canvas));
+
+    /* ---------- type ---------- */
+    --font-display: 'Bricolage Grotesk', 'Helvetica Neue', 'TeX Gyre Heros', Helvetica, Arial, sans-serif;
+    --font-sans: 'Helvetica Neue', 'TeX Gyre Heros', Helvetica, Arial, sans-serif;
+    --font-serif: 'Junicode', Georgia, serif;
+    --font-mono: 'JetBrains Mono', monospace;
+    --fw-regular: 400;
+    --fw-medium: 500;
+    --fw-semibold: 600;
+    --fw-bold: 700;
+
+    --fs-2xs: 0.5625rem;
+    --fs-xs: 0.625rem;
+    --fs-sm: 0.6875rem;
+    --fs-md: 0.75rem;
+    --fs-lg: 0.8125rem;
+    --fs-xl: 0.9375rem;
+    --fs-display: 4rem;
+    --lh-tight: 1.2;
+    --lh-body: 1.55;
+    --track-wide: 0.01em;
+    --track-wider: 0.02em;
+    --track-brand: 0.06em;
+
+    /* ---------- space ---------- */
+    --space-xs: 0.25rem;
+    --space-sm: 0.5rem;
+    --space-md: 0.75rem;
+    --space-lg: 1rem;
+    --space-xl: 1.25rem;
+    --space-2xl: 1.5rem;
+    --space-3xl: 2rem;
+    --gap-tooltip: 6px;
+    --offset-palette: 12vh;
+
+    /* ---------- radius ---------- */
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 16px;
+    --radius-xl: 22px;
+    --radius-pill: 999px;
+
+    /* ---------- sizing ---------- */
+    --h-titlebar: 34px;
+    --h-control: 26px;
+    --h-control-lg: 32px;
+    --h-search: 38px;
+    --h-row: 24px;
+    --h-sidebar-head: 30px;
+    --h-seg-item: 20px;
+    --indent: 12px;
+    --w-tab-max: 190px;
+    --w-chip-max: 220px;
+    --w-hex: 4.5em;
+    --h-chip: 16px;
+    --h-rule: 14px;
+    --w-sidebar: 264px;
+    --w-switch: 30px;
+    --h-switch: 17px;
+    --w-knob: 13px;
+    --w-knob-travel: 13px;
+    --w-tab-action: 14px;
+    --w-gutter: 34px;
+    --w-menu: 268px;
+    --w-menu-sm: 200px;
+    --w-modal: 680px;
+    --w-palette: 560px;
+    --w-tooltip: 260px;
+    --w-toast: 320px;
+    --w-trail: 197px;
+    --w-preview: 420px;
+    --w-caret: 7px;
+    --w-scrollbar: 8px;
+    --dot: 4px;
+    --icon-xs: 10px;
+    --icon-sm: 13px;
+    --icon-md: 15px;
+    --icon-lg: 18px;
+
+    /* ---------- motion ---------- */
+    --dur-fast: 100ms;
+    --dur: 150ms;
+    --dur-popover: 120ms;
+    --dur-slow: 250ms;
+    --dur-layout: 180ms;
+    --dur-structural: 160ms;
+    --dur-overlay: 160ms;
+    --dur-exit: 100ms;
+    --delay-tooltip: 350ms;
+    --delay-submenu: 120ms;
+    --dur-caret: 1.1s;
+    --ease: cubic-bezier(0.4, 0, 0.2, 1);
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --lift-popover: -4px;
+
+    /* ---------- layers ---------- */
+    --z-sticky: 100;
+    --z-chrome: 200;
+    --z-overlay: 1000;
+    --z-modal: 2000;
+    --z-tooltip: 3000;
+}

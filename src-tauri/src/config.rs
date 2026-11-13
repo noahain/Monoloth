@@ -143,6 +143,7 @@ fn sanitize_window_state(map: &mut Map<String, Value>) {
 }
 
 const GLOBAL_KEYS: &[&str] = &[
+    "theme", "session", "ui",
     "active_profile", "last_directory", "window_width", "window_height",
     "window_maximized", "fp_last_dir_bg_image", "fp_last_dir_choose",
     "use_custom_titlebar", "window_x", "window_y",

@@ -1552,6 +1552,12 @@
         if (_editingShortcutKey && shortcutEditMode && shortcutEditMode.style.display !== 'none') return;
         if (window.MonolithFilePicker && window.MonolithFilePicker.isActive()) return;
 
+        if (e.ctrlKey && e.shiftKey && e.altKey && (e.key === 'v' || e.key === 'V')) {
+            e.preventDefault();
+            window.location.href = 'v3.html';
+            return;
+        }
+
         if (window.MonolithShortcuts.shortcutMatches(e, window.MonolithShortcuts.getShortcut('command_palette'))) {
             e.preventDefault();
             if (window.MonolithPalette.isActive()) {

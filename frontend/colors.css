@@ -1,0 +1,94 @@
+/* =============================================================
+   MONOLITH v3 — COLOUR SETS
+   A colour set is a standalone single-mode palette. It owns the
+   raw --c-* values; the semantic layer in tokens.css aliases them.
+   ============================================================= */
+
+/* Derived values are shared by every set. A set changes the raw
+   colours; the ladders and tints follow automatically. A built-in
+   may still override any derived value after this block. */
+:root {
+    --c-fg-strong: var(--c-ink);
+    --c-fg: color-mix(in srgb, var(--c-ink) 95%, transparent);
+    --c-fg-body: color-mix(in srgb, var(--c-ink) 70%, transparent);
+    --c-fg-muted: color-mix(in srgb, var(--c-ink) 48%, transparent);
+    --c-fg-faint: color-mix(in srgb, var(--c-ink) 32%, transparent);
+    --c-fg-disabled: color-mix(in srgb, var(--c-ink) 20%, transparent);
+
+    --c-fill-subtle: color-mix(in srgb, var(--c-ink) 3%, transparent);
+    --c-fill: color-mix(in srgb, var(--c-ink) 5%, transparent);
+    --c-fill-hover: color-mix(in srgb, var(--c-ink) 8%, transparent);
+    --c-fill-active: color-mix(in srgb, var(--c-ink) 11%, transparent);
+
+    --c-line-faint: color-mix(in srgb, var(--c-ink) 5%, transparent);
+    --c-line-subtle: color-mix(in srgb, var(--c-ink) 7%, transparent);
+    --c-line-default: color-mix(in srgb, var(--c-ink) 10%, transparent);
+    --c-line-strong: color-mix(in srgb, var(--c-ink) 15%, transparent);
+    --c-line-emphasis: color-mix(in srgb, var(--c-ink) 22%, transparent);
+
+    --c-accent-hover: color-mix(in srgb, var(--c-accent) 85%, var(--c-ink));
+    --c-accent-pressed: color-mix(in srgb, var(--c-accent) 85%, black);
+    --c-accent-text: color-mix(in srgb, var(--c-accent) 70%, var(--c-ink));
+    --c-tint-accent: color-mix(in srgb, var(--c-accent) 16%, transparent);
+
+    --c-accent-green-hover: color-mix(in srgb, var(--c-accent-green) 85%, var(--c-ink));
+    --c-accent-green-pressed: color-mix(in srgb, var(--c-accent-green) 85%, black);
+    --c-tint-green: color-mix(in srgb, var(--c-accent-green) 16%, transparent);
+
+    --c-accent-red-hover: color-mix(in srgb, var(--c-accent-red) 85%, var(--c-ink));
+    --c-accent-red-pressed: color-mix(in srgb, var(--c-accent-red) 85%, black);
+    --c-tint-red: color-mix(in srgb, var(--c-accent-red) 16%, transparent);
+
+    --c-accent-warning-hover: color-mix(in srgb, var(--c-accent-warning) 85%, var(--c-ink));
+    --c-accent-warning-pressed: color-mix(in srgb, var(--c-accent-warning) 85%, black);
+    --c-tint-warning: color-mix(in srgb, var(--c-accent-warning) 16%, transparent);
+
+    --c-accent-blue-hover: color-mix(in srgb, var(--c-accent-blue) 85%, var(--c-ink));
+    --c-accent-blue-pressed: color-mix(in srgb, var(--c-accent-blue) 85%, black);
+    --c-tint-blue: color-mix(in srgb, var(--c-accent-blue) 16%, transparent);
+
+    --c-accent-purple: var(--c-accent);
+    --c-accent-cyan: color-mix(in srgb, var(--c-accent-blue) 60%, var(--c-accent-green));
+}
+
+/* Graphite is the built-in dark set and the default before JS runs. */
+:root {
+    color-scheme: dark;
+
+    --c-ink: #ffffff;
+
+    --c-canvas: #1b1a19;
+    --c-pane: #202020;
+    --c-raised: #262626;
+    --c-overlay: #353535;
+    --c-sunken: #141414;
+
+    --c-accent: #746e87;
+    --c-accent-green: #8ca38e;
+    --c-accent-red: #b57a7a;
+    --c-accent-warning: #c2a06e;
+    --c-accent-blue: #7e93ad;
+
+    --c-accent-contrast: #f4f4f3;
+    --c-shadow-color: rgb(0 0 0 / 0.50);
+    --c-backdrop: rgb(0 0 0 / 0.58);
+}
+
+/* The curated Graphite accent states, kept exact. These must not
+   leak into custom sets, so they only match graphite or no set. */
+[data-colors="graphite"],
+:root:not([data-colors]) {
+    --c-accent-hover: #857fa0;
+    --c-accent-pressed: #615b73;
+    --c-accent-text: #9a94b4;
+    --c-accent-green-hover: #9cb49e;
+    --c-accent-green-pressed: #76907a;
+    --c-accent-red-hover: #c48c8c;
+    --c-accent-red-pressed: #9b6363;
+    --c-accent-warning-hover: #d1b083;
+    --c-accent-warning-pressed: #a8875a;
+    --c-accent-blue-hover: #91a6bf;
+    --c-accent-blue-pressed: #6a7f99;
+    --c-accent-cyan: #7fa3a3;
+    --c-accent-purple: var(--c-accent);
+}

@@ -1,0 +1,885 @@
+/* =============================================================
+   MONOLITH v3 — APP SHELL
+   Window chrome, sidebar, and the split-group stage.
+   Tokens only.
+   ============================================================= */
+
+.app {
+    position: relative;
+    display: grid;
+    grid-template-rows: 1fr;
+    height: 100%;
+    min-height: 0;
+    background-color: var(--surface-canvas);
+}
+
+/* -------------------------------------------------------------
+   sidebar lead — the titlebar's left cell, now the sidebar's
+   first row. Same height as every group's tab bar, so the whole
+   thing reads as one horizontal band.
+   ------------------------------------------------------------- */
+
+.sidebar__lead {
+    position: relative;
+    z-index: var(--z-chrome);
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-width: 0;
+    padding: 0 var(--space-xs);
+    user-select: none;
+}
+
+.app.is-collapsed .sidebar__acts {
+    display: none;
+}
+
+/* the collapse button detaches from the sidebar and rides in the
+   first group's tab bar once the sidebar is gone */
+.collapse-slot {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    flex: 0 0 auto;
+}
+
+.collapse-slot__rule {
+    display: none;
+    width: 1px;
+    height: var(--h-rule);
+    background: var(--line-default);
+}
+
+.collapse-slot.is-detached .collapse-slot__rule {
+    display: block;
+}
+
+/* -------------------------------------------------------------
+   app trail — app actions and window controls, pinned to the
+   top right of the stage, over the last group's tab bar
+   ------------------------------------------------------------- */
+
+.app-trail {
+    position: absolute;
+    top: 0;
+    right: var(--space-xs);
+    z-index: var(--z-chrome);
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    height: var(--h-titlebar);
+    user-select: none;
+    background: var(--trail-bg);
+}
+
+.window-controls {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+}
+
+.app-rule {
+    width: 1px;
+    height: var(--h-rule);
+    flex: 0 0 auto;
+    margin: 0 var(--space-xs);
+    background: var(--line-default);
+}
+
+/* -------------------------------------------------------------
+   workspace chip + menu
+   ------------------------------------------------------------- */
+
+.ws {
+    position: relative;
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.ws-chip {
+    max-width: var(--w-chip-max);
+}
+
+.ws-menu {
+    position: absolute;
+    top: calc(100% + var(--space-xs));
+    left: 0;
+    z-index: var(--z-modal);
+    width: var(--w-menu);
+    padding: var(--space-xs);
+    border: 1px solid var(--menu-line);
+    border-radius: var(--radius-sm);
+    background: var(--menu-bg);
+    box-shadow: var(--surface-shadow);
+}
+
+.ws-menu__group {
+    padding: var(--space-xs) 0;
+}
+
+.ws-menu__group + .ws-menu__group {
+    border-top: 1px solid var(--line-faint);
+}
+
+.ws-menu__item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    width: 100%;
+    height: var(--h-row);
+    padding: 0 var(--space-sm);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--fg-body);
+    font-family: var(--font-mono);
+    font-size: var(--fs-md);
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.ws-menu__item:hover {
+    background: var(--fill-hover);
+    color: var(--fg-strong);
+}
+
+.ws-menu__item.is-current {
+    color: var(--fg-strong);
+}
+
+.ws-menu__path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: var(--fs-2xs);
+    color: var(--fg-faint);
+}
+
+.new-menu {
+    position: fixed;
+    z-index: var(--z-modal);
+    width: var(--w-menu-sm);
+}
+
+.ws-menu__trail {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    color: var(--fg-faint);
+}
+
+.agent-menu__row {
+    position: relative;
+}
+
+.agent-menu__pick {
+    padding-right: var(--space-2xl);
+}
+
+.agent-menu__row:hover .agent-menu__pick {
+    background: var(--fill-hover);
+    color: var(--fg-strong);
+}
+
+.agent-menu__star {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: grid;
+    place-items: center;
+    width: var(--h-row);
+    height: var(--h-row);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--fg-faint);
+    opacity: 0;
+    pointer-events: none;
+    cursor: pointer;
+    transition: color var(--dur) var(--ease), opacity var(--dur-fast) var(--ease);
+}
+
+.agent-menu__row:hover .agent-menu__star,
+.agent-menu__row:focus-within .agent-menu__star {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.agent-menu__star:hover {
+    color: var(--fg-muted);
+}
+
+.agent-menu__star.is-default {
+    color: var(--accent-text);
+}
+
+.agent-menu__star.is-default .i {
+    fill: currentColor;
+}
+
+.ws-menu,
+.new-menu {
+    transform-origin: top left;
+    transition: opacity var(--dur-popover) var(--ease-out), transform var(--dur-popover) var(--ease-out);
+}
+
+.ws-menu.is-entering,
+.new-menu.is-entering,
+.ws-menu.is-leaving,
+.new-menu.is-leaving {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.98);
+}
+
+.ws-menu.is-leaving,
+.new-menu.is-leaving {
+    transition-duration: var(--dur-exit);
+}
+
+/* -------------------------------------------------------------
+   work area
+   ------------------------------------------------------------- */
+
+.work {
+    display: grid;
+    grid-template-columns: var(--w-sidebar) 1fr;
+    min-height: 0;
+    transition: grid-template-columns var(--dur-layout) var(--ease-in-out);
+}
+
+.work.is-collapsed {
+    grid-template-columns: 0 1fr;
+}
+
+.work.is-collapsed .sidebar {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--dur-fast) var(--ease), visibility 0s linear var(--dur-layout);
+}
+
+/* -------------------------------------------------------------
+   sidebar
+   ------------------------------------------------------------- */
+
+.sidebar {
+    position: relative;
+    z-index: var(--z-chrome);
+    display: grid;
+    grid-template-rows: var(--h-titlebar) 1fr auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: visible;
+    background: var(--sidebar-bg);
+    transition: opacity var(--dur-fast) var(--ease), visibility 0s linear 0s;
+}
+
+.sidebar__acts {
+    display: flex;
+    gap: 1px;
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+
+.sidebar__body {
+    min-height: 0;
+    overflow: auto;
+    padding: var(--space-xs);
+}
+
+.sidebar__foot {
+    padding: var(--space-xs);
+    border-top: 1px solid var(--line-faint);
+}
+
+/* -------------------------------------------------------------
+   stage — one or more split groups
+   ------------------------------------------------------------- */
+
+.stage {
+    position: relative;
+    display: flex;
+    flex-direction: row;
+    gap: var(--space-xs);
+    min-width: 0;
+    min-height: 0;
+    background: var(--stage-bg);
+}
+
+/* a nested split; the stage is the root row */
+.split {
+    display: flex;
+    flex: 1 1 0;
+    gap: var(--space-xs);
+    min-width: 0;
+    min-height: 0;
+}
+
+.split[data-dir="row"] {
+    flex-direction: row;
+}
+
+.split[data-dir="column"] {
+    flex-direction: column;
+}
+
+.group {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+}
+
+.group__bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    height: var(--h-titlebar);
+    padding: 0 var(--space-xs);
+    min-width: 0;
+}
+
+/* the group under the app trail reserves space for the window controls */
+.group.is-trail .group__bar {
+    padding-right: var(--w-trail);
+}
+
+.group__bar .tabs {
+    flex: 0 1 auto;
+}
+
+.group__spacer {
+    flex: 1 1 auto;
+    min-width: var(--space-xs);
+}
+
+/* the surface is a card that rounds into the chrome on all sides */
+.group__host {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--surface-pane);
+    border-radius: var(--radius-sm);
+}
+
+.surface {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.surface[hidden] {
+    display: none;
+}
+
+/* -------------------------------------------------------------
+   drop targets
+   ------------------------------------------------------------- */
+
+.is-drop {
+    box-shadow: inset 0 0 0 1px var(--accent);
+    border-radius: var(--radius-sm);
+}
+
+/* -------------------------------------------------------------
+   scrollbars — thin, theme-aware, never the OS default
+   ------------------------------------------------------------- */
+
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+}
+
+::-webkit-scrollbar {
+    width: var(--w-scrollbar);
+    height: var(--w-scrollbar);
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--line-subtle);
+    border-radius: var(--radius-pill);
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--line-strong);
+}
+
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+/* -------------------------------------------------------------
+   terminal
+   ------------------------------------------------------------- */
+
+.term {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: var(--space-lg) var(--space-xl);
+    overflow: auto;
+    font-family: var(--font-mono);
+    font-size: var(--fs-md);
+    line-height: 1.7;
+    color: var(--fg-body);
+    white-space: pre-wrap;
+    tab-size: 4;
+}
+
+.term--agent {
+    padding-top: var(--space-2xl);
+}
+
+.term__dim {
+    color: var(--fg-faint);
+}
+
+.term__faint {
+    color: var(--fg-disabled);
+}
+
+.term__accent {
+    color: var(--accent);
+}
+
+.term__ok {
+    color: var(--accent-green);
+}
+
+.term__bad {
+    color: var(--accent-red);
+}
+
+.term__path {
+    color: var(--accent-blue);
+}
+
+.term__bar {
+    display: flex;
+    gap: var(--space-xl);
+    padding: var(--space-sm) var(--space-xl);
+    border-top: 1px solid var(--line-faint);
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    color: var(--fg-faint);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.term__bar > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.term__bar b {
+    font-weight: 500;
+    color: var(--fg-muted);
+}
+
+.caret {
+    display: inline-block;
+    width: var(--w-caret);
+    height: 1em;
+    margin-left: 1px;
+    vertical-align: text-bottom;
+    background: var(--fg-body);
+    animation: caretBlink var(--dur-caret) steps(1) infinite;
+}
+
+@keyframes caretBlink {
+    50% {
+        opacity: 0;
+    }
+}
+
+/* -------------------------------------------------------------
+   code viewer
+   ------------------------------------------------------------- */
+
+.code {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--space-md) 0;
+    font-family: var(--font-mono);
+    font-size: var(--fs-md);
+    line-height: 1.65;
+    color: var(--fg-body);
+}
+
+.code__line {
+    display: flex;
+    gap: var(--space-md);
+    padding: 0 var(--space-xl) 0 var(--space-sm);
+}
+
+.code__line:hover {
+    background: var(--fill-subtle);
+}
+
+.code__ln {
+    width: var(--w-gutter);
+    flex: 0 0 auto;
+    text-align: right;
+    color: var(--fg-disabled);
+    user-select: none;
+}
+
+.code__src {
+    white-space: pre;
+}
+
+.diff__bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-md);
+    border-bottom: 1px solid var(--line-faint);
+    color: var(--fg-muted);
+}
+
+.diff__path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: var(--fs-sm);
+}
+
+.diff__meta {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: var(--fs-2xs);
+}
+
+.diff__add {
+    color: var(--accent-green);
+}
+
+.diff__del {
+    color: var(--accent-red);
+}
+
+.diff-code .code__line {
+    gap: var(--space-xs);
+}
+
+.diff__sign {
+    width: var(--space-md);
+    flex: 0 0 auto;
+    text-align: center;
+    color: var(--fg-disabled);
+    user-select: none;
+}
+
+.code__line--add {
+    background: var(--tint-green);
+    box-shadow: inset 2px 0 0 var(--accent-green);
+}
+
+.code__line--add .diff__sign {
+    color: var(--accent-green);
+}
+
+.diff-code .code__line--add:hover {
+    background: var(--tint-green);
+}
+
+.code__line--del {
+    background: var(--tint-red);
+    box-shadow: inset 2px 0 0 var(--accent-red);
+}
+
+.code__line--del .diff__sign {
+    color: var(--accent-red);
+}
+
+.diff-code .code__line--del:hover {
+    background: var(--tint-red);
+}
+
+.code__line--hunk {
+    margin: var(--space-xs) 0;
+    background: var(--fill-subtle);
+}
+
+.code__line--hunk .code__src {
+    color: var(--accent-blue);
+}
+
+.diff-code .code__line--hunk:hover {
+    background: var(--fill-subtle);
+}
+
+.tok-kw {
+    color: var(--accent-purple);
+}
+
+.tok-fn {
+    color: var(--accent-blue);
+}
+
+.tok-str {
+    color: var(--accent-green);
+}
+
+.tok-num {
+    color: var(--accent-warning);
+}
+
+.tok-cmt {
+    color: var(--fg-faint);
+}
+
+/* -------------------------------------------------------------
+   browser surface
+   ------------------------------------------------------------- */
+
+.browser__bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
+    border-bottom: 1px solid var(--line-faint);
+}
+
+.browser__addr {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    flex: 1;
+    min-width: 0;
+    height: var(--h-control);
+    padding: 0 var(--space-sm);
+    border: 1px solid var(--line-default);
+    border-radius: var(--radius-sm);
+    background: var(--fill);
+    color: var(--fg);
+    font-size: var(--fs-md);
+}
+
+.browser__addr span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.browser__view {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    place-content: center;
+    gap: var(--space-md);
+    justify-items: center;
+    padding: var(--space-3xl);
+    background: var(--surface-raised);
+    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+
+.browser__card {
+    width: var(--w-preview);
+    max-width: 100%;
+    padding: var(--space-xl);
+    border: 1px solid var(--line-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--surface-canvas);
+    text-align: center;
+}
+
+/* -------------------------------------------------------------
+   git view
+   ------------------------------------------------------------- */
+
+.row[data-change] {
+    cursor: pointer;
+}
+
+.row[data-change] .row__name {
+    min-width: 0;
+}
+
+.row[data-change] .row__meta {
+    flex: 0 0 auto;
+    margin-left: 0;
+}
+
+.row[data-change] .check {
+    margin-left: auto;
+}
+
+.git__section {
+    padding: var(--space-sm) 0 var(--space-xs);
+}
+
+.git__head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: 0 var(--space-sm) var(--space-xs);
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-semibold);
+    letter-spacing: normal;
+    color: var(--fg-muted);
+}
+
+.git__count {
+    margin-left: auto;
+    color: var(--fg-disabled);
+}
+
+.commit {
+    display: grid;
+    gap: 1px;
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: var(--radius-sm);
+}
+
+.commit:hover {
+    background: var(--fill-hover);
+}
+
+.commit__msg {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-md);
+    color: var(--fg-body);
+}
+
+.commit__meta {
+    display: flex;
+    gap: var(--space-sm);
+    font-family: var(--font-mono);
+    font-size: var(--fs-2xs);
+    color: var(--fg-faint);
+}
+
+/* -------------------------------------------------------------
+   git commit panel
+   ------------------------------------------------------------- */
+
+.git-commit {
+    flex: 0 0 auto;
+    padding: var(--space-sm);
+    border-top: 1px solid var(--line-faint);
+}
+
+.git-commit__box {
+    display: grid;
+    gap: var(--space-xs);
+    padding: var(--space-sm) var(--space-md) var(--space-xs);
+    border: 1px solid var(--line-default);
+    border-radius: var(--radius-md);
+    background: var(--surface-pane);
+    transition: border-color var(--dur) var(--ease);
+}
+
+.git-commit__box:focus-within {
+    border-color: var(--accent);
+}
+
+.git-commit__input {
+    width: 100%;
+    height: var(--space-3xl);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: var(--fs-sm);
+    line-height: var(--lh-body);
+    resize: none;
+    outline: none;
+}
+
+.git-commit__input::placeholder {
+    color: var(--fg-faint);
+}
+
+.git-commit__hint {
+    font-family: var(--font-mono);
+    font-size: var(--fs-2xs);
+    color: var(--fg-faint);
+}
+
+.git-commit__status {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-xs) 0;
+    font-size: var(--fs-xs);
+    color: var(--fg-muted);
+}
+
+.git-commit__status.is-staged {
+    color: var(--fg-body);
+}
+
+.git-commit__branch {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: var(--fs-2xs);
+    color: var(--fg-faint);
+}
+
+.git-commit__actions {
+    display: flex;
+    gap: var(--space-xs);
+}
+
+.git-commit__actions .btn {
+    flex: 1;
+}
+
+/* -------------------------------------------------------------
+   empty stage
+   ------------------------------------------------------------- */
+
+.stage-empty {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-sticky);
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: var(--space-md);
+    background: var(--surface-pane);
+    border-radius: var(--radius-sm);
+    color: var(--fg-muted);
+    font-size: var(--fs-sm);
+    letter-spacing: normal;
+}
+
+.stage-empty[hidden] {
+    display: none;
+}
+
+.stage-empty__actions {
+    display: flex;
+    gap: var(--space-sm);
+    margin-top: var(--space-xs);
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.stage-empty__hint {
+    font-size: var(--fs-2xs);
+    letter-spacing: var(--track-wide);
+    color: var(--fg-faint);
+    text-transform: none;
+}

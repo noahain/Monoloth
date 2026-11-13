@@ -1,0 +1,770 @@
+/* =============================================================
+   MONOLITH v3 — SKINS
+   A skin owns how the colour set composites: opacity, blur,
+   sheen, texture, edges, and shadows. Components only read the
+   semantic tokens and the --skin-* hooks.
+   ============================================================= */
+
+/* -------------------------------------------------------------
+   shared material application
+   ------------------------------------------------------------- */
+
+.app {
+    background-color: var(--surface-canvas);
+    background-image: var(--skin-texture);
+    -webkit-backdrop-filter: var(--skin-window-backdrop);
+    backdrop-filter: var(--skin-window-backdrop);
+}
+
+.sidebar {
+    background: var(--sidebar-bg);
+    box-shadow: var(--skin-chrome-shadow);
+}
+
+.sidebar::after {
+    content: "";
+    position: absolute;
+    top: var(--h-titlebar);
+    right: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--skin-edge);
+    pointer-events: none;
+}
+
+.stage {
+    background: var(--stage-bg);
+}
+
+.app-trail {
+    background: var(--trail-bg);
+}
+
+.sidebar__lead {
+    background-image: var(--skin-chrome-texture), var(--skin-chrome-sheen);
+}
+
+.group__bar {
+    background-color: var(--sidebar-bg);
+    background-image: var(--skin-chrome-texture), var(--skin-chrome-sheen);
+}
+
+.group__host {
+    background-image: var(--skin-panel-sheen);
+    box-shadow: var(--skin-panel-shadow);
+}
+
+.ws-menu,
+.new-menu,
+.toast,
+.tip {
+    -webkit-backdrop-filter: var(--skin-overlay-backdrop);
+    backdrop-filter: var(--skin-overlay-backdrop);
+    background-image: var(--skin-overlay-sheen);
+}
+
+dialog.modal,
+dialog.palette {
+    background-image: var(--skin-overlay-sheen);
+}
+
+[data-skin="glass"] dialog.modal,
+[data-skin="glass"] dialog.palette {
+    -webkit-backdrop-filter: var(--skin-overlay-backdrop);
+    backdrop-filter: var(--skin-overlay-backdrop);
+    box-shadow:
+        0 16px 48px rgb(0 0 0 / 0.4),
+        0 0 0 1px color-mix(in srgb, var(--c-ink) 5%, transparent),
+        inset 0 1px 0 var(--skin-highlight);
+}
+
+[data-skin="glass"] dialog.modal {
+    border-radius: var(--radius-lg);
+    box-shadow:
+        0 24px 80px rgb(0 0 0 / 0.45),
+        0 0 0 1px color-mix(in srgb, var(--c-ink) 5%, transparent),
+        inset 0 1px 0 var(--skin-highlight);
+}
+
+[data-skin="glass"] dialog.palette {
+    border-radius: 12px;
+}
+
+[data-skin="glass"] dialog.palette::backdrop {
+    background: rgb(0 0 0 / 0.35);
+}
+
+/* -------------------------------------------------------------
+   solid — the current look
+   ------------------------------------------------------------- */
+
+[data-skin="solid"] {
+    --skin-window-backdrop: none;
+    --skin-overlay-backdrop: none;
+    --skin-chrome-sheen: none;
+    --skin-chrome-texture: none;
+    --skin-panel-sheen: none;
+    --skin-overlay-sheen: none;
+    --skin-texture: none;
+    --skin-edge: transparent;
+    --skin-highlight: transparent;
+    --skin-glow: transparent;
+    --skin-panel-shadow: none;
+    --skin-chrome-shadow: none;
+    --skin-text-halo: none;
+    --skin-button-sheen: none;
+    --skin-button-streak: none;
+    --skin-button-glow: none;
+    --skin-window-controls-bg: transparent;
+    --skin-window-controls-border: transparent;
+    --skin-window-controls-shadow: none;
+    --skin-tab-indicator: var(--fill-active);
+    --skin-seg-indicator: var(--fill-active);
+}
+
+/* -------------------------------------------------------------
+   transparent — solid surfaces at reduced opacity
+   ------------------------------------------------------------- */
+
+[data-skin="transparent"] {
+    --surface-canvas: transparent;
+    --chrome-bg: transparent;
+    --sidebar-bg: color-mix(in srgb, var(--c-canvas) 62%, transparent);
+    --stage-bg: transparent;
+    --surface-pane: color-mix(in srgb, var(--c-pane) 68%, transparent);
+    --surface-raised: color-mix(in srgb, var(--c-raised) 68%, transparent);
+    --surface-overlay: color-mix(in srgb, var(--c-overlay) 94%, transparent);
+    --surface-bg: color-mix(in srgb, var(--c-overlay) 95%, transparent);
+    --menu-bg: color-mix(in srgb, var(--c-overlay) 95%, transparent);
+    --surface-line: var(--skin-edge);
+    --menu-line: var(--skin-edge);
+
+    --skin-window-backdrop: none;
+    --skin-overlay-backdrop: none;
+    --skin-chrome-sheen: none;
+    --skin-chrome-texture: none;
+    --skin-panel-sheen: none;
+    --skin-overlay-sheen: none;
+    --skin-texture: none;
+    --skin-edge: color-mix(in srgb, var(--c-ink) 8%, transparent);
+    --skin-highlight: transparent;
+    --skin-glow: transparent;
+    --skin-panel-shadow: inset 0 0 0 1px var(--skin-edge);
+    --skin-chrome-shadow: none;
+    --skin-text-halo: none;
+    --skin-button-sheen: none;
+    --skin-button-streak: none;
+    --skin-button-glow: none;
+    --skin-window-controls-bg: transparent;
+    --skin-window-controls-border: transparent;
+    --skin-window-controls-shadow: none;
+    --skin-tab-indicator: var(--fill-active);
+    --skin-seg-indicator: var(--fill-active);
+}
+
+/* -------------------------------------------------------------
+   acrylic — mica-style wallpaper tint, soft blur, grain
+   ------------------------------------------------------------- */
+
+[data-skin="acrylic"] {
+    --surface-canvas: color-mix(in srgb, var(--c-canvas) 20%, transparent);
+    --chrome-bg: transparent;
+    --sidebar-bg: color-mix(in srgb, var(--c-canvas) 78%, transparent);
+    --stage-bg: transparent;
+    --surface-pane: color-mix(in srgb, var(--c-pane) 88%, transparent);
+    --surface-raised: color-mix(in srgb, var(--c-raised) 86%, transparent);
+    --surface-overlay: color-mix(in srgb, var(--c-overlay) 96%, transparent);
+    --surface-bg: color-mix(in srgb, var(--c-overlay) 97%, transparent);
+    --menu-bg: color-mix(in srgb, var(--c-overlay) 97%, transparent);
+    --surface-line: var(--skin-edge);
+    --menu-line: var(--skin-edge);
+    --surface-shadow: 0 25px 58px rgb(0 0 0 / 0.35), 0 0 16px rgb(0 0 0 / 0.22);
+
+    --skin-window-backdrop: blur(34px) saturate(1.1);
+    --skin-overlay-backdrop: blur(24px) saturate(1.1);
+    --skin-chrome-sheen: none;
+    --skin-chrome-texture: none;
+    --skin-panel-sheen: none;
+    --skin-overlay-sheen: linear-gradient(to bottom,
+            color-mix(in srgb, var(--c-ink) 4%, transparent),
+            transparent 35%);
+    --skin-texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+    --skin-edge: color-mix(in srgb, var(--c-ink) 9%, transparent);
+    --skin-highlight: color-mix(in srgb, var(--c-ink) 12%, transparent);
+    --skin-glow: transparent;
+    --skin-panel-shadow: inset 0 0 0 1px var(--skin-edge), 0 8px 24px rgb(0 0 0 / 0.18);
+    --skin-chrome-shadow: none;
+    --skin-text-halo: none;
+    --skin-button-sheen: none;
+    --skin-button-streak: none;
+    --skin-button-glow: none;
+    --skin-window-controls-bg: transparent;
+    --skin-window-controls-border: transparent;
+    --skin-window-controls-shadow: none;
+    --skin-tab-indicator: var(--fill-active);
+    --skin-seg-indicator: var(--fill-active);
+}
+
+/* -------------------------------------------------------------
+   aero — vista glass: vivid tint, gloss, capsule controls
+   ------------------------------------------------------------- */
+
+[data-skin="aero"] {
+    --w-trail: 216px;
+    --surface-canvas: hsl(from var(--c-accent) h calc(s * 1.4) calc(l * 0.8) / 0.18);
+    --chrome-bg: transparent;
+    --sidebar-bg: hsl(from var(--c-accent) h calc(s * 1.6) calc(l * 1.15) / 0.66);
+    --stage-bg: transparent;
+    --surface-pane: color-mix(in srgb, var(--c-pane) 90%, transparent);
+    --surface-raised: color-mix(in srgb, var(--c-raised) 88%, transparent);
+    --surface-overlay: hsl(from var(--c-accent) h calc(s * 1.6) calc(l * 0.74) / 0.9);
+    --surface-bg: hsl(from var(--c-accent) h calc(s * 1.6) calc(l * 0.68) / 0.94);
+    --menu-bg: hsl(from var(--c-accent) h calc(s * 1.7) calc(l * 0.7) / 0.9);
+    --surface-line: hsl(from var(--c-accent) h calc(s * 1.2) 80% / 0.24);
+    --menu-line: hsl(from var(--c-accent) h calc(s * 1.2) 80% / 0.34);
+    --surface-shadow: 0 18px 44px rgb(0 0 0 / 0.42), 0 0 26px var(--skin-glow);
+    --skin-dialog-bg: hsl(from var(--c-accent) h calc(s * 1.7) calc(l * 0.64) / 0.95);
+    --skin-dialog-border: hsl(from var(--c-accent) h calc(s * 1.2) 78% / 0.38);
+    --backdrop-bg: hsl(from var(--c-accent) h calc(s * 2) 14% / 0.55);
+    --blur-overlay: 8px;
+
+    --skin-window-backdrop: blur(18px) saturate(1.9);
+    --skin-overlay-backdrop: blur(18px) saturate(1.9);
+    --skin-chrome-sheen:
+        linear-gradient(104deg,
+            transparent 26%,
+            hsl(from var(--c-accent) h calc(s * 0.8) 88% / 0.12) 42%,
+            hsl(from var(--c-accent) h calc(s * 0.8) 86% / 0.02) 50%,
+            transparent 64%),
+        linear-gradient(to bottom,
+            hsl(from var(--c-accent) h calc(s * 0.8) 90% / 0.2),
+            hsl(from var(--c-accent) h calc(s * 0.8) 82% / 0.06) 46%,
+            transparent 62%),
+        linear-gradient(to bottom,
+            color-mix(in srgb, white 5%, transparent),
+            color-mix(in srgb, black 12%, transparent));
+    --skin-chrome-texture: repeating-linear-gradient(108deg,
+            color-mix(in srgb, white 4%, transparent) 0 1px,
+            transparent 1px 5px);
+    --skin-panel-sheen: linear-gradient(to bottom,
+            color-mix(in srgb, white 6%, transparent),
+            transparent 40%);
+    --skin-overlay-sheen: linear-gradient(to bottom,
+            color-mix(in srgb, white 14%, transparent),
+            transparent 42%);
+    --skin-texture: none;
+    --skin-edge: hsl(from var(--c-accent) h calc(s * 1.2) 14% / 0.5);
+    --skin-highlight: color-mix(in srgb, white 92%, transparent);
+    --skin-glow: hsl(from var(--c-accent) h calc(s * 1.6) 52% / 0.18);
+    --skin-panel-shadow:
+        inset 0 0 0 1px var(--skin-highlight),
+        inset 0 0 26px color-mix(in srgb, white 10%, transparent),
+        0 0 0 1px var(--skin-edge),
+        0 8px 24px rgb(0 0 0 / 0.22);
+    --skin-chrome-shadow: none;
+    --skin-text-halo:
+        0 1px 1px hsl(from var(--c-accent) h 45% 12% / 0.45),
+        0 0 4px hsl(from var(--c-accent) h 45% 12% / 0.28);
+    --skin-button-sheen: linear-gradient(to bottom,
+            color-mix(in srgb, white 62%, transparent),
+            color-mix(in srgb, white 8%, transparent));
+    --skin-button-streak: linear-gradient(120deg,
+            transparent 30%,
+            color-mix(in srgb, white 30%, transparent) 45%,
+            color-mix(in srgb, white 4%, transparent) 55%,
+            transparent 70%);
+    --skin-button-glow: radial-gradient(farthest-corner at bottom center,
+            color-mix(in srgb, white 55%, transparent),
+            transparent);
+    --skin-window-controls-bg: linear-gradient(to bottom,
+            color-mix(in srgb, white 58%, transparent),
+            color-mix(in srgb, white 24%, transparent) 46%,
+            color-mix(in srgb, black 10%, transparent) 50%,
+            color-mix(in srgb, black 10%, transparent) 78%,
+            color-mix(in srgb, white 42%, transparent));
+    --skin-window-controls-border: color-mix(in srgb, black 35%, transparent);
+    --skin-window-controls-shadow:
+        inset 0 1px 0 color-mix(in srgb, white 90%, transparent),
+        inset 1px 0 0 color-mix(in srgb, white 60%, transparent),
+        inset -1px 0 0 color-mix(in srgb, white 60%, transparent);
+    --skin-tab-indicator:
+        linear-gradient(to bottom,
+            color-mix(in srgb, white 55%, transparent),
+            transparent 48%),
+        linear-gradient(to bottom,
+            hsl(from var(--c-accent) h calc(s * 1.4) 97% / 0.9),
+            hsl(from var(--c-accent) h calc(s * 1.4) 89% / 0.9));
+    --skin-seg-indicator:
+        linear-gradient(to bottom,
+            color-mix(in srgb, white 50%, transparent),
+            transparent 48%),
+        hsl(from var(--c-accent) h calc(s * 1.4) 93% / 0.88);
+}
+
+/* -------------------------------------------------------------
+   glass — v2 frosted glass: light tint, 24px blur, hairline
+   edge, one raised highlight on overlays
+   ------------------------------------------------------------- */
+
+[data-skin="glass"] {
+    --surface-canvas: color-mix(in srgb, var(--c-canvas) 8%, transparent);
+    --chrome-bg: transparent;
+    --sidebar-bg: color-mix(in srgb, var(--c-ink) 6%, transparent);
+    --stage-bg: transparent;
+    --surface-pane: color-mix(in srgb, var(--c-pane) 55%, transparent);
+    --surface-raised: color-mix(in srgb, var(--c-raised) 52%, transparent);
+    --surface-overlay: color-mix(in srgb, var(--c-ink) 14%, transparent);
+    --surface-bg: color-mix(in srgb, var(--c-ink) 14%, transparent);
+    --menu-bg: color-mix(in srgb, var(--c-ink) 14%, transparent);
+    --surface-line: color-mix(in srgb, var(--c-ink) 14%, transparent);
+    --menu-line: color-mix(in srgb, var(--c-ink) 14%, transparent);
+    --surface-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+    --blur-overlay: 20px;
+    --backdrop-bg: rgb(0 0 0 / 0.4);
+    --skin-dialog-bg: color-mix(in srgb, var(--c-ink) 14%, transparent);
+    --skin-dialog-border: color-mix(in srgb, var(--c-ink) 14%, transparent);
+
+    --fill: color-mix(in srgb, var(--c-ink) 6%, transparent);
+    --fill-hover: color-mix(in srgb, var(--c-ink) 6%, transparent);
+    --fill-active: color-mix(in srgb, var(--c-ink) 10%, transparent);
+
+    --skin-window-backdrop: blur(20px);
+    --skin-overlay-backdrop: blur(24px);
+    --skin-chrome-sheen: none;
+    --skin-chrome-texture: none;
+    --skin-panel-sheen: none;
+    --skin-overlay-sheen: none;
+    --skin-texture: none;
+    --skin-edge: color-mix(in srgb, var(--c-ink) 8%, transparent);
+    --skin-highlight: color-mix(in srgb, var(--c-ink) 12%, transparent);
+    --skin-glow: transparent;
+    --skin-panel-shadow: inset 0 0 0 1px var(--skin-edge);
+    --skin-chrome-shadow: none;
+    --skin-text-halo: none;
+    --skin-button-sheen: none;
+    --skin-button-streak: none;
+    --skin-button-glow: none;
+    --skin-window-controls-bg: transparent;
+    --skin-window-controls-border: transparent;
+    --skin-window-controls-shadow: none;
+    --skin-tab-indicator: color-mix(in srgb, var(--c-ink) 6%, transparent);
+    --skin-seg-indicator: color-mix(in srgb, var(--c-ink) 10%, transparent);
+}
+
+/* -------------------------------------------------------------
+   skin-specific component details
+   ------------------------------------------------------------- */
+
+/* Aero runs light ink on blue glass. Only the raised white
+   faces (selected tab, selected segment) flip to dark ink. */
+
+[data-skin="aero"] .ws-chip,
+[data-skin="aero"] .tab__label,
+[data-skin="aero"] .sidebar .row__name,
+[data-skin="aero"] .sidebar .commit__msg {
+    text-shadow: var(--skin-text-halo);
+}
+
+/* the raised faces are white, so their labels invert */
+[data-skin="aero"] .tab.is-active,
+[data-skin="aero"] .seg > button[aria-pressed="true"] {
+    color: hsl(from var(--c-accent) h 45% 14%);
+    text-shadow: none;
+}
+
+[data-skin="aero"] .tab.is-active .tab__label,
+[data-skin="aero"] .tab.is-preview.is-active .tab__label {
+    color: inherit;
+    text-shadow: none;
+}
+
+[data-skin="aero"] .tab.is-active .tab__action {
+    color: hsl(from var(--c-accent) h 35% 34%);
+}
+
+[data-skin="aero"] .tab.is-active .tab__action:hover {
+    background: hsl(from var(--c-accent) h 40% 30% / 0.16);
+    color: hsl(from var(--c-accent) h 40% 18%);
+}
+
+[data-skin="aero"] .app-trail > .icon-btn {
+    color: var(--fg-body);
+}
+
+[data-skin="aero"] .app-trail > .icon-btn:hover {
+    color: var(--fg);
+}
+
+[data-skin="aero"] .tab-indicator {
+    border-color: hsl(from var(--c-accent) h calc(s * 1.4) 55% / 0.3);
+}
+
+[data-skin="aero"] .window-controls {
+    align-self: flex-start;
+    gap: 0;
+    height: var(--h-control);
+    border: 1px solid var(--skin-window-controls-border);
+    border-top: 0;
+    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+    overflow: hidden;
+    box-shadow: var(--skin-window-controls-shadow);
+}
+
+[data-skin="aero"] .window-controls .icon-btn {
+    width: calc(var(--h-control) * 1.5);
+    height: 100%;
+    border-radius: 0;
+    background: var(--skin-window-controls-bg);
+    color: color-mix(in srgb, black 68%, transparent);
+    box-shadow: none;
+}
+
+[data-skin="aero"] .window-controls #btn-close {
+    width: calc(var(--h-control) * 2.2);
+    background:
+        linear-gradient(to bottom,
+            hsl(from var(--accent-red) h 72% 74%) 0%,
+            hsl(from var(--accent-red) h 74% 52%) 48%,
+            hsl(from var(--accent-red) h 78% 40%) 50%,
+            hsl(from var(--accent-red) h 74% 52%) 100%);
+    color: white;
+}
+
+[data-skin="aero"] .window-controls .icon-btn + .icon-btn {
+    border-left: 1px solid color-mix(in srgb, black 28%, transparent);
+}
+
+[data-skin="aero"] .window-controls .icon-btn:active {
+    transform: none;
+}
+
+[data-skin="aero"] .window-controls .icon-btn:focus-visible {
+    outline-offset: -2px;
+}
+
+[data-skin="aero"] .window-controls .icon-btn:hover {
+    background:
+        radial-gradient(120% 90% at 50% 130%,
+            hsl(from var(--accent-cyan) h 82% 62%),
+            transparent 60%),
+        linear-gradient(color-mix(in srgb, white 55%, transparent) 48%,
+            hsl(from var(--accent-blue) h 72% 46%) 50%);
+    color: white;
+    box-shadow:
+        inset 0 0 0 1px var(--skin-highlight),
+        0 0 8px 2px hsl(from var(--accent-cyan) h 82% 62% / 0.65);
+}
+
+[data-skin="aero"] .window-controls #btn-close:hover {
+    background:
+        radial-gradient(120% 90% at 50% 130%,
+            color-mix(in srgb, var(--accent-red) 60%, white),
+            transparent 60%),
+        linear-gradient(to bottom,
+            color-mix(in srgb, var(--accent-red) 40%, white) 48%,
+            var(--accent-red-pressed) 50%);
+    color: white;
+}
+
+[data-skin="aero"] .btn--primary {
+    background-color: hsl(from var(--c-accent) h calc(s * 2.4) l);
+    background-image:
+        var(--skin-button-sheen),
+        var(--skin-button-streak),
+        var(--skin-button-glow),
+        linear-gradient(to bottom,
+            hsl(from var(--c-accent) h calc(s * 2.4) calc(l * 1.14)),
+            hsl(from var(--c-accent) h calc(s * 2.4) calc(l * 0.9)));
+    background-size: 100% 44%, 100% 100%, 100% 100%, 100% 100%;
+    background-position: top, 0 0, 0 0, 0 0;
+    background-repeat: no-repeat;
+    border-color: hsl(from var(--c-accent) h calc(s * 2.2) calc(l * 0.6));
+    border-radius: var(--radius-pill);
+    color: white;
+    box-shadow:
+        0 4px 5px color-mix(in srgb, black 42%, transparent),
+        inset 0 1px 0 var(--skin-highlight),
+        inset 0 -1px 0 color-mix(in srgb, black 20%, transparent);
+    text-shadow: 0 1px 1px color-mix(in srgb, black 45%, transparent);
+}
+
+[data-skin="aero"] .btn--primary:hover {
+    background-color: hsl(from var(--c-accent-hover) h calc(s * 2.4) l);
+    background-image:
+        var(--skin-button-sheen),
+        var(--skin-button-streak),
+        var(--skin-button-glow),
+        linear-gradient(to bottom,
+            hsl(from var(--c-accent-hover) h calc(s * 2.4) calc(l * 1.14)),
+            hsl(from var(--c-accent-hover) h calc(s * 2.4) calc(l * 0.9)));
+    border-color: hsl(from var(--c-accent) h calc(s * 2.4) calc(l * 0.7) / 0.7);
+    transform: translateY(-1px);
+}
+
+[data-skin="aero"] .btn--primary:active {
+    background-color: hsl(from var(--c-accent-pressed) h calc(s * 2.4) l);
+    background-image:
+        var(--skin-button-sheen),
+        var(--skin-button-streak),
+        linear-gradient(to bottom,
+            hsl(from var(--c-accent) h calc(s * 2.4) l),
+            hsl(from var(--c-accent-pressed) h calc(s * 2.4) calc(l * 0.92)));
+    transform: translateY(0);
+}
+
+/* floating surfaces — menus keep the blue glass and light rim */
+
+[data-skin="aero"] .ws-menu,
+[data-skin="aero"] .new-menu {
+    border-color: var(--menu-line);
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, white 26%, transparent),
+        inset 0 0 0 1px hsl(from var(--c-accent) h calc(s * 1.4) 90% / 0.1),
+        0 18px 40px rgb(0 0 0 / 0.5),
+        0 0 24px hsl(from var(--c-accent) h calc(s * 1.6) 56% / 0.2);
+}
+
+[data-skin="aero"] .ws-menu .ws-menu__group + .ws-menu__group {
+    border-top-color: hsl(from var(--c-accent) h calc(s * 1.2) 82% / 0.18);
+}
+
+[data-skin="aero"] .ws-menu .ws-menu__item:hover {
+    background: hsl(from var(--c-accent) h calc(s * 2) 74% / 0.26);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, white 12%, transparent);
+}
+
+/* dialogs — the same glass, deeper and larger */
+
+[data-skin="aero"] dialog.modal,
+[data-skin="aero"] dialog.palette {
+    border-color: var(--skin-dialog-border);
+    background-color: var(--skin-dialog-bg);
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, white 32%, transparent),
+        inset 0 0 0 1px hsl(from var(--c-accent) h calc(s * 1.4) 90% / 0.1),
+        inset 0 -28px 60px color-mix(in srgb, black 16%, transparent),
+        0 26px 64px rgb(0 0 0 / 0.55),
+        0 0 34px hsl(from var(--c-accent) h calc(s * 1.6) 58% / 0.22);
+}
+
+[data-skin="aero"] dialog.modal .modal__head {
+    border-bottom-color: hsl(from var(--c-accent) h calc(s * 1.2) 84% / 0.2);
+}
+
+[data-skin="aero"] dialog.modal .modal__foot,
+[data-skin="aero"] dialog.palette .palette__foot {
+    border-top-color: hsl(from var(--c-accent) h calc(s * 1.2) 82% / 0.18);
+}
+
+[data-skin="aero"] .settings__nav {
+    border-right-color: hsl(from var(--c-accent) h calc(s * 1.2) 82% / 0.18);
+}
+
+[data-skin="aero"] dialog.palette .palette__search {
+    border-color: hsl(from var(--c-accent) h calc(s * 1.2) 78% / 0.3);
+    background: hsl(from var(--c-accent) h calc(s * 1.7) calc(l * 0.58) / 0.45);
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, white 8%, transparent),
+        inset 0 2px 6px rgb(0 0 0 / 0.18);
+}
+
+[data-skin="aero"] dialog.palette .palette__search:focus-within {
+    border-color: hsl(from var(--c-accent) h calc(s * 1.4) 86% / 0.5);
+    background: hsl(from var(--c-accent) h calc(s * 1.7) calc(l * 0.64) / 0.55);
+}
+
+/* browser — an inset glass pane with a lit card */
+
+[data-skin="aero"] .browser__bar {
+    border-bottom-color: hsl(from var(--c-accent) h calc(s * 1.2) 82% / 0.2);
+}
+
+[data-skin="aero"] .browser__addr {
+    border-color: hsl(from var(--c-accent) h calc(s * 1.2) 78% / 0.34);
+    background: hsl(from var(--c-accent) h calc(s * 1.7) calc(l * 0.6) / 0.55);
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, white 10%, transparent),
+        inset 0 2px 6px rgb(0 0 0 / 0.2);
+}
+
+[data-skin="aero"] .browser__addr .i {
+    color: var(--accent-text);
+}
+
+[data-skin="aero"] .browser__view {
+    background:
+        linear-gradient(to bottom,
+            color-mix(in srgb, white 7%, transparent),
+            transparent 160px),
+        radial-gradient(120% 90% at 50% 0%,
+            hsl(from var(--c-accent) h calc(s * 2) 62% / 0.22),
+            transparent 64%),
+        linear-gradient(to bottom,
+            hsl(from var(--c-accent) h calc(s * 1.8) calc(l * 0.9) / 0.4),
+            hsl(from var(--c-accent) h calc(s * 1.8) calc(l * 0.62) / 0.3));
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, white 8%, transparent),
+        inset 0 0 0 1px hsl(from var(--c-accent) h calc(s * 1.2) 82% / 0.12);
+}
+
+[data-skin="aero"] .browser__card {
+    border-color: hsl(from var(--c-accent) h calc(s * 1.2) 78% / 0.36);
+    background:
+        linear-gradient(to bottom,
+            color-mix(in srgb, white 7%, transparent),
+            transparent 46%),
+        hsl(from var(--c-accent) h calc(s * 1.8) calc(l * 0.6) / 0.72);
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, white 16%, transparent),
+        0 12px 30px rgb(0 0 0 / 0.28),
+        0 0 20px hsl(from var(--c-accent) h calc(s * 1.6) 58% / 0.14);
+}
+
+/* glass — v2 overlay treatments */
+
+[data-skin="glass"] .ws-menu,
+[data-skin="glass"] .new-menu {
+    box-shadow:
+        0 8px 24px rgb(0 0 0 / 0.4),
+        inset 0 1px 0 var(--skin-highlight);
+}
+
+[data-skin="glass"] .tip {
+    background: color-mix(in srgb, var(--c-ink) 6%, transparent);
+    border-color: color-mix(in srgb, var(--c-ink) 10%, transparent);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+}
+
+[data-skin="glass"] .toast {
+    border-radius: 12px;
+    box-shadow:
+        0 24px 80px rgb(0 0 0 / 0.45),
+        0 0 0 1px color-mix(in srgb, var(--c-ink) 5%, transparent),
+        inset 0 1px 0 var(--skin-highlight);
+}
+
+[data-skin="glass"] .tab-indicator,
+[data-skin="glass"] .seg__indicator {
+    border-color: transparent;
+}
+
+[data-skin="glass"] .palette__search {
+    background: var(--fill);
+    border-color: var(--line-default);
+}
+
+[data-skin="glass"] .palette__search:focus-within {
+    border-color: color-mix(in srgb, var(--c-ink) 20%, transparent);
+}
+
+[data-skin="glass"] .modal__head,
+[data-skin="glass"] .modal__foot,
+[data-skin="glass"] .palette__foot,
+[data-skin="glass"] .settings__nav {
+    border-color: var(--line-default);
+}
+
+[data-skin="glass"] .settings__nav button.is-active {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-ink) 20%, transparent);
+}
+
+[data-skin="glass"] .kbd {
+    background: color-mix(in srgb, var(--c-ink) 18%, transparent);
+    border-color: color-mix(in srgb, var(--c-ink) 12%, transparent);
+}
+
+[data-skin="glass"] .browser__card {
+    background: color-mix(in srgb, var(--c-ink) 8%, transparent);
+    border-color: color-mix(in srgb, var(--c-ink) 12%, transparent);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c-ink) 10%, transparent);
+}
+
+/* -------------------------------------------------------------
+   skin swatches in the settings picker
+   ------------------------------------------------------------- */
+
+.skin-option__swatch[data-swatch="solid"] {
+    background: linear-gradient(var(--c-pane), var(--c-pane));
+}
+
+.skin-option__swatch[data-swatch="transparent"] {
+    background:
+        linear-gradient(to bottom,
+            color-mix(in srgb, var(--c-pane) 55%, transparent),
+            color-mix(in srgb, var(--c-pane) 55%, transparent)),
+        var(--swatch-backdrop);
+}
+
+.skin-option__swatch[data-swatch="acrylic"] {
+    background:
+        linear-gradient(to bottom,
+            color-mix(in srgb, white 10%, transparent),
+            transparent 55%),
+        linear-gradient(to bottom,
+            color-mix(in srgb, var(--c-pane) 88%, transparent),
+            color-mix(in srgb, var(--c-pane) 88%, transparent)),
+        var(--swatch-backdrop);
+}
+
+.skin-option__swatch[data-swatch="glass"] {
+    background:
+        linear-gradient(to bottom,
+            color-mix(in srgb, var(--c-ink) 14%, transparent),
+            color-mix(in srgb, var(--c-ink) 14%, transparent)),
+        var(--swatch-backdrop);
+}
+
+.skin-option__swatch[data-swatch="aero"] {
+    background:
+        linear-gradient(to bottom,
+            color-mix(in srgb, white 65%, transparent),
+            color-mix(in srgb, white 15%, transparent) 45%,
+            transparent 55%),
+        linear-gradient(to bottom,
+            color-mix(in srgb, var(--c-accent) 62%, transparent),
+            color-mix(in srgb, var(--c-accent) 62%, transparent)),
+        var(--swatch-backdrop);
+}
+
+/* -------------------------------------------------------------
+   accessibility — transparency off means solid, not blur
+   ------------------------------------------------------------- */
+
+@media (prefers-reduced-transparency: reduce) {
+    [data-skin] {
+        --surface-canvas: var(--c-canvas);
+        --surface-pane: var(--c-pane);
+        --surface-raised: var(--c-raised);
+        --surface-overlay: var(--c-overlay);
+        --surface-bg: var(--c-overlay);
+        --menu-bg: var(--c-overlay);
+        --skin-dialog-bg: var(--c-overlay);
+        --skin-dialog-border: var(--line-default);
+        --sidebar-bg: var(--c-canvas);
+        --stage-bg: var(--c-canvas);
+        --surface-line: var(--line-default);
+        --menu-line: var(--line-default);
+        --fill: var(--c-fill);
+        --fill-hover: var(--c-fill-hover);
+        --fill-active: var(--c-fill-active);
+        --skin-window-backdrop: none;
+        --skin-overlay-backdrop: none;
+        --skin-chrome-sheen: none;
+        --skin-chrome-texture: none;
+        --skin-panel-sheen: none;
+        --skin-overlay-sheen: none;
+        --skin-texture: none;
+        --skin-panel-shadow: none;
+        --skin-chrome-shadow: none;
+    }
+
+    dialog::backdrop,
+    [data-skin="glass"] .tip,
+    [data-skin="glass"] .browser__card {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
