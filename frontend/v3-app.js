@@ -65,6 +65,7 @@
 
         readTheme(ready).then(function (saved) {
             window.MonolithTheme.init(saved);
+            window.MonolithShell.init();
             wireDevbar();
             wireReturnShortcut();
         });

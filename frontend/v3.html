@@ -8,13 +8,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="tokens.css?v=1">
-    <link rel="stylesheet" href="colors.css?v=1">
-    <link rel="stylesheet" href="components.css?v=1">
-    <link rel="stylesheet" href="shell.css?v=1">
-    <link rel="stylesheet" href="skins.css?v=1">
-    <script src="tauri-bridge.js?v=1"></script>
-    <script src="v3-theme.js?v=1"></script>
+    <link rel="stylesheet" href="tokens.css?v=2">
+    <link rel="stylesheet" href="colors.css?v=2">
+    <link rel="stylesheet" href="components.css?v=2">
+    <link rel="stylesheet" href="shell.css?v=2">
+    <link rel="stylesheet" href="skins.css?v=2">
+    <script src="tauri-bridge.js?v=2"></script>
+    <script src="v3-theme.js?v=2"></script>
     <style>
         html,
         body {
@@ -239,7 +239,7 @@
         <div class="work" id="work">
 
             <aside class="sidebar">
-                <div class="sidebar__lead">
+                <div class="sidebar__lead" data-tauri-drag-region>
                     <div class="collapse-slot" id="collapse-slot">
                         <button class="icon-btn" id="btn-sidebar" data-tip="Toggle sidebar">
                             <svg class="i"><use href="#i-panel" /></svg>
@@ -450,26 +450,38 @@
             </aside>
 
             <main class="stage" id="stage">
-                <div class="stage-empty" id="stage-empty">
-                    <svg class="i i--lg"><use href="#i-terminal" /></svg>
-                    <span>No open tabs in this pane</span>
-                    <div class="stage-empty__actions">
-                        <button class="btn btn--primary" data-new="agent">New agent tab</button>
-                        <button class="btn" data-new="powershell">Terminal</button>
+                <section class="group is-trail" id="group-1">
+                    <div class="group__bar" id="group-bar-1" data-tauri-drag-region>
+                        <div class="tabs has-indicator" id="tabs-1" role="tablist" aria-label="Terminal tabs">
+                            <span class="tab-indicator" id="tab-indicator-1" aria-hidden="true"></span>
+                        </div>
+                        <button class="icon-btn" id="tab-add-1" aria-label="New tab" data-tip="New tab">+</button>
+                        <div class="group__spacer"></div>
+                        <button class="icon-btn" id="group-close-1" aria-label="Close split" data-tip="Close split" hidden>&times;</button>
                     </div>
-                    <span class="stage-empty__hint">or open a file from the sidebar</span>
-                </div>
+                    <div class="group__host" id="host-1">
+                        <div class="stage-empty" id="stage-empty">
+                            <svg class="i i--lg"><use href="#i-terminal" /></svg>
+                            <span>No open tabs in this pane</span>
+                            <div class="stage-empty__actions">
+                                <button class="btn btn--primary" data-new="agent">New agent tab</button>
+                                <button class="btn" data-new="powershell">Terminal</button>
+                            </div>
+                            <span class="stage-empty__hint">or open a file from the sidebar</span>
+                        </div>
+                    </div>
+                </section>
             </main>
         </div>
 
-        <div class="app-trail" id="app-trail">
+        <div class="app-trail" id="app-trail" data-tauri-drag-region>
             <span class="app-rule" id="app-rule-split"></span>
             <button class="icon-btn" id="btn-palette" data-tip="Command palette · Ctrl+P"><svg class="i"><use href="#i-command" /></svg></button>
             <button class="icon-btn" id="btn-settings" data-tip="Settings"><svg class="i"><use href="#i-settings" /></svg></button>
             <span class="app-rule"></span>
             <div class="window-controls">
-                <button class="icon-btn icon-btn--window" data-tip="Minimize"><svg class="i"><use href="#i-min" /></svg></button>
-                <button class="icon-btn icon-btn--window" data-tip="Maximize"><svg class="i"><use href="#i-max" /></svg></button>
+                <button class="icon-btn icon-btn--window" id="btn-min" data-tip="Minimize"><svg class="i"><use href="#i-min" /></svg></button>
+                <button class="icon-btn icon-btn--window" id="btn-max" data-tip="Maximize"><svg class="i"><use href="#i-max" /></svg></button>
                 <button class="icon-btn icon-btn--window icon-btn--danger" id="btn-close" data-tip="Close"><svg class="i"><use href="#i-x" /></svg></button>
             </div>
         </div>
@@ -741,7 +753,9 @@ Copyright (C) Microsoft Corporation. All rights reserved.
 
     </template>
 
-    <script src="v3-app.js?v=1"></script>
+    <script src="v3-shell.js?v=2"></script>
+    <script src="v3-toast.js?v=2"></script>
+    <script src="v3-app.js?v=2"></script>
 </body>
 
 </html>
