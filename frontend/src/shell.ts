@@ -5,6 +5,7 @@ export interface ShellApi {
   setCollapsed(next: boolean): void;
   isCollapsed(): boolean;
   setCloseGuard(guard: (() => Promise<boolean>) | null): void;
+  setGroupBar(element: HTMLElement | null): void;
 }
 
 export interface IndicatorRect {
@@ -25,7 +26,6 @@ export function createShell(): ShellApi {
   let groupBar: HTMLElement | null = null;
   let tabsEl: HTMLElement | null = null;
   let indicator: HTMLElement | null = null;
-  let stageEmpty: HTMLElement | null = null;
   let closeGuard: (() => Promise<boolean>) | null = null;
   let closing = false;
 
@@ -37,7 +37,6 @@ export function createShell(): ShellApi {
     groupBar = document.getElementById('group-bar-1');
     tabsEl = document.getElementById('tabs-1');
     indicator = document.getElementById('tab-indicator-1');
-    stageEmpty = document.getElementById('stage-empty');
   }
 
   function moveIndicator(): void {
@@ -57,7 +56,7 @@ export function createShell(): ShellApi {
 
     /* Keep the toggle in the DOM exactly once. The lead is the
        resting home; the first group's strip is the detached home. */
-    const home = next ? groupBar : lead;
+    const home = next ? (groupBar ?? document.querySelector<HTMLElement>('.group__bar')) : lead;
     if (slot && home && slot.parentNode !== home) {
       home.insertBefore(slot, home.firstChild);
     }
@@ -65,41 +64,6 @@ export function createShell(): ShellApi {
 
   function toggleCollapsed(): void {
     setCollapsed(!collapsed);
-  }
-
-  /* PHASE 3: delete this fixture and let groups.ts render tabs. */
-  function renderFixtureTabs(): void {
-    const tabs = tabsEl;
-    if (!tabs) return;
-    const names = ['Terminal', 'Agent'];
-
-    names.forEach((name, index) => {
-      const tab = document.createElement('button');
-      tab.type = 'button';
-      tab.className = `tab${index === 0 ? ' is-active' : ''}`;
-      tab.setAttribute('role', 'tab');
-      tab.setAttribute('aria-selected', index === 0 ? 'true' : 'false');
-
-      const label = document.createElement('span');
-      label.className = 'tab__label';
-      label.textContent = name;
-      tab.appendChild(label);
-
-      tab.addEventListener('click', () => {
-        tabs.querySelectorAll<HTMLElement>('.tab').forEach((element) => {
-          element.classList.remove('is-active');
-          element.setAttribute('aria-selected', 'false');
-        });
-        tab.classList.add('is-active');
-        tab.setAttribute('aria-selected', 'true');
-        moveIndicator();
-      });
-
-      tabs.appendChild(tab);
-    });
-
-    if (stageEmpty) stageEmpty.hidden = true;
-    window.requestAnimationFrame(moveIndicator);
   }
 
   async function requestClose(): Promise<void> {
@@ -145,7 +109,7 @@ export function createShell(): ShellApi {
 
   function init(): void {
     cache();
-    if (!work || !slot || !groupBar) {
+    if (!work || !slot) {
       console.error('[v3] shell markup incomplete');
       return;
     }
@@ -154,7 +118,6 @@ export function createShell(): ShellApi {
     wireWindowControls();
     wireTrailStubs();
     wireToastTest();
-    renderFixtureTabs();
 
     window.addEventListener('resize', () => window.requestAnimationFrame(moveIndicator));
   }
@@ -165,6 +128,10 @@ export function createShell(): ShellApi {
     isCollapsed: () => collapsed,
     setCloseGuard: (guard) => {
       closeGuard = guard;
+    },
+    setGroupBar(element: HTMLElement | null): void {
+      groupBar = element;
+      setCollapsed(collapsed);
     }
   };
 }

@@ -159,6 +159,8 @@
     --h-seg-item: 20px;
     --indent: 12px;
     --w-tab-max: 190px;
+    --w-tab-min: 88px;
+    --w-sash: 12px;
     --w-chip-max: 220px;
     --w-hex: 4.5em;
     --h-chip: 16px;

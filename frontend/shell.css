@@ -883,3 +883,100 @@
     color: var(--fg-faint);
     text-transform: none;
 }
+
+/* -------------------------------------------------------------
+   splits — sashes own the gap between children
+   ------------------------------------------------------------- */
+
+.split {
+    gap: 0;
+}
+
+.sash {
+    position: relative;
+    flex: 0 0 var(--space-xs);
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+.sash::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc((var(--space-xs) - var(--w-sash)) / 2);
+    width: var(--w-sash);
+    cursor: col-resize;
+}
+
+.sash::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    background: var(--line-faint);
+}
+
+.sash:hover::after,
+.sash:focus-visible::after {
+    background: var(--line-strong);
+}
+
+.split[data-dir="column"] > .sash::before {
+    top: calc((var(--space-xs) - var(--w-sash)) / 2);
+    right: 0;
+    bottom: auto;
+    left: 0;
+    width: auto;
+    height: var(--w-sash);
+    cursor: row-resize;
+}
+
+.split[data-dir="column"] > .sash::after {
+    top: 50%;
+    right: 0;
+    left: 0;
+    width: auto;
+    height: 1px;
+}
+
+.tabs__overflow {
+    flex: 0 0 auto;
+}
+
+.workspace-host {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+}
+
+.workspace-host[hidden] {
+    display: none;
+}
+
+/* xterm fills the surface; the pane behind it supplies the background */
+.surface__terminal {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.surface__terminal .xterm {
+    height: 100%;
+}
+
+.split__pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.split__pane > .group,
+.split__pane > .split {
+    flex: 1 1 auto;
+}

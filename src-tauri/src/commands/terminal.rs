@@ -255,6 +255,14 @@ pub fn start_terminal(
         );
     }
 
+    // v3 terminal surfaces ask for a plain shell; v2 main tabs pass None and
+    // keep the configured startup command.
+    if shell.is_some() {
+        return spawn_panel_session(
+            &pty, &session_id, &directory, shell.as_deref(), cols, rows,
+        );
+    }
+
     let startup = resolve_startup_command(&config, profile_name.as_deref());
     let active_profile = resolve_active_profile(&config, profile_name.as_deref());
     let panel_shell = config.get("panelShell").as_str().unwrap_or("cmd").to_string();
