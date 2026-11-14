@@ -8,32 +8,35 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="tokens.css?v=2">
-    <link rel="stylesheet" href="colors.css?v=2">
-    <link rel="stylesheet" href="components.css?v=2">
-    <link rel="stylesheet" href="shell.css?v=2">
-    <link rel="stylesheet" href="skins.css?v=2">
-    <script src="tauri-bridge.js?v=2"></script>
-    <script src="v3-theme.js?v=2"></script>
+    <link rel="stylesheet" href="tokens.css?v=6">
+    <link rel="stylesheet" href="colors.css?v=6">
+    <link rel="stylesheet" href="components.css?v=6">
+    <link rel="stylesheet" href="shell.css?v=6">
+    <link rel="stylesheet" href="skins.css?v=6">
+    <script src="tauri-bridge.js?v=6"></script>
+    <script src="v3-theme.js?v=6"></script>
     <style>
         html,
         body {
             height: 100%;
+            background: transparent;
+        }
+
+        .desktop-illusion {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            background-color: var(--c-canvas);
+            background-position: center;
+            background-size: cover;
+            background-repeat: no-repeat;
+            pointer-events: none;
         }
 
         body {
             display: grid;
             grid-template-rows: 34px 1fr;
             overflow: hidden;
-            background:
-                repeating-linear-gradient(118deg,
-                    rgb(255 255 255 / 0.045) 0 2px,
-                    transparent 2px 22px),
-                radial-gradient(58% 52% at 14% 18%, #1f6f52 0%, transparent 62%),
-                radial-gradient(55% 50% at 86% 74%, #2f6ea8 0%, transparent 60%),
-                radial-gradient(46% 40% at 64% 10%, #7a4a8f 0%, transparent 58%),
-                radial-gradient(48% 44% at 28% 88%, #8a5a2a 0%, transparent 55%),
-                linear-gradient(160deg, #0d1418 0%, #14181f 48%, #0b0d12 100%);
         }
 
         .devbar {
@@ -94,6 +97,8 @@
 </head>
 
 <body>
+
+    <div class="desktop-illusion" id="desktop-illusion" aria-hidden="true"></div>
 
         <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="i-panel" viewBox="0 0 24 24">
@@ -753,9 +758,9 @@ Copyright (C) Microsoft Corporation. All rights reserved.
 
     </template>
 
-    <script src="v3-shell.js?v=2"></script>
-    <script src="v3-toast.js?v=2"></script>
-    <script src="v3-app.js?v=2"></script>
+    <script src="v3-shell.js?v=6"></script>
+    <script src="v3-toast.js?v=6"></script>
+    <script src="v3-app.js?v=6"></script>
 </body>
 
 </html>

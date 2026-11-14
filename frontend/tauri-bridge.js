@@ -336,6 +336,10 @@
         });
     };
 
+    api.get_desktop_wallpaper = function () {
+        return callApiValue('get_desktop_wallpaper', {}, null);
+    };
+
     api.get_current_version = function () {
         return callApiValue('get_current_version', {}, '2.0.0');
     };

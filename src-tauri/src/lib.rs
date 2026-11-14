@@ -325,6 +325,7 @@ pub fn run() {
             commands::get_windows_pty_info,
             commands::analyze_image_brightness,
             commands::read_image_as_data_url,
+            commands::get_desktop_wallpaper,
             commands::get_profiles,
             commands::create_profile,
             commands::delete_profile,
