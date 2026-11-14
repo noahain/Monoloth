@@ -1,5 +1,6 @@
 import './tauri-bridge';
 import { installTheme, type ThemeApi } from './theme';
+import { shell } from './shell';
 import type { MonitorInfo, TauriWindowApi, WindowsPtyInfo } from './tauri-bridge';
 
 const BRIDGE_TIMEOUT_MS = 5000;
@@ -10,7 +11,6 @@ let wallpaperPending = false;
 
 declare global {
   interface Window {
-    MonolithShell?: { init(): void };
     __monolithWindowsPty?: WindowsPtyInfo;
   }
 }
@@ -204,7 +204,7 @@ async function boot(): Promise<void> {
   const ptyInfo = ready ? await window.monolithApi.get_windows_pty_info() : null;
   if (ptyInfo) window.__monolithWindowsPty = ptyInfo;
 
-  window.MonolithShell?.init();
+  shell.init();
   loadDesktopWallpaper();
   wireWallpaperTracking();
   wireDevbar(theme);
