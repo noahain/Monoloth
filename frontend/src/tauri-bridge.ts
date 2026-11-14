@@ -1,0 +1,339 @@
+export interface ApiResponse {
+  success: boolean;
+  error?: string;
+}
+
+export type ApiResult<T extends object = object> = ApiResponse & T;
+
+export interface PathResponse { path: string; }
+export interface WindowsPtyInfo { backend: string; buildNumber: number; }
+export interface DesktopWallpaper { dataUrl?: string; color?: string; }
+export interface PathInfo {
+  success?: boolean;
+  exists: boolean;
+  isDir?: boolean;
+  isFile?: boolean;
+  absolute?: string;
+  parent?: string;
+}
+export interface DirEntry {
+  name: string;
+  isDir: boolean;
+  size?: number;
+  modified?: string;
+  extension?: string;
+}
+export interface GitResult { code: number; stdout: string; stderr: string; }
+export interface TextFile { content: string; truncated?: boolean; }
+export interface MonitorInfo {
+  size: { width: number; height: number };
+  position: { x: number; y: number };
+  scaleFactor?: number;
+}
+export interface TauriWindowApi {
+  outerPosition(): Promise<{ x: number; y: number }>;
+  onMoved(handler: () => void): Promise<unknown>;
+  onResized?(handler: () => void): Promise<unknown>;
+}
+
+interface TauriCore {
+  invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T>;
+}
+
+type TauriListen = (event: string, handler: (event: { payload: unknown }) => void) => Promise<unknown>;
+
+interface TauriGlobal {
+  core?: TauriCore;
+  event?: { listen?: TauriListen };
+  listen?: TauriListen;
+  window?: {
+    getCurrentWindow?: () => TauriWindowApi;
+    currentMonitor?: () => Promise<MonitorInfo | null>;
+  };
+}
+
+interface PtyPayload {
+  sessionId?: string;
+  generation?: number;
+  data?: string;
+  eof?: boolean;
+}
+
+export interface MonolithApi {
+  get_config(key: string): Promise<unknown>;
+  set_config(key: string, value: unknown): Promise<unknown>;
+  get_last_directory(): Promise<PathResponse>;
+  get_windows_pty_info(): Promise<WindowsPtyInfo | null>;
+  get_desktop_wallpaper(): Promise<DesktopWallpaper | null>;
+  get_current_version(): Promise<string>;
+  get_path_info(path: string): Promise<PathInfo>;
+  list_directory(path: string): Promise<ApiResult<{ entries: DirEntry[] }>>;
+  read_text_file(path: string, maxBytes?: number): Promise<ApiResult<TextFile>>;
+  write_text_file(path: string, content: string): Promise<ApiResult>;
+  run_git(cwd: string, args: string[]): Promise<ApiResult<GitResult>>;
+  create_directory(path: string): Promise<ApiResult>;
+  delete_path(path: string): Promise<ApiResult>;
+  rename_path(from: string, to: string): Promise<ApiResult>;
+  open_in_explorer(path: string): Promise<ApiResult>;
+  open_external_terminal(command: string, cwd: string): Promise<ApiResult>;
+  execute_background(command: string, cwd: string): Promise<ApiResult>;
+  start_terminal(
+    sessionId: string,
+    dir: string,
+    recordHistory: boolean,
+    shell: string | null,
+    cols?: number,
+    rows?: number,
+    profileName?: string | null
+  ): Promise<ApiResult<{ generation?: number }>>;
+  send_input(sessionId: string, data: string): Promise<ApiResult>;
+  resize_terminal(sessionId: string, cols: number, rows: number): Promise<ApiResult>;
+  terminate_terminal(sessionId?: string): Promise<ApiResult>;
+  get_recent_directories(): Promise<string[]>;
+  set_recent_directories(dirs: string[]): Promise<unknown>;
+  analyze_image_brightness(imagePath: string): Promise<ApiResult<{ brightness: number }>>;
+  get_history_data(): Promise<ApiResult<{ data: unknown }>>;
+  set_history_enabled(enabled: boolean): Promise<ApiResult>;
+  set_history_retention(retention: string): Promise<ApiResult>;
+  clear_history(): Promise<ApiResult>;
+  minimize_window(): Promise<ApiResult>;
+  toggle_maximize_window(): Promise<{ success: boolean; maximized: boolean; error?: string }>;
+  close_window(): Promise<ApiResult>;
+}
+
+declare global {
+  interface Window {
+    monolithApi: MonolithApi;
+    writeToTerm?: (data: string, eof?: boolean, sessionId?: string, generation?: number) => void;
+    __TAURI__?: TauriGlobal;
+    __TAURI_INTERNALS__?: { invoke?: TauriCore['invoke']; listen?: TauriListen };
+  }
+}
+
+function getCore(): TauriCore | null {
+  const tauri = window.__TAURI__;
+  if (tauri?.core?.invoke) return tauri.core;
+  const internals = window.__TAURI_INTERNALS__;
+  if (internals?.invoke) return { invoke: internals.invoke };
+  return null;
+}
+
+function invoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+  const core = getCore();
+  if (!core) return Promise.reject(new Error('Tauri invoke not available'));
+  return Promise.resolve(core.invoke<T>(cmd, args));
+}
+
+function callApi<T extends object = object>(
+  cmd: string,
+  args: Record<string, unknown> = {},
+  transform?: (result: unknown) => T
+): Promise<ApiResult<T>> {
+  return invoke<unknown>(cmd, args)
+    .then((result) => {
+      const extra = transform ? transform(result) : ({} as T);
+      return { success: true, ...extra } as ApiResult<T>;
+    })
+    .catch((error: unknown) => ({ success: false, error: String(error) } as ApiResult<T>));
+}
+
+async function callApiStrict<T extends object = object>(
+  cmd: string,
+  args: Record<string, unknown> = {},
+  transform?: (result: unknown) => T
+): Promise<ApiResult<T>> {
+  const response = await callApi(cmd, args, transform);
+  if (!response.success) throw new Error(response.error ?? 'Request failed');
+  return response;
+}
+
+function callApiValue<T>(cmd: string, args: Record<string, unknown>, fallback: T): Promise<T> {
+  return invoke<T>(cmd, args).catch(() => fallback);
+}
+
+const api: MonolithApi = {
+  get_config(key) {
+    return callApiValue<unknown>('get_config', { key }, null);
+  },
+
+  set_config(key, value) {
+    return callApiValue<unknown>('set_config', { key, value }, null);
+  },
+
+  get_last_directory() {
+    return callApi('get_config', { key: 'last_directory' }, (value) => ({
+      path: typeof value === 'string' ? value : ''
+    }));
+  },
+
+  get_windows_pty_info() {
+    return callApiValue<WindowsPtyInfo | null>('get_windows_pty_info', {}, null);
+  },
+
+  get_desktop_wallpaper() {
+    return callApiValue<DesktopWallpaper | null>('get_desktop_wallpaper', {}, null);
+  },
+
+  get_current_version() {
+    return callApiValue<string>('get_current_version', {}, '2.0.0');
+  },
+
+  get_path_info(path) {
+    return callApiValue<PathInfo>('get_path_info', { path }, { success: false, exists: false });
+  },
+
+  list_directory(path) {
+    return callApi('list_directory', { path }, (entries) => ({
+      entries: Array.isArray(entries) ? (entries as DirEntry[]) : []
+    }));
+  },
+
+  read_text_file(path, maxBytes) {
+    return callApiStrict('read_text_file', { path, maxBytes }, (file) => file as TextFile);
+  },
+
+  write_text_file(path, content) {
+    return callApiStrict('write_text_file', { path, content });
+  },
+
+  run_git(cwd, args) {
+    return callApiStrict('run_git', { cwd, args }, (result) => result as GitResult);
+  },
+
+  create_directory(path) {
+    return callApiStrict('create_directory', { path });
+  },
+
+  delete_path(path) {
+    return callApiStrict('delete_path', { path });
+  },
+
+  rename_path(from, to) {
+    return callApiStrict('rename_path', { from, to });
+  },
+
+  open_in_explorer(path) {
+    return callApi('open_in_explorer', { path });
+  },
+
+  open_external_terminal(command, cwd) {
+    return callApi('open_external_terminal', { command, cwd });
+  },
+
+  execute_background(command, cwd) {
+    return callApi('execute_background', { command, cwd });
+  },
+
+  start_terminal(sessionId, dir, recordHistory, shell, cols = 80, rows = 24, profileName = null) {
+    const args: Record<string, unknown> = {
+      sessionId,
+      directory: dir,
+      recordHistory,
+      shell,
+      cols,
+      rows
+    };
+    if (profileName) args.profileName = profileName;
+    return callApi('start_terminal', args, (generation) => ({
+      generation: typeof generation === 'number' ? generation : undefined
+    }));
+  },
+
+  send_input(sessionId, data) {
+    return callApi('send_input', { sessionId, data });
+  },
+
+  resize_terminal(sessionId, cols, rows) {
+    return callApi('resize_terminal', { sessionId, cols, rows });
+  },
+
+  terminate_terminal(sessionId = 'main') {
+    return callApi('terminate_terminal', { sessionId });
+  },
+
+  get_recent_directories() {
+    return callApiValue<unknown>('get_config', { key: 'recent_directories' }, []).then((value) =>
+      Array.isArray(value)
+        ? value.filter((entry): entry is string => typeof entry === 'string')
+        : []
+    );
+  },
+
+  set_recent_directories(dirs) {
+    return callApiValue<unknown>('set_config', { key: 'recent_directories', value: dirs }, null);
+  },
+
+  analyze_image_brightness(imagePath) {
+    return callApi('analyze_image_brightness', { imagePath }, (value) => ({
+      brightness: Number(value)
+    }));
+  },
+
+  get_history_data() {
+    return callApi('get_history_data', {}, (data) => ({ data }));
+  },
+
+  set_history_enabled(enabled) {
+    return callApi('set_history_enabled', { enabled });
+  },
+
+  set_history_retention(retention) {
+    return callApi('set_history_retention', { retention });
+  },
+
+  clear_history() {
+    return callApi('clear_history', {});
+  },
+
+  minimize_window() {
+    return callApi('minimize_window', {});
+  },
+
+  toggle_maximize_window() {
+    return invoke<boolean>('toggle_maximize_window', {})
+      .then((result) => ({ success: true, maximized: Boolean(result) }))
+      .catch((error: unknown) => ({ success: false, maximized: false, error: String(error) }));
+  },
+
+  close_window() {
+    return callApi('close_window', {});
+  }
+};
+
+function getListen(): TauriListen | null {
+  const tauri = window.__TAURI__;
+  return tauri?.event?.listen ?? tauri?.listen ?? window.__TAURI_INTERNALS__?.listen ?? null;
+}
+
+function attachPtyListener(listen: TauriListen): void {
+  void listen('pty-output', (event) => {
+    const payload = (event.payload ?? {}) as PtyPayload;
+    const sessionId = payload.sessionId ?? 'main';
+    const generation = payload.generation ?? 0;
+
+    if (payload.eof) {
+      window.writeToTerm?.('\r\n\x1b[90m[Process exited]\x1b[0m\r\n', true, sessionId, generation);
+      return;
+    }
+    if (payload.data) window.writeToTerm?.(payload.data, false, sessionId, generation);
+  }).catch((error: unknown) => console.error('Failed to set up PTY listener:', error));
+}
+
+function setupPtyListener(): void {
+  const listen = getListen();
+  if (listen) {
+    attachPtyListener(listen);
+    return;
+  }
+
+  const timer = window.setInterval(() => {
+    const ready = getListen();
+    if (!ready) return;
+    window.clearInterval(timer);
+    attachPtyListener(ready);
+  }, 50);
+  window.setTimeout(() => window.clearInterval(timer), 10000);
+}
+
+window.monolithApi = api;
+setupPtyListener();
