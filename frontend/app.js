@@ -1554,7 +1554,7 @@
 
         if (e.ctrlKey && e.shiftKey && e.altKey && (e.key === 'v' || e.key === 'V')) {
             e.preventDefault();
-            window.location.href = 'v3.html';
+            window.location.href = 'index.html';
             return;
         }
 

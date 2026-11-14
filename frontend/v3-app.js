@@ -55,7 +55,7 @@
         document.addEventListener('keydown', function (e) {
             if (e.ctrlKey && e.shiftKey && e.altKey && (e.key === 'b' || e.key === 'B')) {
                 e.preventDefault();
-                window.location.href = 'index.html';
+                window.location.href = 'v2.html';
             }
         });
     }
@@ -168,11 +168,19 @@
 
         readTheme(ready).then(function (saved) {
             window.MonolithTheme.init(saved);
-            window.MonolithShell.init();
-            loadDesktopWallpaper();
-            wireWallpaperTracking();
-            wireDevbar();
-            wireReturnShortcut();
+
+            var ptyInfo = window.monolithApi && window.monolithApi.get_windows_pty_info
+                ? window.monolithApi.get_windows_pty_info()
+                : Promise.resolve(null);
+
+            return ptyInfo.then(function (info) {
+                if (info) window.__monolithWindowsPty = info;
+                window.MonolithShell.init();
+                loadDesktopWallpaper();
+                wireWallpaperTracking();
+                wireDevbar();
+                wireReturnShortcut();
+            });
         });
     }
 

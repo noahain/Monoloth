@@ -55,3 +55,7 @@ CLAUDE.md
 .mcp.json
 .vscode/
 .repowise/
+
+# Vite / npm
+/node_modules/
+/frontend/dist/

@@ -4,9 +4,17 @@
   "version": "2.3.0",
   "identifier": "com.monoloth.app",
   "build": {
-    "frontendDist": "../frontend",
-    "beforeDevCommand": "",
-    "beforeBuildCommand": ""
+    "frontendDist": "../frontend/dist",
+    "beforeDevCommand": {
+      "script": "npm run dev",
+      "cwd": "..",
+      "wait": false
+    },
+    "beforeBuildCommand": {
+      "script": "npm run build",
+      "cwd": ".."
+    },
+    "devUrl": "http://localhost:1420"
   },
   "app": {
     "withGlobalTauri": true,

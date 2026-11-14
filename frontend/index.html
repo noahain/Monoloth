@@ -1,790 +1,773 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-skin="solid" data-colors="graphite">
+
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Monoloth</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=295">
-    <link rel="stylesheet" href="lib/xterm.css?v=295">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="tokens.css?v=9">
+    <link rel="stylesheet" href="colors.css?v=9">
+    <link rel="stylesheet" href="components.css?v=9">
+    <link rel="stylesheet" href="shell.css?v=9">
+    <link rel="stylesheet" href="skins.css?v=9">
+    <link rel="stylesheet" href="lib/xterm.css?v=9">
+    <script src="tauri-bridge.js?v=9"></script>
+    <script src="v3-theme.js?v=9"></script>
     <style>
-        .landing-brand, .landing-card, .landing-status-bar {
-            visibility: hidden;
+        html,
+        body {
+            height: 100%;
+            background: transparent;
         }
-        .fonts-loaded .landing-brand,
-        .fonts-loaded .landing-card,
-        .fonts-loaded .landing-status-bar {
-            visibility: visible;
+
+        .desktop-illusion {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            background-color: var(--c-canvas);
+            background-position: center;
+            background-size: cover;
+            background-repeat: no-repeat;
+            pointer-events: none;
+        }
+
+        body {
+            display: grid;
+            grid-template-rows: 34px 1fr;
+            overflow: hidden;
+        }
+
+        .devbar {
+            display: flex;
+            align-items: center;
+            gap: var(--space-md);
+            padding: 0 var(--space-sm);
+            border-bottom: 1px solid var(--line-subtle);
+            background: var(--c-raised);
+            overflow: hidden;
+        }
+
+        .devbar__group {
+            display: flex;
+            align-items: center;
+            gap: var(--space-xs);
+            flex: 0 0 auto;
+        }
+
+        .devbar__select {
+            width: auto;
+            min-width: 108px;
+            max-width: 168px;
+        }
+
+        .devbar__label {
+            font-size: var(--fs-xs);
+            font-weight: var(--fw-medium);
+            letter-spacing: normal;
+            color: var(--fg-muted);
+        }
+
+        .devbar__spacer {
+            flex: 1;
+        }
+
+        .row__chev {
+            transition: transform var(--dur) var(--ease);
+        }
+
+        .row[data-dir].is-open .row__chev {
+            transform: rotate(90deg);
+        }
+
+        .row[data-dir] {
+            cursor: pointer;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        .ws-chip__name {
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
     </style>
 </head>
-<body class="cta-blur custom-titlebar-active" data-current-view="landing">
-    <!-- Custom Titlebar -->
-    <div id="custom-titlebar" class="custom-titlebar" data-tauri-drag-region>
-      <div class="titlebar-section titlebar-left" data-tauri-drag-region>
-        <button id="tb-back" class="titlebar-btn" data-tooltip="Back to Launcher" aria-label="Back to Launcher">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-        </button>
-        <button id="tb-refresh" class="titlebar-btn" data-tooltip="Refresh Session" aria-label="Refresh Session">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-        </button>
-      </div>
-      <div class="titlebar-section titlebar-center" data-tauri-drag-region>
-        <span class="titlebar-title" data-tauri-drag-region>Monoloth</span>
-      </div>
-      <div class="titlebar-section titlebar-right" data-tauri-drag-region>
-        <button id="tb-menu" class="titlebar-btn" data-tooltip="Command Palette" aria-label="Open command palette">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-        </button>
-        <button id="tb-minimize" class="titlebar-btn" data-tooltip="Minimize" aria-label="Minimize window">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        </button>
-        <button id="tb-maximize" class="titlebar-btn" data-tooltip="Maximize" aria-label="Maximize window">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/></svg>
-        </button>
-        <button id="tb-close" class="titlebar-btn titlebar-close-btn" data-tooltip="Close" aria-label="Close window">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
+
+<body>
+
+    <div class="desktop-illusion" id="desktop-illusion" aria-hidden="true"></div>
+
+        <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-panel" viewBox="0 0 24 24">
+        <rect width="18" height="18" x="3" y="3" rx="2" />
+        <path d="M9 3v18" />
+    </symbol>
+    <symbol id="i-split" viewBox="0 0 24 24">
+        <rect width="18" height="18" x="3" y="3" rx="2" />
+        <path d="M12 3v18" />
+    </symbol>
+    <symbol id="i-split-down" viewBox="0 0 24 24">
+        <rect width="18" height="18" x="3" y="3" rx="2" />
+        <path d="M3 12h18" />
+    </symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24">
+        <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+    </symbol>
+    <symbol id="i-folder-plus" viewBox="0 0 24 24">
+        <path d="M12 10v6" />
+        <path d="M9 13h6" />
+        <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+    </symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24">
+        <path d="m9 18 6-6-6-6" />
+    </symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24">
+        <path d="M12 19h8" />
+        <path d="m4 17 6-6-6-6" />
+    </symbol>
+    <symbol id="i-file" viewBox="0 0 24 24">
+        <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+        <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+    </symbol>
+    <symbol id="i-file-plus" viewBox="0 0 24 24">
+        <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+        <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+        <path d="M9 15h6" />
+        <path d="M12 18v-6" />
+    </symbol>
+    <symbol id="i-files" viewBox="0 0 24 24">
+        <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+        <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+        <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+    </symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+        <path d="M2 12h20" />
+    </symbol>
+    <symbol id="i-search" viewBox="0 0 24 24">
+        <path d="m21 21-4.34-4.34" />
+        <circle cx="11" cy="11" r="8" />
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M5 12h14" />
+        <path d="M12 5v14" />
+    </symbol>
+    <symbol id="i-x" viewBox="0 0 24 24">
+        <path d="M18 6 6 18" />
+        <path d="m6 6 12 12" />
+    </symbol>
+    <symbol id="i-command" viewBox="0 0 24 24">
+        <path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3" />
+    </symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24">
+        <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
+        <circle cx="12" cy="12" r="3" />
+    </symbol>
+    <symbol id="i-agents" viewBox="0 0 24 24">
+        <path d="m18 16 4-4-4-4" />
+        <path d="m6 8-4 4 4 4" />
+        <path d="m14.5 4-5 16" />
+    </symbol>
+    <symbol id="i-star" viewBox="0 0 24 24">
+        <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" />
+    </symbol>
+    <symbol id="i-agent-claude" viewBox="0 0 24 24">
+        <path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z" />
+    </symbol>
+    <symbol id="i-agent-codex" viewBox="0 0 24 24">
+        <path fill-rule="evenodd" d="M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.180 1.631.167.167 0 00.040.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.140-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.74 7.74 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457zm-.804 7.85a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zm5.446 6.24a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z" />
+    </symbol>
+    <symbol id="i-agent-opencode" viewBox="0 0 240 300">
+        <path d="M180 240H60V120H180V240Z" fill="var(--fg-faint)" />
+        <path d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z" />
+    </symbol>
+    <symbol id="i-agent-cursor" viewBox="0 0 24 24">
+        <path d="M22.106 5.68L12.5.135a.998.998 0 00-.998 0L1.893 5.68a.84.84 0 00-.419.726v11.186c0 .3.16.577.42.727l9.607 5.547a.999.999 0 00.998 0l9.608-5.547a.84.84 0 00.42-.727V6.407a.84.84 0 00-.42-.726zm-.603 1.176L12.228 22.92c-.063.108-.228.064-.228-.061V12.34a.59.59 0 00-.295-.51l-9.11-5.26c-.107-.062-.063-.228.062-.228h18.55c.264 0 .428.286.296.514z" />
+    </symbol>
+    <symbol id="i-min" viewBox="0 0 24 24">
+        <path d="M5 12h14" />
+    </symbol>
+    <symbol id="i-max" viewBox="0 0 24 24">
+        <rect width="18" height="18" x="3" y="3" rx="2" />
+    </symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24">
+        <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+        <path d="M21 3v5h-5" />
+        <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+        <path d="M8 16H3v5" />
+    </symbol>
+    <symbol id="i-external" viewBox="0 0 24 24">
+        <path d="M15 3h6v6" />
+        <path d="M10 14 21 3" />
+        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    </symbol>
+    <symbol id="i-git" viewBox="0 0 24 24">
+        <path d="M15 6a9 9 0 0 0-9 9V3" />
+        <circle cx="18" cy="6" r="3" />
+        <circle cx="6" cy="18" r="3" />
+    </symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24">
+        <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24">
+        <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+        <path d="m15 5 4 4" />
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="M20 6 9 17l-5-5" />
+    </symbol>
+    </svg>
+
+    <div class="devbar">
+        <div class="devbar__group">
+            <label class="devbar__label" for="skin-switch">Skin</label>
+            <select class="field field--compact devbar__select" id="skin-switch"></select>
+        </div>
+        <div class="devbar__group">
+            <label class="devbar__label" for="color-switch">Colors</label>
+            <select class="field field--compact devbar__select" id="color-switch"></select>
+        </div>
+        <div class="devbar__spacer"></div>
+        <button class="btn btn--quiet" id="btn-toast">Test toast</button>
+        <span class="devbar__label">ctrl+p palette · ctrl+\ split right · ctrl+shift+\ split down · drag tabs · esc closes</span>
     </div>
 
-    <!-- Background Overlay -->
-    <div id="bg-overlay"></div>
+    <div class="app" id="app">
 
-    <!-- Landing Page -->
-    <div id="landing" class="landing">
-        <div class="landing-content">
-            <div class="landing-brand">
-                <h1>Monoloth</h1>
-            </div>
 
-            <div class="landing-card" id="landing-card">
-                <div class="landing-card-toolbar">
-                    <div class="landing-card-agent">
-                        <span id="landing-agent-label">OpenCode</span>
-                    </div>
-                    <div class="landing-card-actions">
-                        <button class="profile-selector-btn" id="profile-selector-btn" data-tooltip="Switch Profile">
-                            <span id="current-profile-name">Default</span>
-                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        <!-- ================================================ work -->
+        <div class="work" id="work">
+
+            <aside class="sidebar">
+                <div class="sidebar__lead" data-tauri-drag-region>
+                    <div class="collapse-slot" id="collapse-slot">
+                        <button class="icon-btn" id="btn-sidebar" data-tip="Toggle sidebar">
+                            <svg class="i"><use href="#i-panel" /></svg>
                         </button>
-                        <button class="settings-icon" id="settings-btn" data-tooltip="Settings (Ctrl+,)" aria-label="Open Settings">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <circle cx="12" cy="12" r="3"></circle>
-                                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-                            </svg>
+                        <span class="collapse-slot__rule"></span>
+                    </div>
+
+                    <div class="ws">
+                        <button class="ws-chip" id="ws-chip" aria-expanded="false">
+                            <svg class="i i--sm"><use href="#i-folder" /></svg>
+                            <span class="ws-chip__name">AutosyBench</span>
+                            <svg class="i i--sm" style="transform:rotate(90deg)"><use href="#i-chev" /></svg>
                         </button>
+                        <div class="ws-menu" id="ws-menu" hidden>
+                            <div class="ws-menu__group">
+                                <button class="ws-menu__item is-current"><svg class="i i--sm"><use href="#i-folder" /></svg>AutosyBench</button>
+                                <button class="ws-menu__item"><svg class="i i--sm"><use href="#i-folder" /></svg>Monolith</button>
+                                <button class="ws-menu__item"><svg class="i i--sm"><use href="#i-folder" /></svg>Wapq Proxy</button>
+                            </div>
+                            <div class="ws-menu__group">
+                                <button class="ws-menu__item"><svg class="i i--sm"><use href="#i-external" /></svg>Reveal in Explorer</button>
+                                <button class="ws-menu__item"><svg class="i i--sm"><use href="#i-terminal" /></svg>Open external terminal</button>
+                                <button class="ws-menu__item"><svg class="i i--sm"><use href="#i-copy" /></svg>Copy workspace path</button>
+                            </div>
+                            <div class="ws-menu__group">
+                                <button class="ws-menu__item"><svg class="i i--sm"><use href="#i-plus" /></svg>Open folder…</button>
+                                <button class="ws-menu__item"><svg class="i i--sm"><use href="#i-x" /></svg>Close workspace</button>
+                            </div>
+                            <div class="ws-menu__group">
+                                <div class="ws-menu__path">F:\Coding Projects\AutosyBench</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="sidebar__acts" id="sidebar-acts">
+                        <button class="icon-btn" data-tip="Filter files"><svg class="i i--sm"><use href="#i-search" /></svg></button>
+                        <button class="icon-btn" data-tip="New file"><svg class="i i--sm"><use href="#i-file-plus" /></svg></button>
+                        <button class="icon-btn" data-tip="New folder"><svg class="i i--sm"><use href="#i-folder-plus" /></svg></button>
+                    </div>
+                    <div class="sidebar__acts" id="sidebar-acts-git" hidden>
+                        <button class="icon-btn" data-tip="Refresh status"><svg class="i i--sm"><use href="#i-refresh" /></svg></button>
+                        <button class="icon-btn" data-tip="Filter changes and history"><svg class="i i--sm"><use href="#i-search" /></svg></button>
+                        <button class="icon-btn" data-tip="Copy branch name"><svg class="i i--sm"><use href="#i-copy" /></svg></button>
                     </div>
                 </div>
 
-                <button id="choose-dir-btn" class="dir-primary-btn">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-                    <span>Choose Project Directory</span>
-                </button>
+                <div class="sidebar__body">
 
-                <div id="recent-projects-section" class="recent-projects-section" style="display:none">
-                    <div class="recent-section-label">Recent Projects</div>
-                    <div id="recent-projects-list" class="recent-projects-list"></div>
+                    <div id="view-files">
+                        <div class="row is-open" data-dir="src-tauri">
+                            <svg class="i i--sm row__chev"><use href="#i-chev" /></svg>
+                            <span class="row__name">src-tauri</span>
+                        </div>
+                        <div class="row is-open" data-dir="src" data-under="src-tauri" style="--depth:1">
+                            <svg class="i i--sm row__chev"><use href="#i-chev" /></svg>
+                            <span class="row__name">src</span>
+                        </div>
+                        <div class="row" data-file="src-tauri/src/lib.rs" data-under="src-tauri src" style="--depth:2">
+                            <svg class="i i--sm"><use href="#i-file" /></svg>
+                            <span class="row__name">lib.rs</span>
+                        </div>
+                        <div class="row" data-file="src-tauri/src/main.rs" data-under="src-tauri src" style="--depth:2">
+                            <svg class="i i--sm"><use href="#i-file" /></svg>
+                            <span class="row__name">main.rs</span>
+                        </div>
+                        <div class="row is-active" data-file="src-tauri/src/pty.rs" data-under="src-tauri src" style="--depth:2">
+                            <svg class="i i--sm"><use href="#i-file" /></svg>
+                            <span class="row__name">pty.rs</span>
+                        </div>
+                        <div class="row" data-file="src-tauri/src/config.rs" data-under="src-tauri src" style="--depth:2">
+                            <svg class="i i--sm"><use href="#i-file" /></svg>
+                            <span class="row__name">config.rs</span>
+                        </div>
+                        <div class="row" data-file="src-tauri/src/terminal.rs" data-under="src-tauri src" style="--depth:2">
+                            <svg class="i i--sm"><use href="#i-file" /></svg>
+                            <span class="row__name">terminal.rs</span>
+                        </div>
+                        <div class="row" data-dir="commands" data-under="src-tauri" style="--depth:1">
+                            <svg class="i i--sm row__chev"><use href="#i-chev" /></svg>
+                            <span class="row__name">commands</span>
+                        </div>
+                        <div class="row" data-file="src-tauri/src/commands/fs.rs" data-under="src-tauri commands" style="--depth:2" hidden>
+                            <svg class="i i--sm"><use href="#i-file" /></svg>
+                            <span class="row__name">fs.rs</span>
+                        </div>
+                        <div class="row" data-file="src-tauri/src/commands/git.rs" data-under="src-tauri commands" style="--depth:2" hidden>
+                            <svg class="i i--sm"><use href="#i-file" /></svg>
+                            <span class="row__name">git.rs</span>
+                        </div>
+                        <div class="row" data-file="src-tauri/Cargo.toml" data-under="src-tauri" style="--depth:1">
+                            <svg class="i i--sm"><use href="#i-file" /></svg>
+                            <span class="row__name">Cargo.toml</span>
+                        </div>
+                        <div class="row" data-file="src-tauri/tauri.conf.json" data-under="src-tauri" style="--depth:1">
+                            <svg class="i i--sm"><use href="#i-file" /></svg>
+                            <span class="row__name">tauri.conf.json</span>
+                        </div>
+                        <div class="row" data-dir="frontend">
+                            <svg class="i i--sm row__chev"><use href="#i-chev" /></svg>
+                            <span class="row__name">frontend</span>
+                        </div>
+                        <div class="row" data-file="frontend/app.js" data-under="frontend" style="--depth:1" hidden>
+                            <svg class="i i--sm"><use href="#i-file" /></svg>
+                            <span class="row__name">app.js</span>
+                        </div>
+                        <div class="row" data-file="frontend/sidebar.js" data-under="frontend" style="--depth:1" hidden>
+                            <svg class="i i--sm"><use href="#i-file" /></svg>
+                            <span class="row__name">sidebar.js</span>
+                        </div>
+                        <div class="row" data-file="frontend/style.css" data-under="frontend" style="--depth:1" hidden>
+                            <svg class="i i--sm"><use href="#i-file" /></svg>
+                            <span class="row__name">style.css</span>
+                        </div>
+                        <div class="row" data-file="package.json">
+                            <svg class="i i--sm"><use href="#i-file" /></svg>
+                            <span class="row__name">package.json</span>
+                        </div>
+                        <div class="row" data-file="README.md">
+                            <svg class="i i--sm"><use href="#i-file" /></svg>
+                            <span class="row__name">README.md</span>
+                        </div>
+                    </div>
+
+                    <div id="view-git" hidden>
+                        <div class="row" style="color:var(--fg-body)">
+                            <svg class="i i--sm"><use href="#i-git" /></svg>
+                            <span class="row__name">main</span>
+                            <span class="row__meta">↑2 ↓0</span>
+                        </div>
+
+                        <div class="git__section">
+                            <div class="git__head">
+                                Changes<span class="git__count">3</span>
+                                <label class="check" data-tip="Select all changes">
+                                    <input type="checkbox" id="stage-all" aria-label="Stage all changes">
+                                    <span class="check__box"><svg class="i i--xs"><use href="#i-check" /></svg></span>
+                                </label>
+                            </div>
+                            <div class="row" data-change="src-tauri/src/pty.rs">
+                                <span class="row__name">pty.rs</span>
+                                <span class="row__meta">src-tauri/src</span>
+                                <label class="check" data-stage-label>
+                                    <input type="checkbox" data-stage aria-label="Stage pty.rs">
+                                    <span class="check__box"><svg class="i i--xs"><use href="#i-check" /></svg></span>
+                                </label>
+                            </div>
+                            <div class="row" data-change="design-lab/shell.css">
+                                <span class="row__name">shell.css</span>
+                                <span class="row__meta">design-lab</span>
+                                <label class="check" data-stage-label>
+                                    <input type="checkbox" data-stage aria-label="Stage shell.css">
+                                    <span class="check__box"><svg class="i i--xs"><use href="#i-check" /></svg></span>
+                                </label>
+                            </div>
+                            <div class="row" data-change="frontend/legacy.css">
+                                <span class="row__name">legacy.css</span>
+                                <span class="row__meta">frontend</span>
+                                <label class="check" data-stage-label>
+                                    <input type="checkbox" data-stage aria-label="Stage legacy.css">
+                                    <span class="check__box"><svg class="i i--xs"><use href="#i-check" /></svg></span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="git__section">
+                            <div class="git__head">History</div>
+                            <div class="commit">
+                                <span class="commit__msg">tune pty reconnect backoff</span>
+                                <span class="commit__meta"><span>a1b2c3d</span><span>2h ago</span></span>
+                            </div>
+                            <div class="commit">
+                                <span class="commit__msg">side view: keep pane ratio on workspace switch</span>
+                                <span class="commit__meta"><span>9f8e7d6</span><span>yesterday</span></span>
+                            </div>
+                            <div class="commit">
+                                <span class="commit__msg">fix: panel tabs not retiring on session end</span>
+                                <span class="commit__meta"><span>4c5d6e7</span><span>2 days ago</span></span>
+                            </div>
+                            <div class="commit">
+                                <span class="commit__msg">settings: split appearance into its own card</span>
+                                <span class="commit__meta"><span>7a8b9c0</span><span>3 days ago</span></span>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
-                <div id="bridge-loading" class="bridge-loading-overlay" style="display:none">
-                    <div class="bridge-spinner"></div>
-                    <span>Initializing...</span>
+                <div class="git-commit" id="git-commit" hidden>
+                    <div class="git-commit__box">
+                        <textarea class="git-commit__input" id="git-commit-input" placeholder="Commit message" aria-label="Commit message" rows="2" spellcheck="false"></textarea>
+                        <span class="git-commit__hint">Ctrl+Enter to commit</span>
+                    </div>
+                    <div class="git-commit__status" id="git-stage-status-row">
+                        <span id="git-stage-status">Nothing staged</span>
+                        <span class="git-commit__branch">origin/main</span>
+                    </div>
+                    <div class="git-commit__actions">
+                        <button class="btn btn--primary" id="git-commit-btn">Commit</button>
+                        <button class="btn" id="git-push-btn">Push</button>
+                    </div>
                 </div>
-            </div>
 
-            <div class="landing-status-bar" id="landing-status-bar">
-                <span id="landing-status-text" style="display:none"></span>
-                <span class="landing-status-sep" style="display:none">·</span>
-                <span class="landing-kbd-text" id="landing-shortcut-commands"><kbd>Ctrl</kbd>+<kbd>P</kbd> Commands</span>
-                <span class="landing-status-sep">·</span>
-                <span class="landing-kbd-text" id="landing-shortcut-settings"><kbd>Ctrl</kbd>+<kbd>,</kbd> Settings</span>
+                <div class="sidebar__foot">
+                    <div class="seg seg--full" id="sideviews">
+                        <button aria-pressed="true" data-view="files"><svg class="i i--sm"><use href="#i-files" /></svg>Files</button>
+                        <button aria-pressed="false" data-view="git"><svg class="i i--sm"><use href="#i-git" /></svg>Git</button>
+                    </div>
+                </div>
+            </aside>
+
+            <main class="stage" id="stage">
+                <section class="group is-trail" id="group-1">
+                    <div class="group__bar" id="group-bar-1" data-tauri-drag-region>
+                        <div class="tabs has-indicator" id="tabs-1" role="tablist" aria-label="Terminal tabs">
+                            <span class="tab-indicator" id="tab-indicator-1" aria-hidden="true"></span>
+                        </div>
+                        <button class="icon-btn" id="tab-add-1" aria-label="New tab" data-tip="New tab">+</button>
+                        <div class="group__spacer"></div>
+                        <button class="icon-btn" id="group-close-1" aria-label="Close split" data-tip="Close split" hidden>&times;</button>
+                    </div>
+                    <div class="group__host" id="host-1">
+                        <div class="stage-empty" id="stage-empty">
+                            <svg class="i i--lg"><use href="#i-terminal" /></svg>
+                            <span>No open tabs in this pane</span>
+                            <div class="stage-empty__actions">
+                                <button class="btn btn--primary" data-new="agent">New agent tab</button>
+                                <button class="btn" data-new="powershell">Terminal</button>
+                            </div>
+                            <span class="stage-empty__hint">or open a file from the sidebar</span>
+                        </div>
+                    </div>
+                </section>
+            </main>
+        </div>
+
+        <div class="app-trail" id="app-trail" data-tauri-drag-region>
+            <span class="app-rule" id="app-rule-split"></span>
+            <button class="icon-btn" id="btn-palette" data-tip="Command palette · Ctrl+P"><svg class="i"><use href="#i-command" /></svg></button>
+            <button class="icon-btn" id="btn-settings" data-tip="Settings"><svg class="i"><use href="#i-settings" /></svg></button>
+            <span class="app-rule"></span>
+            <div class="window-controls">
+                <button class="icon-btn icon-btn--window" id="btn-min" data-tip="Minimize"><svg class="i"><use href="#i-min" /></svg></button>
+                <button class="icon-btn icon-btn--window" id="btn-max" data-tip="Maximize"><svg class="i"><use href="#i-max" /></svg></button>
+                <button class="icon-btn icon-btn--window icon-btn--danger" id="btn-close" data-tip="Close"><svg class="i"><use href="#i-x" /></svg></button>
             </div>
         </div>
     </div>
 
-    <!-- Settings Page -->
-    <div id="settings-page" class="settings-page">
-        <div class="settings-glass">
-            <div class="settings-header">
-                <h2>Settings</h2>
-                <button id="settings-close" class="settings-close" data-tooltip="Close (Esc)" aria-label="Close modal">&times;</button>
+    <!-- overlays -->
+    <dialog class="palette" id="palette-dialog" aria-label="Command palette">
+        <div class="palette__frame">
+            <div class="palette__search">
+                <svg class="i i--sm"><use href="#i-search" /></svg>
+                <input id="palette-input" name="query" type="text" placeholder="Search files and actions…" aria-label="Search files and actions" autocomplete="off" spellcheck="false">
+                <span class="kbd">Esc</span>
             </div>
-            <div class="settings-tabs">
-                <button class="settings-tab active" data-tab="startup">Startup</button>
-                <button class="settings-tab" data-tab="appearance">Appearance</button>
-                <button class="settings-tab" data-tab="keybinds">Keybinds</button>
-                <button class="settings-tab" data-tab="profiles">Profiles</button>
-                <button class="settings-tab" data-tab="history">History</button>
-            </div>
-            <div class="settings-content">
-                <!-- Startup Tab -->
-                <div id="tab-startup" class="tab-panel">
-                    <!-- Startup Command Card -->
-                    <div class="settings-card">
-                        <div class="card-icon">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                        </div>
-                        <div class="card-body">
-                            <h3>Startup Command</h3>
-                            <p class="card-desc">Command that launches when you open a project.</p>
-                            <div class="startup-type-selector" id="startup-type-selector">
-                                <button class="startup-type-btn active" data-type="preset" data-cmd="opencode">OpenCode</button>
-                                <button class="startup-type-btn" data-type="preset" data-cmd="claude">Claude</button>
-                                <button class="startup-type-btn" data-type="preset" data-cmd="qwen">Qwen</button>
-                                <button class="startup-type-btn" data-type="preset" data-cmd="kimi">Kimi</button>
-                                <button class="startup-type-btn" data-type="preset" data-cmd="codex">Codex</button>
-                                <button class="startup-type-btn" data-type="preset" data-cmd="pi">Pi</button>
-                                <button class="startup-type-btn" data-type="preset" data-cmd="gemini">Gemini</button>
-                                <button class="startup-type-btn" data-type="custom" data-tooltip="Use a custom shell command instead of a preset">Custom</button>
-                            </div>
-                            <div id="startup-custom-row" class="startup-custom-row" style="display:none;">
-                                <input type="text" id="startup-custom-input" class="settings-input" placeholder="e.g. python main.py, node server.js, bash">
-                            </div>
-                            <div id="startup-status" class="startup-status"></div>
-                        </div>
-                    </div>
-
-                    <!-- Secondary Commands Card -->
-                    <div class="settings-card settings-card--vertical">
-                        <div class="card-icon-row">
-                            <div class="card-icon">
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-                            </div>
-                            <div class="card-header-text">
-                                <h3>Secondary Commands</h3>
-                                <p class="card-desc">Commands that run before or alongside your startup command.</p>
-                            </div>
-                        </div>
-                        <div class="collapsible-section">
-                            <button class="collapsible-trigger" type="button" data-tooltip="Show or hide secondary commands">
-                                <svg class="collapsible-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-                                 <span>Show Commands</span>
-                             </button>
-                            <div class="collapsible-body" style="display:none">
-                                <div class="secondary-commands-list" id="secondary-commands-list"></div>
-                                <button id="add-secondary-cmd-btn" class="btn-secondary add-cmd-btn" data-tooltip="Add a command to run before or alongside startup">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                                    Add Command
-                                </button>
-                                <div id="secondary-cmd-status" class="secondary-cmd-status"></div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Directory Picker Card -->
-                    <div class="settings-card">
-                        <div class="card-icon">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-                        </div>
-                        <div class="card-body">
-                            <h3>Directory Picker</h3>
-                            <p class="card-desc">Choose which folder picker dialog to use when selecting project directories.</p>
-                            <div class="picker-type-selector" id="picker-type-selector">
-                                <button class="picker-type-btn active" data-type="native">System Native</button>
-                                <button class="picker-type-btn" data-type="custom">Custom Picker</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div id="file-picker-status" class="appearance-status"></div>
-                </div>
-
-                <!-- Appearance Tab -->
-                <div id="tab-appearance" class="tab-panel">
-                    <!-- Theme Card -->
-                    <div class="settings-card">
-                        <div class="card-icon">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-                        </div>
-                        <div class="card-body">
-                            <h3>Theme</h3>
-                            <p class="card-desc">Choose between dark, light, or auto-adaptive theme based on your background.</p>
-                            <div class="form-group">
-                                <label>Theme</label>
-                                <div class="theme-selector" id="theme-selector">
-                                    <button class="theme-btn active" data-theme="dark">
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-                                        Dark
-                                    </button>
-                                    <button class="theme-btn" data-theme="light">
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
-                                        Light
-                                    </button>
-                                    <button class="theme-btn" data-theme="auto">
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-                                        Auto
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Background Card -->
-                    <div class="settings-card settings-card--vertical">
-                        <div class="card-icon-row">
-                            <div class="card-icon">
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                            </div>
-                            <div class="card-header-text">
-                                <h3>Background</h3>
-                                <p class="card-desc">Set a wallpaper, solid color, or gradient behind your terminal.</p>
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            <label>Background Type</label>
-                            <div class="bg-type-selector" id="bg-type-selector">
-                                <button class="bg-type-btn active" data-type="none">None</button>
-                                <button class="bg-type-btn" data-type="image">Image</button>
-                                <button class="bg-type-btn" data-type="color">Color</button>
-                                <button class="bg-type-btn" data-type="gradient">Gradient</button>
-                            </div>
-                        </div>
-
-                        <div class="bg-layout">
-                            <div class="bg-controls">
-                                <div id="bg-image-options" class="bg-options-panel" style="display:none;">
-                                    <div class="form-group">
-                                        <label>Image File</label>
-                                        <div class="bg-image-row">
-                                            <span id="bg-image-path" class="bg-image-path">None selected</span>
-                                            <button id="bg-pick-btn" class="btn-secondary" data-tooltip="Choose a background image file">Choose</button>
-                                            <button id="bg-clear-btn" class="btn-secondary btn-danger" data-tooltip="Remove the current background image">Clear</button>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div id="bg-color-options" class="bg-options-panel" style="display:none;">
-                                    <div class="form-group">
-                                        <label for="bg-color-picker">Solid Color</label>
-                                        <div class="bg-color-row">
-                                            <input type="color" id="bg-color-picker" class="bg-color-picker" value="#0a0a0a" aria-label="Background solid color">
-                                            <span id="bg-color-hex" class="bg-color-hex">#0a0a0a</span>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div id="bg-gradient-options" class="bg-options-panel" style="display:none;">
-                                    <div class="form-group">
-                                        <label>Gradient Presets</label>
-                                        <div class="bg-gradient-presets" id="bg-gradient-presets">
-                                            <button class="gradient-btn" data-value="linear-gradient(135deg, #0a0a0a, #1a1a2e)">Navy Tint</button>
-                                            <button class="gradient-btn" data-value="linear-gradient(135deg, #0a0a0a, #2d1b00)">Warm Tint</button>
-                                            <button class="gradient-btn" data-value="linear-gradient(135deg, #0a0a0a, #1a0a2e)">Violet Tint</button>
-                                            <button class="gradient-btn" data-value="linear-gradient(135deg, #0a0a0a, #001f1f)">Teal Tint</button>
-                                            <button class="gradient-btn" data-value="linear-gradient(135deg, #0a0a0a, #2e1a0a)">Copper Tint</button>
-                                            <button class="gradient-btn" data-value="linear-gradient(135deg, #0a0a0a, #1a1a1a)">Charcoal</button>
-                                            <button class="gradient-btn" data-value="linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #0a0a0a 100%)">Midnight Wave</button>
-                                            <button class="gradient-btn" data-value="radial-gradient(ellipse at center, #1a1a2e 0%, #0a0a0a 100%)">Radial Dark</button>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div id="bg-opacity-group" class="form-group bg-dependent" style="display:none;">
-                                    <label for="bg-transparency-slider">Background Opacity: <span id="bg-transparency-value">75%</span></label>
-                                    <input type="range" id="bg-transparency-slider" class="transparency-slider" min="0" max="100" value="75">
-                                    <div class="slider-labels">
-                                        <span>Transparent</span>
-                                        <span>Opaque</span>
-                                    </div>
-                                </div>
-
-                                <div id="bg-layer-group" class="form-group bg-dependent" style="display:none;">
-                                    <label>Background Layer</label>
-                                    <div class="bg-layer-selector" id="bg-layer-selector">
-                                        <button class="bg-layer-btn active" data-layer="behind">Behind Terminal</button>
-                                        <button class="bg-layer-btn" data-layer="overlay">Above Terminal</button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div id="bg-preview-section" class="bg-dependent bg-preview-side" style="display:none;">
-                                <div class="bg-preview">
-                                    <div class="bg-preview-label">Preview</div>
-                                    <div id="bg-preview-thumb" class="bg-preview-thumb">
-                                        <span class="bg-preview-placeholder">No background</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Window Card -->
-                    <div class="settings-card">
-                        <div class="card-icon">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-                        </div>
-                        <div class="card-body">
-                            <h3>Window</h3>
-                            <p class="card-desc">Button styling and window frame options.</p>
-                            <div class="form-group">
-                                <label>UI Style</label>
-                                <div class="cta-style-selector" id="cta-style-selector">
-                                    <button class="cta-style-btn active" data-style="blur">Blur</button>
-                                    <button class="cta-style-btn" data-style="glass">Glass</button>
-                                    <button class="cta-style-btn" data-style="solid">Solid</button>
-                                    <button class="cta-style-btn" data-style="outline">Outline</button>
-                                </div>
-                            </div>
-                            <div class="form-group">
-                                <label>Title Bar</label>
-                                <div class="titlebar-toggle" id="titlebar-toggle">
-                                    <button class="titlebar-toggle-btn active" data-titlebar="custom">Custom</button>
-                                    <button class="titlebar-toggle-btn" data-titlebar="native">Native</button>
-                                </div>
-                            </div>
-                            <div class="form-group">
-                                <label>Tab Bar</label>
-                                <div class="sidebar-toggle-btns" id="tabbar-position-toggle">
-                                    <button class="sidebar-tabbar-btn" data-tabbar="titlebar">Titlebar</button>
-                                    <button class="sidebar-tabbar-btn" data-tabbar="standard">Standard</button>
-                                    <button class="sidebar-tabbar-btn" data-tabbar="hidden">Hidden</button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div id="appearance-status" class="appearance-status"></div>
-                </div>
-
-                <!-- Keyboard Tab -->
-                <div id="tab-keybinds" class="tab-panel">
-                    <div class="settings-card">
-                        <div class="card-icon">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 12h4M14 12h4M8 12v4M12 12v4"/></svg>
-                        </div>
-                        <div class="card-body">
-                            <h3>Keybinds</h3>
-                            <p class="card-desc">Customize keyboard shortcuts. Click a shortcut to change it, or click Reset to restore defaults.</p>
-                            <div class="shortcuts-list" id="shortcuts-list">
-                                <div class="shortcut-row" data-key="command_palette">
-                                    <div class="shortcut-info">
-                                        <span class="shortcut-name">Command Palette</span>
-                                        <span class="shortcut-description">Open the command palette</span>
-                                    </div>
-                                    <div class="shortcut-keys">
-                                        <span class="shortcut-current" id="shortcut-command_palette"></span>
-                                        <button class="shortcut-reset-btn" data-key="command_palette" data-tooltip="Reset to default">Reset</button>
-                                    </div>
-                                </div>
-                                <div class="shortcut-row" data-key="settings">
-                                    <div class="shortcut-info">
-                                        <span class="shortcut-name">Settings</span>
-                                        <span class="shortcut-description">Open settings panel</span>
-                                    </div>
-                                    <div class="shortcut-keys">
-                                        <span class="shortcut-current" id="shortcut-settings"></span>
-                                        <button class="shortcut-reset-btn" data-key="settings" data-tooltip="Reset to default">Reset</button>
-                                    </div>
-                                </div>
-                                <div class="shortcut-row" data-key="toggle_sidebar">
-                                    <div class="shortcut-info">
-                                        <span class="shortcut-name">Toggle Sidebar</span>
-                                        <span class="shortcut-description">Show or hide the sidebar</span>
-                                    </div>
-                                    <div class="shortcut-keys">
-                                        <span class="shortcut-current" id="shortcut-toggle_sidebar"></span>
-                                        <button class="shortcut-reset-btn" data-key="toggle_sidebar" data-tooltip="Reset to default">Reset</button>
-                                    </div>
-                                </div>
-                                <div class="shortcut-row" data-key="cmd_panel">
-                                    <div class="shortcut-info">
-                                        <span class="shortcut-name">CMD Panel</span>
-                                        <span class="shortcut-description">Open the command input panel</span>
-                                    </div>
-                                    <div class="shortcut-keys">
-                                        <span class="shortcut-current" id="shortcut-cmd_panel"></span>
-                                        <button class="shortcut-reset-btn" data-key="cmd_panel" data-tooltip="Reset to default">Reset</button>
-                                    </div>
-                                </div>
-                                <div class="shortcut-row" data-key="clear_terminal">
-                                    <div class="shortcut-info">
-                                        <span class="shortcut-name">Clear Terminal</span>
-                                        <span class="shortcut-description">Clear the terminal output</span>
-                                    </div>
-                                    <div class="shortcut-keys">
-                                        <span class="shortcut-current" id="shortcut-clear_terminal"></span>
-                                        <button class="shortcut-reset-btn" data-key="clear_terminal" data-tooltip="Reset to default">Reset</button>
-                                    </div>
-                                </div>
-                                <div class="shortcut-row" data-key="switch_profile">
-                                    <div class="shortcut-info">
-                                        <span class="shortcut-name">Switch Profile</span>
-                                        <span class="shortcut-description">Quick switch between profiles</span>
-                                    </div>
-                                    <div class="shortcut-keys">
-                                        <span class="shortcut-current" id="shortcut-switch_profile"></span>
-                                        <button class="shortcut-reset-btn" data-key="switch_profile" data-tooltip="Reset to default">Reset</button>
-                                    </div>
-                                </div>
-                                <div class="shortcut-row" data-key="back_to_launcher">
-                                    <div class="shortcut-info">
-                                        <span class="shortcut-name">Back to Launcher</span>
-                                        <span class="shortcut-description">Return to the launcher screen</span>
-                                    </div>
-                                    <div class="shortcut-keys">
-                                        <span class="shortcut-current" id="shortcut-back_to_launcher"></span>
-                                        <button class="shortcut-reset-btn" data-key="back_to_launcher" data-tooltip="Reset to default">Reset</button>
-                                    </div>
-                                </div>
-                                <div class="shortcut-row" data-key="new_main_tab">
-                                    <div class="shortcut-info">
-                                        <span class="shortcut-name">New Main Tab</span>
-                                        <span class="shortcut-description">Open the file picker and create a new main terminal tab</span>
-                                    </div>
-                                    <div class="shortcut-keys">
-                                        <span class="shortcut-current" id="shortcut-new_main_tab"></span>
-                                        <button class="shortcut-reset-btn" data-key="new_main_tab" data-tooltip="Reset to default">Reset</button>
-                                    </div>
-                                </div>
-                                <div class="shortcut-row" data-key="new_panel_tab">
-                                    <div class="shortcut-info">
-                                        <span class="shortcut-name">New CMD Panel Tab</span>
-                                        <span class="shortcut-description">Open a new tab in the command panel</span>
-                                    </div>
-                                    <div class="shortcut-keys">
-                                        <span class="shortcut-current" id="shortcut-new_panel_tab"></span>
-                                        <button class="shortcut-reset-btn" data-key="new_panel_tab" data-tooltip="Reset to default">Reset</button>
-                                    </div>
-                                </div>
-                                <div class="shortcut-row" data-key="split_pane_right">
-                                    <div class="shortcut-info">
-                                        <span class="shortcut-name">Split Pane Right</span>
-                                        <span class="shortcut-description">Split the focused terminal pane to the right</span>
-                                    </div>
-                                    <div class="shortcut-keys">
-                                        <span class="shortcut-current" id="shortcut-split_pane_right"></span>
-                                        <button class="shortcut-reset-btn" data-key="split_pane_right" data-tooltip="Reset to default">Reset</button>
-                                    </div>
-                                </div>
-                                <div class="shortcut-row" data-key="split_pane_down">
-                                    <div class="shortcut-info">
-                                        <span class="shortcut-name">Split Pane Down</span>
-                                        <span class="shortcut-description">Split the focused terminal pane downward</span>
-                                    </div>
-                                    <div class="shortcut-keys">
-                                        <span class="shortcut-current" id="shortcut-split_pane_down"></span>
-                                        <button class="shortcut-reset-btn" data-key="split_pane_down" data-tooltip="Reset to default">Reset</button>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="shortcut-edit-mode" id="shortcut-edit-mode" style="display:none;">
-                                <div class="shortcut-edit-prompt">
-                                    <span>Press new shortcut combination for:</span>
-                                    <span id="shortcut-edit-name" class="shortcut-edit-target"></span>
-                                </div>
-                                <div class="shortcut-edit-keys">
-                                    <span id="shortcut-edit-preview" class="shortcut-edit-preview">Press keys...</span>
-                                </div>
-                                <div class="shortcut-edit-actions">
-                                    <button id="shortcut-edit-save" class="btn-secondary" data-tooltip="Save this shortcut (Enter)">Save</button>
-                                    <button id="shortcut-edit-cancel" class="btn-secondary" data-tooltip="Cancel (Esc)">Cancel</button>
-                                </div>
-                                <div id="shortcut-edit-error" class="shortcut-edit-error"></div>
-                            </div>
-                            <div id="shortcuts-status" class="shortcuts-status"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Profiles Tab -->
-                <div id="tab-profiles" class="tab-panel">
-                    <div class="settings-card">
-                        <div class="card-icon">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                        </div>
-                        <div class="card-body">
-                            <h3>Profiles</h3>
-                            <p class="card-desc">Manage different configuration profiles. Each profile stores its own settings including startup command, appearance, and secondary commands.</p>
-
-                            <div class="profiles-list" id="profiles-list"></div>
-                            <button id="add-profile-btn" class="btn-secondary add-profile-btn">
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                                New Profile
-                            </button>
-                            <div id="profiles-status" class="profiles-status"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- History Tab -->
-                <div id="tab-history" class="tab-panel">
-                    <div class="settings-card">
-                        <div class="card-icon">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                        </div>
-                        <div class="card-body">
-                            <h3>History</h3>
-                            <p class="card-desc">Track time spent per tool and session. Data never leaves your machine.</p>
-
-                            <div class="form-group">
-                                <label>History Tracking</label>
-                                <div class="history-toggle" id="history-toggle">
-                                    <button class="history-toggle-btn active" data-enabled="true">On</button>
-                                    <button class="history-toggle-btn" data-enabled="false">Off</button>
-                                </div>
-                            </div>
-
-                            <div class="form-group">
-                                <label>Retention</label>
-                                <div class="retention-selector" id="retention-selector">
-                                    <button class="retention-btn" data-retention="7d">7 Days</button>
-                                    <button class="retention-btn active" data-retention="30d">30 Days</button>
-                                    <button class="retention-btn" data-retention="forever">Forever</button>
-                                </div>
-                            </div>
-
-                            <div class="history-actions">
-                                <button id="clear-history-btn" class="btn-secondary btn-danger" data-tooltip="Permanently delete all session history">Clear All History</button>
-                            </div>
-
-                            <div class="history-display" id="history-display">
-                                <div class="history-section">
-                                     <h4 class="history-section-title">Time by Tool</h4>
-                                    <div id="history-ranking" class="history-ranking">
-                                        <span class="history-empty">No history data yet. Start a session to begin tracking.</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div id="history-status" class="appearance-status"></div>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-            <!-- Persistent Updater -->
-            <div class="settings-footer">
-                <div class="sf-updater">
-                    <span class="sf-label">Version</span>
-                    <span id="current-version" class="version-number">--</span>
-                    <button id="check-update-btn" class="btn-primary" data-tooltip="Check GitHub for a newer version">Check for Updates</button>
-                    <a id="github-link" class="github-link" href="https://github.com/noahain/Monoloth" target="_blank" rel="noopener">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 2.638.973.816-.226 1.696-.34 2.572-.344.876.004 1.756.118 2.572.344 1.63-1.295 2.638-.973 2.638-.973.652 1.652.241 2.873.118 3.176.77.84 1.235 1.91 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
-                        GitHub
-                    </a>
-                </div>
-                <div id="updater-status" class="sf-status"></div>
+            <div class="palette__list" id="palette-list"></div>
+            <div class="palette__foot">
+                <span><span class="kbd">↑</span><span class="kbd">↓</span> navigate</span>
+                <span><span class="kbd">↵</span> open</span>
+                <span class="palette__scope">Actions · Files</span>
             </div>
         </div>
-    </div>
+    </dialog>
 
-    <!-- Terminal View -->
-    <div id="terminal-view" class="terminal-view">
-        <!-- Sidebar -->
-    <div id="sidebar" class="sidebar" style="display:none;" data-tauri-drag-region>
-        <div id="sidebar-buttons" class="sidebar-buttons" data-tauri-drag-region></div>
-    </div>
-        <div id="workspace">
-        <div class="terminal-container" id="terminal-container">
-            <div class="main-tab-bar" id="main-tab-bar">
-                <div class="main-tab-tabs" id="main-tab-tabs">
-                    <button class="main-tab-new" id="main-tab-new" title="New Tab" aria-label="New main terminal tab">+</button>
+    <dialog class="modal" id="settings-dialog" tabindex="-1" aria-labelledby="settings-title">
+        <div class="modal__frame">
+            <div class="modal__head">
+                <div>
+                    <div class="modal__title" id="settings-title">Settings</div>
                 </div>
+                <button class="icon-btn" data-close-dialog data-tip="Close"><svg class="i"><use href="#i-x" /></svg></button>
             </div>
-            <div class="main-tab-host" id="main-tab-host">
-                <div id="terminal-bg-overlay"></div>
-            </div>
-        </div>
-        <div id="side-dock" class="side-dock">
-            <div class="side-dock-resize-handle" id="side-dock-resize-handle"></div>
-            <div class="side-dock-header">
-                <div class="side-dock-views" id="side-dock-views">
-                    <button class="side-dock-view" data-view="files" data-tooltip="Files">Files</button>
-                    <button class="side-dock-view" data-view="git" data-tooltip="Git">Git</button>
-                </div>
-                <button class="side-dock-close" id="side-dock-close" data-tooltip="Close Side Dock (Ctrl+Shift+B)">&times;</button>
-            </div>
-            <div class="side-dock-body" id="side-dock-body">
-                <div class="side-dock-view-container" id="side-dock-files"></div>
-                <div class="side-dock-view-container" id="side-dock-git"></div>
-            </div>
-        </div>
-        </div>
-        <!-- CMD Panel -->
-        <div id="cmd-panel" class="cmd-panel">
-            <div class="cmd-panel-resize-handle" id="cmd-panel-resize-handle"></div>
-
-    <!-- Tab Bar (segmented control, matches .settings-tab) -->
-    <div class="cmd-panel-tab-bar" id="cmd-panel-tab-bar">
-        <div class="cmd-panel-tabs" id="cmd-panel-tabs">
-            <button class="cmd-panel-new-tab" id="cmd-panel-new-tab" data-tooltip="New Tab (Ctrl+Shift+T)">+</button>
-        </div>
-        <button class="cmd-panel-close" id="cmd-panel-close" data-tooltip="Close Panel">&times;</button>
-    </div>
-
-            <!-- Terminal container holds all tab containers -->
-            <div id="cmd-panel-terminal" class="cmd-panel-terminal"></div>
-        </div>
-    </div>
-
-    <!-- Profile Switcher Modal -->
-    <div id="profile-switcher" class="profile-switcher">
-        <div class="ps-overlay"></div>
-        <div class="ps-modal">
-            <div class="ps-header">
-                <span class="ps-title">Switch Profile</span>
-                <button id="ps-close" class="ps-close" data-tooltip="Close" aria-label="Close modal">&times;</button>
-            </div>
-            <div class="ps-body" id="ps-body"></div>
-        </div>
-    </div>
-
-    <!-- Inline Dialog Modal (replaces prompt/confirm) -->
-    <div id="inline-dialog" class="inline-dialog">
-        <div class="id-overlay"></div>
-        <div class="id-modal">
-            <div class="id-header">
-                <span id="id-title" class="id-title"></span>
-                <button id="id-close" class="id-close" data-tooltip="Close" aria-label="Close modal">&times;</button>
-            </div>
-            <div class="id-body" id="id-body"></div>
-            <div class="id-footer" id="id-footer"></div>
-        </div>
-    </div>
-
-    <!-- Custom File / Folder Picker -->
-    <div id="file-picker" class="file-picker">
-        <div class="fp-overlay"></div>
-        <div class="fp-modal">
-            <div class="fp-header">
-                <span id="fp-title" class="fp-title">Choose</span>
-                <button id="fp-close" class="fp-close" data-tooltip="Close" aria-label="Close modal">&times;</button>
-            </div>
-            <div class="fp-toolbar">
-                <button id="fp-back-btn" class="fp-nav-btn" data-tooltip="Back" disabled>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-                </button>
-                <button id="fp-forward-btn" class="fp-nav-btn" data-tooltip="Forward" disabled>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-                </button>
-                <button id="fp-up-btn" class="fp-nav-btn" data-tooltip="Go Up">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
-                </button>
-                <div id="fp-path-bar" class="fp-path-bar">
-                    <input type="text" id="fp-path-input" class="fp-path-input" placeholder="Type a path...">
-                    <div id="fp-breadcrumb" class="fp-breadcrumb"></div>
-                </div>
-                <button id="fp-refresh-btn" class="fp-nav-btn" data-tooltip="Refresh">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-                </button>
-            </div>
-            <div class="fp-body">
-                <div class="fp-sidebar">
-                    <div class="fp-sidebar-section">
-                        <div class="fp-sidebar-label">Quick Access</div>
-                        <div class="fp-sidebar-item" data-path="desktop">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-                            Desktop
+            <div class="modal__body">
+                <nav class="settings__nav" id="settings-nav">
+                    <button class="is-active" data-settings-tab="appearance"><svg class="i i--sm"><use href="#i-panel" /></svg>Appearance</button>
+                    <button data-settings-tab="terminal"><svg class="i i--sm"><use href="#i-terminal" /></svg>Terminal</button>
+                    <button data-settings-tab="agent"><svg class="i i--sm"><use href="#i-agents" /></svg>Agent</button>
+                    <button data-settings-tab="shortcuts"><svg class="i i--sm"><use href="#i-command" /></svg>Shortcuts</button>
+                </nav>
+                <div class="settings__content">
+                    <section data-settings-panel="appearance">
+                        <div class="theme-section">
+                            <div class="theme-section__head">
+                                <span class="theme-section__title">Skin</span>
+                                <span class="theme-section__hint">Material for chrome and panes.</span>
+                            </div>
+                            <div class="skin-list" id="skin-list"></div>
                         </div>
-                        <div class="fp-sidebar-item" data-path="documents">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                            Documents
+                        <div class="theme-section">
+                            <div class="theme-section__head">
+                                <span class="theme-section__title">Colors</span>
+                                <button class="btn btn--quiet" id="color-new">New color set</button>
+                            </div>
+                            <div class="color-list" id="color-list"></div>
                         </div>
-                        <div class="fp-sidebar-item" data-path="downloads">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                            Downloads
+                        <div class="color-editor" id="color-editor" hidden>
+                            <div class="color-editor__head">
+                                <button class="icon-btn" id="color-back" data-tip="Back to colors" aria-label="Back to colors"><svg class="i i--sm"><use href="#i-chev" /></svg></button>
+                                <span class="color-editor__title" id="color-editor-title">New color set</span>
+                            </div>
+                            <label class="color-editor__name">
+                                <span>Name</span>
+                                <input class="field" id="color-name" name="color-name" placeholder="Color set name" maxlength="60" autocomplete="off" spellcheck="false">
+                            </label>
+                            <div class="color-editor__group">
+                                <span class="color-editor__group-title">Surfaces</span>
+                                <div class="color-fields">
+                                    <label class="color-field"><span class="color-field__label">Canvas</span><span class="color-field__control"><input type="color" data-color-key="canvas" aria-label="Canvas color"><code class="color-field__hex"></code></span></label>
+                                    <label class="color-field"><span class="color-field__label">Pane</span><span class="color-field__control"><input type="color" data-color-key="pane" aria-label="Pane color"><code class="color-field__hex"></code></span></label>
+                                    <label class="color-field"><span class="color-field__label">Raised</span><span class="color-field__control"><input type="color" data-color-key="raised" aria-label="Raised surface color"><code class="color-field__hex"></code></span></label>
+                                    <label class="color-field"><span class="color-field__label">Overlay</span><span class="color-field__control"><input type="color" data-color-key="overlay" aria-label="Overlay surface color"><code class="color-field__hex"></code></span></label>
+                                    <label class="color-field"><span class="color-field__label">Sunken</span><span class="color-field__control"><input type="color" data-color-key="sunken" aria-label="Sunken surface color"><code class="color-field__hex"></code></span></label>
+                                </div>
+                            </div>
+                            <div class="color-editor__group">
+                                <span class="color-editor__group-title">Text</span>
+                                <div class="color-fields">
+                                    <label class="color-field"><span class="color-field__label">Ink</span><span class="color-field__control"><input type="color" data-color-key="ink" aria-label="Text color"><code class="color-field__hex"></code></span></label>
+                                </div>
+                            </div>
+                            <div class="color-editor__group">
+                                <span class="color-editor__group-title">Accents</span>
+                                <div class="color-fields">
+                                    <label class="color-field"><span class="color-field__label">Accent</span><span class="color-field__control"><input type="color" data-color-key="accent" aria-label="Accent color"><code class="color-field__hex"></code></span></label>
+                                    <label class="color-field"><span class="color-field__label">Green</span><span class="color-field__control"><input type="color" data-color-key="green" aria-label="Green accent"><code class="color-field__hex"></code></span></label>
+                                    <label class="color-field"><span class="color-field__label">Red</span><span class="color-field__control"><input type="color" data-color-key="red" aria-label="Red accent"><code class="color-field__hex"></code></span></label>
+                                    <label class="color-field"><span class="color-field__label">Warning</span><span class="color-field__control"><input type="color" data-color-key="warning" aria-label="Warning accent"><code class="color-field__hex"></code></span></label>
+                                    <label class="color-field"><span class="color-field__label">Blue</span><span class="color-field__control"><input type="color" data-color-key="blue" aria-label="Blue accent"><code class="color-field__hex"></code></span></label>
+                                </div>
+                            </div>
+                            <div class="color-editor__note" id="color-note" aria-live="polite" hidden></div>
+                            <div class="color-editor__actions">
+                                <button class="btn btn--danger" id="color-delete" hidden>Delete</button>
+                                <span class="color-editor__spacer"></span>
+                                <button class="btn" id="color-cancel">Cancel</button>
+                                <button class="btn btn--primary" id="color-save">Save</button>
+                            </div>
                         </div>
-                        <div class="fp-sidebar-item" data-path="pictures">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                            Pictures
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Tab close buttons</span>
+                                <span class="setting__hint">Show the close action on every tab.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" checked><span class="switch__track"></span></label>
                         </div>
-                    </div>
-                    <div class="fp-sidebar-divider"></div>
-                    <div class="fp-sidebar-section">
-                        <div class="fp-sidebar-label">This PC</div>
-                        <div id="fp-drives-list"></div>
-                    </div>
-                </div>
-                <div class="fp-main">
-                    <div id="fp-list-header" class="fp-list-header">
-                        <span class="fp-col-name">Name</span>
-                        <span class="fp-col-date">Date modified</span>
-                        <span class="fp-col-size">Size</span>
-                    </div>
-                    <div id="fp-file-list" class="fp-file-list"></div>
-                    <div id="fp-empty" class="fp-empty" style="display:none">
-                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-                        <span>This folder is empty</span>
-                    </div>
-                    <div id="fp-loading" class="fp-loading" style="display:none">
-                        <div class="fp-spinner"></div>
-                        <span>Loading...</span>
-                    </div>
-                </div>
-                <div id="fp-preview-pane" class="fp-preview-pane" style="display:none">
-                    <div class="fp-preview-header">Preview</div>
-                    <div class="fp-preview-content">
-                        <img id="fp-preview-img" src="" alt="Preview">
-                        <div id="fp-preview-info" class="fp-preview-info"></div>
-                    </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Confirm before closing a split</span>
+                                <span class="setting__hint">Ask before moving open tabs into the neighbouring group.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox"><span class="switch__track"></span></label>
+                        </div>
+                    </section>
+                    <section data-settings-panel="terminal" hidden>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Default shell</span>
+                                <span class="setting__hint">Used for new terminal tabs.</span>
+                            </div>
+                            <input class="field field--compact" id="settings-shell" name="shell" aria-label="Default shell" value="powershell">
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Restore terminal sessions</span>
+                                <span class="setting__hint">Respawn a fresh shell at the saved working directory.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" checked><span class="switch__track"></span></label>
+                        </div>
+                    </section>
+                    <section data-settings-panel="agent" hidden>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Default agent</span>
+                                <span class="setting__hint">Used when a new agent tab is opened without a pick.</span>
+                            </div>
+                            <input class="field field--compact" id="settings-agent" name="agent" aria-label="Default agent" value="opencode">
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Agent picker on new tab</span>
+                                <span class="setting__hint">Ask which CLI to launch before opening the surface.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox"><span class="switch__track"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Custom agents</span>
+                                <span class="setting__hint">Add another CLI to the new-tab agent picker.</span>
+                            </div>
+                        </div>
+                        <div class="custom-agent">
+                            <input class="field" id="custom-agent-name" name="custom-agent-name" placeholder="Name" aria-label="Custom agent name" autocomplete="off" spellcheck="false">
+                            <input class="field" id="custom-agent-command" name="custom-agent-command" placeholder="Command" aria-label="Custom agent command" autocomplete="off" spellcheck="false">
+                            <button class="btn btn--primary" id="custom-agent-add">Add</button>
+                        </div>
+                        <div class="custom-agent__note" id="custom-agent-note" hidden></div>
+                        <div class="custom-agent__list" id="custom-agent-list"></div>
+                    </section>
+                    <section data-settings-panel="shortcuts" hidden>
+                        <div class="setting">
+                            <span class="setting__label">Split right</span>
+                            <span><span class="kbd">Ctrl</span> <span class="kbd">\</span></span>
+                        </div>
+                        <div class="setting">
+                            <span class="setting__label">Split down</span>
+                            <span><span class="kbd">Ctrl</span> <span class="kbd">Shift</span> <span class="kbd">\</span></span>
+                        </div>
+                        <div class="setting">
+                            <span class="setting__label">Command palette</span>
+                            <span><span class="kbd">Ctrl</span> <span class="kbd">P</span></span>
+                        </div>
+                        <div class="setting">
+                            <span class="setting__label">New agent tab</span>
+                            <span><span class="kbd">Ctrl</span> <span class="kbd">T</span></span>
+                        </div>
+                    </section>
                 </div>
             </div>
-            <div class="fp-footer">
-                <div class="fp-footer-left">
-                    <label class="fp-footer-label" for="fp-filename">File name:</label>
-                    <input type="text" id="fp-filename" class="fp-filename-input" placeholder="(none)">
-                </div>
-                <div class="fp-footer-right">
-                    <select id="fp-filter" class="fp-filter-select monoloth-dropdown-select">
-                        <option value="*.*">All Files (*.*)</option>
-                    </select>
-                    <button id="fp-ok-btn" class="fp-ok-btn" disabled>Open</button>
-                    <button id="fp-cancel-btn" class="fp-cancel-btn">Cancel</button>
-                </div>
+            <div class="modal__foot">
+                <span class="modal__hint">Skin and color choices save automatically</span>
+                <button class="btn" data-close-dialog>Done</button>
             </div>
         </div>
-    </div>
+    </dialog>
 
-    <script>
-        (function() {
-            window.__monolithReady = { fonts: false, config: false };
-            window.__monolithReveal = function () {
-                if (window.__monolithReady.fonts && window.__monolithReady.config) {
-                    document.body.classList.add('fonts-loaded');
-                }
-            };
-            function fontsReady() {
-                window.__monolithReady.fonts = true;
-                window.__monolithReveal();
-            }
-            if (document.fonts && document.fonts.ready) {
-                document.fonts.ready.then(fontsReady);
-            }
-            setTimeout(fontsReady, 1500);
-        })();
-    </script>
-    <script src="lib/xterm.js?v=295"></script>
-    <script src="lib/xterm-addon-fit.js?v=295"></script>
-    <script src="lib/xterm-addon-webgl.js?v=295"></script>
-    <script src="tauri-bridge.js?v=295"></script>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
 
-    <script src="lib/dom-utils.js?v=295"></script>
-    <script src="ctx-menu.js?v=295"></script>
-    <script src="lib/plugin-updater.js?v=295"></script>
-    <script src="lib/plugin-process.js?v=295"></script>
-    <script src="lib/updater-toast.js?v=295"></script>
-    <script src="tooltip.js?v=295"></script>
-    <script src="shortcuts.js?v=295"></script>
-    <script src="theme.js?v=295"></script>
-    <script src="dialog.js?v=295"></script>
-    <script src="file-picker.js?v=295"></script>
-    <script src="command-palette.js?v=295"></script>
-    <script src="profiles.js?v=295"></script>
-    <script src="lib/terminal-view.js?v=295"></script>
-    <script src="terminal.js?v=295"></script>
+    <!-- surface prototypes: cloned per tab, never rendered directly -->
+    <template id="protos">
 
-    <script src="side-dock.js?v=295"></script>
-    <script src="side-dock-files.js?v=295"></script>
-    <script src="side-dock-editor.js?v=295"></script>
-    <script src="side-dock-git.js?v=295"></script>
-    <script src="app.js?v=295"></script>
+        <section class="surface" data-surface="agent">
+            <pre class="term term--agent"><span class="term__dim agent-surface__name">opencode</span>                                            <span class="term__faint agent-surface__status">deepseek-v4.1-flash · max</span>
 
-    <script src="sidebar.js?v=295"></script>
+<span class="term__accent">❯</span> add reconnect backoff to the pty session manager
+
+<span class="term__ok">●</span> read     src-tauri/src/pty.rs
+<span class="term__ok">●</span> read     src-tauri/src/terminal.rs
+<span class="term__ok">●</span> search   <span class="term__path">"spawn"</span>
+
+The spawn path retries immediately on failure. Adding exponential
+backoff with jitter, capped at 8s.
+
+<span class="term__ok">●</span> edit     src-tauri/src/pty.rs
+
+  <span class="term__ok">+</span> <span class="term__dim">const</span> BACKOFF_BASE_MS: u64 = 250;
+  <span class="term__ok">+</span> <span class="term__dim">const</span> BACKOFF_MAX_MS: u64 = 8_000;
+  <span class="term__ok">+</span>
+  <span class="term__ok">+</span> <span class="term__dim">fn</span> <span class="term__path">backoff_delay</span>(attempt: u32) -&gt; Duration {
+  <span class="term__ok">+</span>     <span class="term__dim">let</span> shift = attempt.min(5);
+  <span class="term__ok">+</span>     Duration::from_millis((BACKOFF_BASE_MS &lt;&lt; shift).min(BACKOFF_MAX_MS))
+  <span class="term__ok">+</span> }
+
+<span class="term__faint">────────────────────────────────────────────────────────────</span>
+
+<span class="term__accent">❯</span> <span class="caret"></span></pre>
+            <div class="term__bar">
+                <span>Build · <b class="agent-surface__bar-name">DeepSeek V4.1 Flash 1017</b><span class="agent-surface__bar-meta"> · Hugging Face · max</span></span>
+                <span style="margin-left:auto">shift+tab agents · ctrl+p commands</span>
+            </div>
+        </section>
+
+        <section class="surface" data-surface="powershell">
+            <pre class="term"><span class="term__dim">Windows PowerShell</span>
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+<span class="term__path">PS F:\Coding Projects\AutosyBench&gt;</span> cargo check
+    Checking monolith v2.3.0 (F:\Coding Projects\AutosyBench\src-tauri)
+    Finished <span class="term__ok">`dev` profile</span> [unoptimized + debuginfo] target(s) in 1.84s
+<span class="term__path">PS F:\Coding Projects\AutosyBench&gt;</span> <span class="caret"></span></pre>
+        </section>
+
+        <section class="surface" data-surface="file">
+            <div class="code file-code"></div>
+        </section>
+
+        <section class="surface" data-surface="diff">
+            <div class="diff__bar">
+                <svg class="i i--sm"><use href="#i-file" /></svg>
+                <span class="diff__path"></span>
+                <div class="diff__meta">
+                    <span class="diff__add"></span>
+                    <span class="diff__del"></span>
+                    <span class="badge badge--accent">Read only</span>
+                </div>
+            </div>
+            <div class="code diff-code"></div>
+        </section>
+
+        <section class="surface" data-surface="browser">
+            <div class="browser__bar">
+                <div class="browser__addr">
+                    <svg class="i i--sm"><use href="#i-globe" /></svg>
+                    <span>http://localhost:1420</span>
+                </div>
+                <button class="icon-btn" data-tip="Reload"><svg class="i"><use href="#i-refresh" /></svg></button>
+                <button class="icon-btn" data-tip="Open in browser"><svg class="i"><use href="#i-external" /></svg></button>
+                <div class="seg">
+                    <button aria-label="Small width" aria-pressed="false">S</button>
+                    <button aria-label="Medium width" aria-pressed="true">M</button>
+                    <button aria-label="Large width" aria-pressed="false">L</button>
+                </div>
+            </div>
+            <div class="browser__view">
+                <div class="browser__card">
+                    <div class="display" style="font-size:var(--fs-xl)">AutosyBench</div>
+                    <p class="mono-sm" style="margin:var(--space-xs) 0 0">Dev server preview · no history, no bookmarks</p>
+                </div>
+                <span class="mono-sm">rendered in an embedded webview</span>
+            </div>
+        </section>
+
+    </template>
+
+    <script src="lib/xterm.js?v=9"></script>
+    <script src="lib/xterm-addon-fit.js?v=9"></script>
+    <script src="lib/terminal-view.js?v=9"></script>
+    <script src="v3-dialog.js?v=9"></script>
+    <script src="v3-surfaces.js?v=9"></script>
+    <script src="v3-terminal.js?v=9"></script>
+    <script src="v3-shell.js?v=9"></script>
+    <script src="v3-toast.js?v=9"></script>
+    <script src="v3-app.js?v=9"></script>
 </body>
+
 </html>
-
-
-
