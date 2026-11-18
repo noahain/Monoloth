@@ -3,6 +3,13 @@ import { matches } from './shortcuts';
 import { shell, indicatorStyle } from './shell';
 import { surfaces, type SurfaceInstance, type SurfaceTab } from './surfaces';
 
+export function defaultAgent(): string {
+  const settings = window.__monolithAgentSettings;
+  const value = settings?.default || 'opencode';
+  const custom = settings?.custom?.find((agent) => agent.name === value);
+  return custom?.command || value;
+}
+
 export type SplitDir = 'row' | 'column';
 
 export interface Tab extends SurfaceTab {
@@ -476,7 +483,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       '<span class="stage-empty__hint">or open a file from the sidebar</span>';
 
     empty.querySelector('[data-new="agent"]')?.addEventListener('click', () => {
-      api.openTab(groupId, { type: 'agent', agent: 'opencode', cwd: '' });
+      chooseAgent(groupId);
     });
     empty.querySelector('[data-new="terminal"]')?.addEventListener('click', () => {
       api.openTab(groupId, { type: 'terminal', cwd: '' });
@@ -755,6 +762,32 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     wireMenuKeyboard(menu, trigger, close);
   }
 
+  function chooseAgent(groupId: string): void {
+    const settings = window.__monolithAgentSettings;
+    const custom = settings?.custom ?? [];
+
+    if (!settings?.pickOnNewTab || custom.length === 0) {
+      void api.openTab(groupId, { type: 'agent', agent: defaultAgent(), cwd: '' });
+      return;
+    }
+
+    const options = [
+      { name: 'Default', command: defaultAgent() },
+      ...custom
+    ];
+    const labels = [...options.map((agent) => agent.name), 'Cancel'];
+    void showChoice('New agent', labels).then((choice) => {
+      const picked = options[choice];
+      if (!picked) return;
+      void api.openTab(groupId, {
+        type: 'agent',
+        agent: picked.command,
+        title: picked.name,
+        cwd: ''
+      });
+    });
+  }
+
   function openNewTabMenu(groupId: string, trigger: HTMLElement): void {
     const menu = document.createElement('div');
     menu.className = 'ws-menu new-menu';
@@ -765,11 +798,23 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     menu.style.width = 'var(--w-menu-sm)';
 
     const entries: Array<{ label: string; run: () => void }> = [
-      { label: 'Agent', run: () => api.openTab(groupId, { type: 'agent', agent: 'opencode', cwd: '' }) },
+      { label: 'Agent', run: () => chooseAgent(groupId) },
       { label: 'Terminal', run: () => api.openTab(groupId, { type: 'terminal', cwd: '' }) },
       { label: 'Split right', run: () => api.split(groupId, 'row', true) },
       { label: 'Split down', run: () => api.split(groupId, 'column', true) }
     ];
+
+    for (const agent of window.__monolithAgentSettings?.custom ?? []) {
+      entries.push({
+        label: `Agent: ${agent.name}`,
+        run: () => api.openTab(groupId, {
+          type: 'agent',
+          agent: agent.command,
+          title: agent.name,
+          cwd: ''
+        })
+      });
+    }
 
     for (const entry of entries) {
       const item = document.createElement('button');
@@ -804,6 +849,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
 
     const firstBar = options.container.querySelector<HTMLElement>('.group__bar');
     shell.setGroupBar(firstBar);
+    window.MonolothTooltip?.scan(options.container);
 
     if (!findGroup(layout, activeGroupId)) {
       const first = groups(layout)[0];
@@ -1029,7 +1075,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       if (created) openTab(created.id, { type: 'terminal', cwd: '' });
     })) return true;
     if (run('new_terminal_tab', () => openTab(group.id, { type: 'terminal', cwd: '' }))) return true;
-    if (run('new_agent_tab', () => openTab(group.id, { type: 'agent', agent: 'opencode', cwd: '' }))) return true;
+    if (run('new_agent_tab', () => chooseAgent(group.id))) return true;
     if (run('close_tab', () => {
       if (group.activeTab) void closeTab(group.id, group.activeTab);
     })) return true;

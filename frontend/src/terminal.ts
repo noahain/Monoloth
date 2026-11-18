@@ -19,6 +19,7 @@ interface TerminalViewOptions {
   sessionId: string;
   dir: string;
   fontSize: number;
+  scrollback?: number;
   theme: Record<string, string>;
   startLabel: string;
   startPty(cols: number, rows: number): Promise<unknown>;
@@ -58,6 +59,8 @@ function preferredShell(): Promise<string> {
 function shellFor(tab: SurfaceTab): Promise<string | null> {
   if (tab.type !== 'terminal') return Promise.resolve(null);
   if (tab.shell) return Promise.resolve(tab.shell);
+  const configured = window.__monolithTerminalSettings?.shell;
+  if (configured) return Promise.resolve(configured);
   return preferredShell();
 }
 
@@ -174,7 +177,8 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         terminalDiv,
         sessionId,
         dir: cwd,
-        fontSize: 12,
+        fontSize: window.__monolithTerminalSettings?.fontSize ?? 12,
+        scrollback: window.__monolithTerminalSettings?.scrollback ?? 2000,
         theme: terminalTheme(),
         startLabel: tab.type === 'agent' ? (tab.agent ?? 'agent') : 'shell',
         startPty: (cols, rows) =>

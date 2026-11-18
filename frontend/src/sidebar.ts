@@ -649,6 +649,40 @@ async function openFolder(): Promise<void> {
   if (entry) addRecent(entry);
 }
 
+function syncSideviewIndicator(instant = false): void {
+  const seg = document.getElementById('sideviews');
+  if (!seg) return;
+
+  let indicator = seg.querySelector<HTMLElement>(':scope > .seg__indicator');
+  if (!indicator) {
+    indicator = document.createElement('span');
+    indicator.className = 'seg__indicator';
+    seg.insertBefore(indicator, seg.firstChild);
+    seg.classList.add('has-indicator');
+  }
+
+  const pill = indicator;
+  const active = seg.querySelector<HTMLElement>('button[aria-pressed="true"]');
+  const place = (): void => {
+    if (!active) {
+      pill.style.width = '0px';
+      return;
+    }
+    pill.style.left = `${active.offsetLeft}px`;
+    pill.style.width = `${active.offsetWidth}px`;
+  };
+
+  if (!instant) {
+    place();
+    return;
+  }
+
+  pill.classList.add('is-instant');
+  place();
+  pill.getBoundingClientRect();
+  requestAnimationFrame(() => pill.classList.remove('is-instant'));
+}
+
 function setView(view: 'files' | 'git'): void {
   const entry = current();
   if (!entry) return;
@@ -663,6 +697,7 @@ function setView(view: 'files' | 'git'): void {
   document.querySelectorAll<HTMLElement>('#sideviews button').forEach((button) => {
     button.setAttribute('aria-pressed', String(button.dataset.view === view));
   });
+  syncSideviewIndicator();
 
   if (view === 'git') refreshGit();
   else void renderFiles();
@@ -734,6 +769,7 @@ function syncWorkspace(): void {
   document.querySelectorAll<HTMLElement>('#sideviews button').forEach((button) => {
     button.setAttribute('aria-pressed', String(button.dataset.view === state.view));
   });
+  syncSideviewIndicator();
 
   void renderFiles();
   if (state.view === 'git') refreshGit();
@@ -827,6 +863,11 @@ function init(): void {
   document.querySelectorAll<HTMLElement>('#sideviews button').forEach((button) => {
     button.addEventListener('click', () => setView(button.dataset.view === 'git' ? 'git' : 'files'));
   });
+  syncSideviewIndicator(true);
+  const sideviews = document.getElementById('sideviews');
+  if (sideviews && window.ResizeObserver) {
+    new ResizeObserver(() => syncSideviewIndicator()).observe(sideviews);
+  }
 
   const commitInput = document.getElementById('git-commit-input') as HTMLTextAreaElement | null;
   commitInput?.addEventListener('keydown', (event) => {

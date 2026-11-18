@@ -1,4 +1,4 @@
-import type { MonolithApi } from './tauri-bridge';
+import { show as showToast } from './toast';
 
 export type SkinId = 'solid' | 'transparent' | 'acrylic' | 'glass' | 'aero';
 
@@ -500,6 +500,16 @@ export function createTheme(host: ThemeHost): ThemeApi {
 }
 
 export function installTheme(): ThemeApi {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let last: ThemeState | null = null;
+
+  function write(state: ThemeState): void {
+    const api = window.monolithApi;
+    if (!api) return;
+    void api.set_config_strict('theme', state)
+      .catch(() => showToast('Theme could not be saved'));
+  }
+
   const host: ThemeHost = {
     root: document.documentElement,
     head: {
@@ -517,13 +527,25 @@ export function installTheme(): ThemeApi {
       window.dispatchEvent(new CustomEvent(type, { detail }));
     },
     persist(state: ThemeState): void {
-      const api: MonolithApi | undefined = window.monolithApi;
-      void api?.set_config('theme', state);
+      last = state;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        write(state);
+      }, 250);
     }
   };
 
   const api = createTheme(host);
   window.MonolithTheme = api;
+
+  window.addEventListener('beforeunload', () => {
+    if (!timer || !last) return;
+    clearTimeout(timer);
+    timer = null;
+    write(last);
+  });
+
   return api;
 }
 

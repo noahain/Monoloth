@@ -1,8 +1,11 @@
+import { cpSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
+const root = resolve(import.meta.dirname, 'frontend');
+
 export default defineConfig({
-  root: resolve(import.meta.dirname, 'frontend'),
+  root,
   server: {
     port: 1420,
     strictPort: true
@@ -16,6 +19,17 @@ export default defineConfig({
       }
     }
   },
+  plugins: [
+    {
+      name: 'copy-classic-assets',
+      apply: 'build',
+      closeBundle() {
+        const out = resolve(root, 'dist');
+        cpSync(resolve(root, 'lib'), resolve(out, 'lib'), { recursive: true });
+        cpSync(resolve(root, 'tooltip.js'), resolve(out, 'tooltip.js'));
+      }
+    }
+  ],
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts']

@@ -315,6 +315,7 @@ pub fn run() {
             commands::read_text_file,
             commands::write_text_file,
             commands::create_directory,
+            commands::backup_config,
             commands::start_terminal,
             commands::send_input,
             commands::resize_terminal,

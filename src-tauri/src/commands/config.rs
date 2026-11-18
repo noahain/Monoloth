@@ -128,6 +128,17 @@ pub fn set_background_config(
     Ok(())
 }
 
+#[tauri::command]
+pub fn backup_config() -> Result<(), String> {
+    let source = crate::config::config_path();
+    if !source.exists() {
+        return Ok(());
+    }
+    let target = source.with_extension("json.bak");
+    std::fs::copy(&source, &target).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

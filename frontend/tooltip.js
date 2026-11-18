@@ -12,7 +12,7 @@
     function getEl() {
         if (!_tooltipEl) {
             _tooltipEl = document.createElement('div');
-            _tooltipEl.className = 'monoloth-tooltip';
+            _tooltipEl.className = 'tip';
         }
         return _tooltipEl;
     }
@@ -44,7 +44,7 @@
             position(null);
             // Force reflow so the new left/top commit before .visible activates the position transition
             void tt.offsetWidth;
-            tt.classList.add('visible');
+            tt.classList.add('is-open');
         }, 500);
     }
 
@@ -52,7 +52,7 @@
         _lastX = e.clientX;
         _lastY = e.clientY;
         var tt = getEl();
-        if (tt.classList.contains('visible')) {
+        if (tt.classList.contains('is-open')) {
             position(e);
         }
     }
@@ -62,12 +62,12 @@
         if (_removeTimer) { clearTimeout(_removeTimer); _removeTimer = null; }
         _tooltipTarget = null;
         if (_tooltipEl) {
-            _tooltipEl.classList.remove('visible');
+            _tooltipEl.classList.remove('is-open');
             // Wait for exit transition before removing from DOM
             var el = _tooltipEl;
             _removeTimer = setTimeout(function () {
                 _removeTimer = null;
-                if (el.parentNode && !el.classList.contains('visible')) {
+                if (el.parentNode && !el.classList.contains('is-open')) {
                     el.parentNode.removeChild(el);
                 }
             }, 120);
@@ -124,11 +124,11 @@
     }
 
     function scan(container) {
-        var els = (container || document).querySelectorAll('[data-tooltip]');
+        var els = (container || document).querySelectorAll('[data-tooltip], [data-tip]');
         for (var i = 0; i < els.length; i++) {
             var el = els[i];
             if (isAttached(el)) continue;
-            attach(el, el.getAttribute('data-tooltip'));
+            attach(el, el.getAttribute('data-tooltip') || el.getAttribute('data-tip'));
         }
     }
 

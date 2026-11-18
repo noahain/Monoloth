@@ -284,12 +284,21 @@
 }
 
 .sidebar__body {
+    display: flex;
+    flex-direction: column;
     min-height: 0;
-    overflow: auto;
+    overflow: hidden;
     padding: var(--space-xs);
 }
 
+.sidebar__view {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+}
+
 .sidebar__foot {
+    flex: 0 0 auto;
     padding: var(--space-xs);
     border-top: 1px solid var(--line-faint);
 }
@@ -967,6 +976,35 @@
 
 .surface__terminal .xterm {
     height: 100%;
+}
+
+.surface .xterm .xterm-viewport {
+    background-color: transparent;
+}
+
+.surface .CodeMirror {
+    height: 100%;
+    background: transparent;
+    color: var(--fg-body);
+    font-family: var(--font-mono);
+    font-size: var(--fs-md);
+}
+
+.surface .CodeMirror-gutters {
+    background: transparent;
+    border-right: 1px solid var(--line-faint);
+}
+
+.surface .CodeMirror-linenumber {
+    color: var(--fg-faint);
+}
+
+.surface .CodeMirror-cursor {
+    border-left-color: var(--fg-strong);
+}
+
+.surface .CodeMirror-selected {
+    background: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .split__pane {

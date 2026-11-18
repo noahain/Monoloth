@@ -8,12 +8,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="tokens.css?v=13">
-    <link rel="stylesheet" href="colors.css?v=13">
-    <link rel="stylesheet" href="components.css?v=13">
-    <link rel="stylesheet" href="shell.css?v=13">
-    <link rel="stylesheet" href="skins.css?v=13">
-    <link rel="stylesheet" href="lib/xterm.css?v=13">
+    <link rel="stylesheet" href="tokens.css">
+    <link rel="stylesheet" href="colors.css">
+    <link rel="stylesheet" href="components.css">
+    <link rel="stylesheet" href="shell.css">
+    <link rel="stylesheet" href="skins.css">
+    <link rel="stylesheet" href="lib/xterm.css">
     <style>
         html,
         body {
@@ -21,55 +21,10 @@
             background: transparent;
         }
 
-        .desktop-illusion {
-            position: fixed;
-            inset: 0;
-            z-index: -1;
-            background-color: var(--c-canvas);
-            background-position: center;
-            background-size: cover;
-            background-repeat: no-repeat;
-            pointer-events: none;
-        }
-
         body {
             display: grid;
-            grid-template-rows: 34px 1fr;
+            grid-template-rows: 1fr;
             overflow: hidden;
-        }
-
-        .devbar {
-            display: flex;
-            align-items: center;
-            gap: var(--space-md);
-            padding: 0 var(--space-sm);
-            border-bottom: 1px solid var(--line-subtle);
-            background: var(--c-raised);
-            overflow: hidden;
-        }
-
-        .devbar__group {
-            display: flex;
-            align-items: center;
-            gap: var(--space-xs);
-            flex: 0 0 auto;
-        }
-
-        .devbar__select {
-            width: auto;
-            min-width: 108px;
-            max-width: 168px;
-        }
-
-        .devbar__label {
-            font-size: var(--fs-xs);
-            font-weight: var(--fw-medium);
-            letter-spacing: normal;
-            color: var(--fg-muted);
-        }
-
-        .devbar__spacer {
-            flex: 1;
         }
 
         .row__chev {
@@ -97,7 +52,6 @@
 
 <body>
 
-    <div class="desktop-illusion" id="desktop-illusion" aria-hidden="true"></div>
 
         <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="i-panel" viewBox="0 0 24 24">
@@ -222,19 +176,6 @@
     </symbol>
     </svg>
 
-    <div class="devbar">
-        <div class="devbar__group">
-            <label class="devbar__label" for="skin-switch">Skin</label>
-            <select class="field field--compact devbar__select" id="skin-switch"></select>
-        </div>
-        <div class="devbar__group">
-            <label class="devbar__label" for="color-switch">Colors</label>
-            <select class="field field--compact devbar__select" id="color-switch"></select>
-        </div>
-        <div class="devbar__spacer"></div>
-        <span class="devbar__label">ctrl+p palette · ctrl+\ split right · ctrl+shift+\ split down · drag tabs · esc closes</span>
-    </div>
-
     <div id="bg-overlay" aria-hidden="true"></div>
 
     <div class="app" id="app">
@@ -348,7 +289,7 @@
             <div class="palette__foot">
                 <span><span class="kbd">↑</span><span class="kbd">↓</span> navigate</span>
                 <span><span class="kbd">↵</span> open</span>
-                <span class="palette__scope">Actions · Files</span>
+                <span class="palette__scope">Actions · Files · Workspaces</span>
             </div>
         </div>
     </dialog>
@@ -356,10 +297,8 @@
     <dialog class="modal" id="settings-dialog" tabindex="-1" aria-labelledby="settings-title">
         <div class="modal__frame">
             <div class="modal__head">
-                <div>
-                    <div class="modal__title" id="settings-title">Settings</div>
-                </div>
-                <button class="icon-btn" data-close-dialog data-tip="Close"><svg class="i"><use href="#i-x" /></svg></button>
+                <div class="modal__title" id="settings-title">Settings</div>
+                <button class="icon-btn" data-close-settings data-tip="Close"><svg class="i"><use href="#i-x" /></svg></button>
             </div>
             <div class="modal__body">
                 <nav class="settings__nav" id="settings-nav">
@@ -367,6 +306,8 @@
                     <button data-settings-tab="terminal"><svg class="i i--sm"><use href="#i-terminal" /></svg>Terminal</button>
                     <button data-settings-tab="agent"><svg class="i i--sm"><use href="#i-agents" /></svg>Agent</button>
                     <button data-settings-tab="shortcuts"><svg class="i i--sm"><use href="#i-command" /></svg>Shortcuts</button>
+                    <button data-settings-tab="history"><svg class="i i--sm"><use href="#i-git" /></svg>History</button>
+                    <button data-settings-tab="about"><svg class="i i--sm"><use href="#i-file" /></svg>About</button>
                 </nav>
                 <div class="settings__content">
                     <section data-settings-panel="appearance">
@@ -432,52 +373,48 @@
                                 <span class="setting__label">Tab close buttons</span>
                                 <span class="setting__hint">Show the close action on every tab.</span>
                             </div>
-                            <label class="switch"><input type="checkbox" checked><span class="switch__track"></span></label>
+                            <label class="switch"><input type="checkbox" id="setting-tab-close" checked><span class="switch__track"></span></label>
                         </div>
                         <div class="setting">
                             <div class="setting__text">
                                 <span class="setting__label">Confirm before closing a split</span>
                                 <span class="setting__hint">Ask before moving open tabs into the neighbouring group.</span>
                             </div>
-                            <label class="switch"><input type="checkbox"><span class="switch__track"></span></label>
+                            <label class="switch"><input type="checkbox" id="setting-confirm-split" checked><span class="switch__track"></span></label>
                         </div>
                     </section>
                     <section data-settings-panel="terminal" hidden>
                         <div class="setting">
-                            <div class="setting__text">
-                                <span class="setting__label">Default shell</span>
-                                <span class="setting__hint">Used for new terminal tabs.</span>
-                            </div>
-                            <input class="field field--compact" id="settings-shell" name="shell" aria-label="Default shell" value="powershell">
+                            <div class="setting__text"><span class="setting__label">Default shell</span><span class="setting__hint">Used for new terminal tabs. Blank uses the platform default.</span></div>
+                            <input class="field field--compact" id="settings-shell" name="shell" aria-label="Default shell">
                         </div>
                         <div class="setting">
-                            <div class="setting__text">
-                                <span class="setting__label">Restore terminal sessions</span>
-                                <span class="setting__hint">Respawn a fresh shell at the saved working directory.</span>
-                            </div>
-                            <label class="switch"><input type="checkbox" checked><span class="switch__track"></span></label>
+                            <div class="setting__text"><span class="setting__label">Restore terminal sessions</span><span class="setting__hint">Respawn a fresh shell at the saved working directory.</span></div>
+                            <label class="switch"><input type="checkbox" id="settings-restore" checked><span class="switch__track"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text"><span class="setting__label">Scrollback</span><span class="setting__hint">Lines kept for each terminal.</span></div>
+                            <input class="field field--compact" id="settings-scrollback" name="scrollback" type="number" min="500" max="50000" step="500" aria-label="Scrollback">
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text"><span class="setting__label">Font size</span><span class="setting__hint">Applies to new terminals.</span></div>
+                            <input class="field field--compact" id="settings-fontsize" name="fontsize" type="number" min="8" max="32" step="1" aria-label="Terminal font size">
                         </div>
                     </section>
                     <section data-settings-panel="agent" hidden>
                         <div class="setting">
-                            <div class="setting__text">
-                                <span class="setting__label">Default agent</span>
-                                <span class="setting__hint">Used when a new agent tab is opened without a pick.</span>
-                            </div>
-                            <input class="field field--compact" id="settings-agent" name="agent" aria-label="Default agent" value="opencode">
+                            <div class="setting__text"><span class="setting__label">Default agent</span><span class="setting__hint">Used when an agent tab opens without a pick.</span></div>
+                            <input class="field field--compact" id="settings-agent" name="agent" aria-label="Default agent">
                         </div>
                         <div class="setting">
                             <div class="setting__text">
                                 <span class="setting__label">Agent picker on new tab</span>
                                 <span class="setting__hint">Ask which CLI to launch before opening the surface.</span>
                             </div>
-                            <label class="switch"><input type="checkbox"><span class="switch__track"></span></label>
+                            <label class="switch"><input type="checkbox" id="setting-agent-picker"><span class="switch__track"></span></label>
                         </div>
                         <div class="setting">
-                            <div class="setting__text">
-                                <span class="setting__label">Custom agents</span>
-                                <span class="setting__hint">Add another CLI to the new-tab agent picker.</span>
-                            </div>
+                            <div class="setting__text"><span class="setting__label">Custom agents</span><span class="setting__hint">Add another CLI to the new-tab picker.</span></div>
                         </div>
                         <div class="custom-agent">
                             <input class="field" id="custom-agent-name" name="custom-agent-name" placeholder="Name" aria-label="Custom agent name" autocomplete="off" spellcheck="false">
@@ -489,27 +426,53 @@
                     </section>
                     <section data-settings-panel="shortcuts" hidden>
                         <div class="setting">
-                            <span class="setting__label">Split right</span>
-                            <span><span class="kbd">Ctrl</span> <span class="kbd">\</span></span>
+                            <div class="setting__text"><span class="setting__label">Rebind</span><span class="setting__hint">Click a row, then press the new keys. Esc cancels.</span></div>
+                            <button class="btn btn--quiet" id="shortcuts-reset">Reset all</button>
+                        </div>
+                        <div class="custom-agent__note" id="shortcut-note" hidden></div>
+                        <div id="shortcuts-list"></div>
+                    </section>
+                    <section data-settings-panel="history" hidden>
+                        <div class="setting">
+                            <div class="setting__text"><span class="setting__label">History tracking</span><span class="setting__hint">Record shell sessions for the ranking below.</span></div>
+                            <div class="seg" id="history-toggle">
+                                <button data-enabled="true" aria-pressed="true">On</button>
+                                <button data-enabled="false" aria-pressed="false">Off</button>
+                            </div>
                         </div>
                         <div class="setting">
-                            <span class="setting__label">Split down</span>
-                            <span><span class="kbd">Ctrl</span> <span class="kbd">Shift</span> <span class="kbd">\</span></span>
+                            <div class="setting__text"><span class="setting__label">Retention</span></div>
+                            <div class="seg" id="history-retention">
+                                <button data-retention="7d" aria-pressed="false">7d</button>
+                                <button data-retention="30d" aria-pressed="true">30d</button>
+                                <button data-retention="forever" aria-pressed="false">Forever</button>
+                            </div>
+                        </div>
+                        <div class="theme-section__head"><span class="theme-section__title">Time by tool</span></div>
+                        <div id="history-ranking"></div>
+                        <div class="setting">
+                            <button class="btn btn--danger" id="history-clear">Clear all history</button>
+                        </div>
+                        <div class="custom-agent__note" id="history-status" hidden></div>
+                    </section>
+                    <section data-settings-panel="about" hidden>
+                        <div class="setting">
+                            <div class="setting__text"><span class="setting__label">Monoloth</span><span class="setting__hint" id="settings-version">Version —</span></div>
                         </div>
                         <div class="setting">
-                            <span class="setting__label">Command palette</span>
-                            <span><span class="kbd">Ctrl</span> <span class="kbd">P</span></span>
+                            <div class="setting__text"><span class="setting__label">Updates</span><span class="setting__hint" id="updater-status">Check GitHub for a newer version.</span></div>
+                            <button class="btn btn--primary" id="check-update-btn">Check for updates</button>
                         </div>
                         <div class="setting">
-                            <span class="setting__label">New agent tab</span>
-                            <span><span class="kbd">Ctrl</span> <span class="kbd">T</span></span>
+                            <div class="setting__text"><span class="setting__label">Source</span><span class="setting__hint">github.com/noahain/Monoloth</span></div>
+                            <a class="btn" href="https://github.com/noahain/Monoloth" target="_blank" rel="noreferrer">Open GitHub</a>
                         </div>
                     </section>
                 </div>
             </div>
             <div class="modal__foot">
                 <span class="modal__hint">Skin and color choices save automatically</span>
-                <button class="btn" data-close-dialog>Done</button>
+                <button class="btn" data-close-settings>Done</button>
             </div>
         </div>
     </dialog>
@@ -602,9 +565,14 @@ Copyright (C) Microsoft Corporation. All rights reserved.
 
     </template>
 
-    <script src="lib/xterm.js?v=13"></script>
-    <script src="lib/xterm-addon-fit.js?v=13"></script>
-    <script src="lib/terminal-view.js?v=13"></script>
+    <script src="lib/xterm.js"></script>
+    <script src="lib/xterm-addon-fit.js"></script>
+    <script src="lib/terminal-view.js"></script>
+    <script src="lib/dom-utils.js"></script>
+    <script src="lib/plugin-updater.js"></script>
+    <script src="lib/plugin-process.js"></script>
+    <script src="lib/updater-toast.js"></script>
+    <script src="tooltip.js"></script>
     <script type="module" src="/src/app.ts"></script>
 </body>
 

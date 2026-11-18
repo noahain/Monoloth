@@ -43,7 +43,7 @@
                 fontSize: opts.fontSize || 14,
                 cursorBlink: true,
                 cursorStyle: 'block',
-                scrollback: 2000,
+                scrollback: opts.scrollback || 2000,
                 smoothScrollDuration: 0,
                 scrollOnUserInput: true,
                 scrollSensitivity: 1,

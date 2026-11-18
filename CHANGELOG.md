@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- v3 TypeScript frontend: Vite + TypeScript build, five skins with colour sets, six-tab settings, command palette, multi-workspace tabs with session restore, and a one-time v2 config migration. The v2 frontend (`v2.html`, IIFE modules, `style.css`) is removed.
 - Side Dock: a right-edge dock with two fixed views scoped per terminal tab. **Files** is a lazy tree rooted at the tab's folder (rename/delete via context menu, browsing position and open file remembered per tab) with an inline CodeMirror editor (lazy-loaded) that saves in place and guards unsaved buffers with Save/Discard/Cancel on Back, tab close, back-to-launcher, and titlebar exit. **Git** shows branch with ahead/behind, working-tree changes with diffs, and the recent log (read-only). Toggle with `Ctrl+Shift+B`, the new sidebar button, or the command palette; width and open state persist.
 
 ### Fixed

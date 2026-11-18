@@ -92,13 +92,6 @@ export function createShell(): ShellApi {
     });
   }
 
-  function wireTrailStubs(): void {
-    for (const id of ['btn-palette', 'btn-settings']) {
-      const button = document.getElementById(id);
-      button?.addEventListener('click', () => console.info(`[v3] ${id} arrives in Phase 5`));
-    }
-  }
-
   function init(): void {
     cache();
     if (!work || !slot) {
@@ -108,7 +101,6 @@ export function createShell(): ShellApi {
 
     document.getElementById('btn-sidebar')?.addEventListener('click', toggleCollapsed);
     wireWindowControls();
-    wireTrailStubs();
 
     window.addEventListener('resize', () => window.requestAnimationFrame(moveIndicator));
   }
