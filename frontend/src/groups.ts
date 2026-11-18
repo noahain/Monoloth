@@ -1,4 +1,5 @@
 import { showChoice } from './dialog';
+import { matches } from './shortcuts';
 import { shell, indicatorStyle } from './shell';
 import { surfaces, type SurfaceInstance, type SurfaceTab } from './surfaces';
 
@@ -299,7 +300,11 @@ export interface GroupsOptions {
   container: HTMLElement;
   layout: LayoutNode;
   activeGroup: string;
+  deferSurfaces?: boolean;
+  defaultCwd?: string;
+  confirmSplitClose?: boolean;
   onActiveGroupChange?: (id: string) => void;
+  onChange?: () => void;
 }
 
 export interface GroupsApi {
@@ -315,6 +320,14 @@ export interface GroupsApi {
   serialize(): SerializedNode;
   restore(payload: unknown): void;
   handleKeydown(event: KeyboardEvent): boolean;
+  materialize(): void;
+  tabs(): Tab[];
+  activeTabId(): string | null;
+  focusActive(): void;
+  focusTab(tabId: string): void;
+  pin(tabId: string): void;
+  reload(tabId: string): void;
+  setConfirmSplitClose(value: boolean): void;
   dispose(): void;
 }
 
@@ -322,6 +335,8 @@ export function createGroups(options: GroupsOptions): GroupsApi {
   let layout = options.layout;
   let activeGroupId = options.activeGroup;
   let tabCounter = 1;
+  let deferred = options.deferSurfaces ?? false;
+  let confirmSplitClose = options.confirmSplitClose ?? true;
 
   for (const group of groups(layout)) {
     const groupMatch = /^g(\d+)$/.exec(group.id);
@@ -340,12 +355,17 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     return options.container.querySelector<HTMLElement>(`.group[data-group="${id}"]`);
   }
 
+  function notify(): void {
+    options.onChange?.();
+  }
+
   function setActive(id: string): void {
     activeGroupId = id;
     options.onActiveGroupChange?.(id);
     options.container.querySelectorAll<HTMLElement>('.group').forEach((group) => {
       group.classList.toggle('is-active', group.dataset.group === id);
     });
+    notify();
   }
 
   function updateIndicator(section: HTMLElement): void {
@@ -651,6 +671,43 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     bar.insertBefore(button, spacer);
   }
 
+  function wireMenuKeyboard(menu: HTMLElement, trigger: HTMLElement, close: () => void): void {
+    const items = (): HTMLElement[] =>
+      [...menu.querySelectorAll<HTMLElement>('.ws-menu__item')];
+
+    items()[0]?.focus();
+
+    menu.addEventListener('keydown', (event) => {
+      const list = items();
+      const index = list.indexOf(document.activeElement as HTMLElement);
+
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close();
+        return;
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const delta = event.key === 'ArrowDown' ? 1 : -1;
+        list[(index + delta + list.length) % list.length]?.focus();
+        return;
+      }
+      if (event.key === 'Home' || event.key === 'End') {
+        event.preventDefault();
+        list[event.key === 'Home' ? 0 : list.length - 1]?.focus();
+        return;
+      }
+      if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        const match = list.find((item) =>
+          item.textContent?.trim().toLowerCase().startsWith(event.key.toLowerCase()));
+        if (match) {
+          event.preventDefault();
+          match.focus();
+        }
+      }
+    });
+  }
+
   function openOverflowMenu(group: GroupNode, tabsEl: HTMLElement, trigger: HTMLElement): void {
     const menu = document.createElement('div');
     menu.className = 'ws-menu new-menu';
@@ -659,6 +716,17 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     menu.style.top = `${rect.bottom + 4}px`;
     menu.style.left = `${Math.max(4, rect.right - 200)}px`;
     menu.style.width = 'var(--w-menu-sm)';
+
+    const dismiss = (event: MouseEvent): void => {
+      if (menu.contains(event.target as Node)) return;
+      close();
+    };
+    const close = (): void => {
+      menu.remove();
+      trigger.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('mousedown', dismiss);
+      trigger.focus();
+    };
 
     const visible = new Set(
       [...tabsEl.querySelectorAll<HTMLElement>('.tab')]
@@ -673,8 +741,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       item.className = 'ws-menu__item';
       item.textContent = tab.title ?? surfaces.get(tab.type)?.title(tab) ?? tab.type;
       item.addEventListener('click', () => {
-        menu.remove();
-        trigger.setAttribute('aria-expanded', 'false');
+        close();
         api.activateTab(group.id, tab.id);
         tabsEl.querySelector<HTMLElement>(`[data-tab="${tab.id}"]`)
           ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -684,14 +751,8 @@ export function createGroups(options: GroupsOptions): GroupsApi {
 
     document.body.appendChild(menu);
     trigger.setAttribute('aria-expanded', 'true');
-
-    const dismiss = (event: MouseEvent): void => {
-      if (menu.contains(event.target as Node)) return;
-      menu.remove();
-      trigger.setAttribute('aria-expanded', 'false');
-      document.removeEventListener('mousedown', dismiss);
-    };
     document.addEventListener('mousedown', dismiss);
+    wireMenuKeyboard(menu, trigger, close);
   }
 
   function openNewTabMenu(groupId: string, trigger: HTMLElement): void {
@@ -716,19 +777,25 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       item.className = 'ws-menu__item';
       item.textContent = entry.label;
       item.addEventListener('click', () => {
-        menu.remove();
+        close();
         entry.run();
       });
       menu.appendChild(item);
     }
 
     document.body.appendChild(menu);
-    const dismiss = (event: MouseEvent): void => {
-      if (menu.contains(event.target as Node)) return;
+
+    const close = (): void => {
       menu.remove();
       document.removeEventListener('mousedown', dismiss);
+      trigger.focus();
+    };
+    const dismiss = (event: MouseEvent): void => {
+      if (menu.contains(event.target as Node)) return;
+      close();
     };
     document.addEventListener('mousedown', dismiss);
+    wireMenuKeyboard(menu, trigger, close);
   }
 
   function render(): void {
@@ -750,6 +817,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
         updateIndicator(section);
         updateOverflow(group, section);
       }
+      notify();
     });
   }
 
@@ -764,6 +832,10 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       surface: null
     };
 
+    if ((tab.type === 'terminal' || tab.type === 'agent') && !tab.cwd) {
+      tab.cwd = options.defaultCwd ?? '';
+    }
+
     if (!tab.pinned) {
       const previewIndex = target.tabs.findIndex((entry) => !entry.pinned);
       if (previewIndex >= 0) {
@@ -777,7 +849,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     setActive(target.id);
 
     const host = groupElement(target.id)?.querySelector<HTMLElement>('.group__host');
-    if (host) {
+    if (host && !deferred) {
       host.querySelector('.stage-empty')?.remove();
       const surface = surfaces.create(tab, host);
       if (surface) {
@@ -820,6 +892,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     tab.surface?.focus();
     updateIndicator(section);
     tab.surface?.fit();
+    notify();
   }
 
   async function closeTab(groupId: string, tabId: string): Promise<boolean> {
@@ -879,7 +952,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     const group = findGroup(layout, groupId);
     if (!group || groups(layout).length <= 1) return false;
 
-    if (group.tabs.length > 1) {
+    if (confirmSplitClose && group.tabs.length > 1) {
       const choice = await showChoice('Close split?', ['Close split', 'Cancel']);
       if (choice !== 0) return false;
     }
@@ -941,106 +1014,117 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     const group = activeGroup();
     if (!group) return false;
 
-    const mod = event.ctrlKey || event.metaKey;
-    const key = event.key;
+    const run = (action: string, handler: () => void): boolean => {
+      if (!matches(event, action)) return false;
+      event.preventDefault();
+      handler();
+      return true;
+    };
 
-    if (mod && !event.shiftKey && !event.altKey && key === '\\') {
-      event.preventDefault();
-      split(group.id, 'row', true);
-      return true;
-    }
-    if (mod && event.shiftKey && !event.altKey && key === '\\') {
-      event.preventDefault();
-      split(group.id, 'column', true);
-      return true;
-    }
-    if (mod && event.altKey && !event.shiftKey && (key === 't' || key === 'T')) {
-      event.preventDefault();
+    if (run('split_right', () => split(group.id, 'row', true))) return true;
+    if (run('split_down', () => split(group.id, 'column', true))) return true;
+    if (run('quick_shell', () => {
       split(group.id, 'row', false);
       const created = activeGroup();
       if (created) openTab(created.id, { type: 'terminal', cwd: '' });
-      return true;
-    }
-    if (mod && event.shiftKey && !event.altKey && (key === 't' || key === 'T')) {
-      event.preventDefault();
-      openTab(group.id, { type: 'terminal', cwd: '' });
-      return true;
-    }
-    if (mod && !event.shiftKey && !event.altKey && (key === 't' || key === 'T')) {
-      event.preventDefault();
-      openTab(group.id, { type: 'agent', agent: 'opencode', cwd: '' });
-      return true;
-    }
-    if (mod && !event.shiftKey && !event.altKey && (key === 'w' || key === 'W')) {
-      event.preventDefault();
+    })) return true;
+    if (run('new_terminal_tab', () => openTab(group.id, { type: 'terminal', cwd: '' }))) return true;
+    if (run('new_agent_tab', () => openTab(group.id, { type: 'agent', agent: 'opencode', cwd: '' }))) return true;
+    if (run('close_tab', () => {
       if (group.activeTab) void closeTab(group.id, group.activeTab);
-      return true;
-    }
-    if (mod && event.altKey && !event.shiftKey && (key === 'w' || key === 'W')) {
-      event.preventDefault();
-      void closeGroup(group.id);
-      return true;
-    }
-    if (event.altKey && !mod && !event.shiftKey && (key === 'p' || key === 'P')) {
-      event.preventDefault();
+    })) return true;
+    if (run('close_group', () => { void closeGroup(group.id); })) return true;
+    if (run('pin_tab', () => {
       const tab = group.tabs.find((entry) => entry.id === group.activeTab);
-      if (tab) {
-        tab.pinned = !tab.pinned;
-        render();
-      }
-      return true;
-    }
-    if (mod && !event.shiftKey && !event.altKey && (key === 'r' || key === 'R')) {
-      event.preventDefault();
+      if (!tab) return;
+      tab.pinned = !tab.pinned;
+      render();
+    })) return true;
+    if (run('reload_surface', () => {
       group.tabs.find((entry) => entry.id === group.activeTab)?.surface?.reload?.();
-      return true;
-    }
-    if (mod && !event.altKey && key === 'Tab') {
-      event.preventDefault();
-      cycleTab(event.shiftKey ? -1 : 1);
-      return true;
-    }
-    if (mod && !event.shiftKey && !event.altKey && key === 'PageDown') {
-      event.preventDefault();
-      cycleTab(1);
-      return true;
-    }
-    if (mod && !event.shiftKey && !event.altKey && key === 'PageUp') {
-      event.preventDefault();
-      cycleTab(-1);
-      return true;
-    }
-    if (mod && event.shiftKey && (key === 'PageDown' || key === 'PageUp')) {
-      event.preventDefault();
-      moveTabWithin(key === 'PageDown' ? 1 : -1);
-      return true;
-    }
-    if (mod && event.altKey && (key === 'ArrowRight' || key === 'ArrowLeft')) {
-      event.preventDefault();
-      moveTabToGroup(key === 'ArrowRight' ? 1 : -1);
-      return true;
-    }
-    if (mod && !event.shiftKey && !event.altKey && /^[1-9]$/.test(key)) {
-      event.preventDefault();
-      focusGroup(Number(key) - 1);
-      return true;
-    }
-    if (event.altKey && !mod && !event.shiftKey && /^[1-9]$/.test(key)) {
-      event.preventDefault();
-      const target = group.tabs[Number(key) - 1];
-      if (target) activateTab(group.id, target.id);
-      return true;
-    }
-    if (event.altKey && !mod && !event.shiftKey && (key === 'o' || key === 'O')) {
-      event.preventDefault();
+    })) return true;
+    if (run('next_tab', () => cycleTab(1))) return true;
+    if (run('prev_tab', () => cycleTab(-1))) return true;
+    if (run('move_tab_left', () => moveTabWithin(-1))) return true;
+    if (run('move_tab_right', () => moveTabWithin(1))) return true;
+    if (run('move_tab_prev_group', () => moveTabToGroup(-1))) return true;
+    if (run('move_tab_next_group', () => moveTabToGroup(1))) return true;
+    if (run('tab_overflow', () => {
       const section = groupElement(group.id);
       const trigger = section?.querySelector<HTMLElement>('.tabs__overflow');
       const tabsEl = section?.querySelector<HTMLElement>('.tabs');
       if (trigger && tabsEl) openOverflowMenu(group, tabsEl, trigger);
+    })) return true;
+
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && !event.shiftKey && !event.altKey && /^[1-9]$/.test(event.key)) {
+      event.preventDefault();
+      focusGroup(Number(event.key) - 1);
       return true;
     }
-
+    if (event.altKey && !mod && !event.shiftKey && /^[1-9]$/.test(event.key)) {
+      event.preventDefault();
+      const target = group.tabs[Number(event.key) - 1];
+      if (target) activateTab(group.id, target.id);
+      return true;
+    }
     return false;
+  }
+  function allTabs(): Tab[] {
+    return groups(layout).flatMap((group) => group.tabs);
+  }
+
+  function groupOfTab(tabId: string): GroupNode | null {
+    for (const group of groups(layout)) {
+      if (group.tabs.some((tab) => tab.id === tabId)) return group;
+    }
+    return null;
+  }
+
+  function materialize(): void {
+    if (deferred) deferred = false;
+
+    for (const group of groups(layout)) {
+      if (group.tabs.length === 0) continue;
+      const host = groupElement(group.id)?.querySelector<HTMLElement>('.group__host');
+      if (!host) continue;
+      host.querySelector('.stage-empty')?.remove();
+
+      for (const tab of group.tabs) {
+        if (tab.surface) continue;
+        const surface = surfaces.create(tab, host);
+        if (!surface) continue;
+        tab.surface = surface;
+        surface.node.hidden = tab.id !== group.activeTab;
+      }
+    }
+
+    const group = activeGroup();
+    if (group?.activeTab) activateTab(group.id, group.activeTab);
+  }
+
+  function focusActive(): void {
+    const group = activeGroup();
+    if (group?.activeTab) activateTab(group.id, group.activeTab);
+  }
+
+  function focusTab(tabId: string): void {
+    const group = groupOfTab(tabId);
+    if (group) activateTab(group.id, tabId);
+  }
+
+  function pin(tabId: string): void {
+    const tab = allTabs().find((entry) => entry.id === tabId);
+    if (!tab || tab.pinned) return;
+    tab.pinned = true;
+    options.container
+      .querySelector<HTMLElement>(`.tab[data-tab="${tabId}"]`)
+      ?.classList.remove('is-preview');
+    notify();
+  }
+
+  function reload(tabId: string): void {
+    allTabs().find((entry) => entry.id === tabId)?.surface?.reload?.();
   }
 
   async function canCloseAll(): Promise<boolean> {
@@ -1068,11 +1152,28 @@ export function createGroups(options: GroupsOptions): GroupsApi {
   }
 
   function dispose(): void {
+    window.removeEventListener('monolith:tabstate', onTabState);
     for (const group of groups(layout)) {
       for (const tab of group.tabs) tab.surface?.dispose();
     }
     options.container.textContent = '';
   }
+
+  function onTabState(event: Event): void {
+    const detail = (event as CustomEvent<{ tab?: { id?: string }; dirty?: boolean }>).detail;
+    const tabId = detail?.tab?.id;
+    if (!detail?.dirty || !tabId) return;
+
+    const tab = allTabs().find((entry) => entry.id === tabId);
+    if (!tab || tab.pinned) return;
+    tab.pinned = true;
+    options.container
+      .querySelector<HTMLElement>(`.tab[data-tab="${tabId}"]`)
+      ?.classList.remove('is-preview');
+    notify();
+  }
+
+  window.addEventListener('monolith:tabstate', onTabState);
 
   const api: GroupsApi = {
     openTab,
@@ -1087,6 +1188,16 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     serialize: () => serialize(layout),
     restore: restoreLayout,
     handleKeydown,
+    materialize,
+    tabs: allTabs,
+    activeTabId: () => activeGroup()?.activeTab ?? null,
+    focusActive,
+    focusTab,
+    pin,
+    reload,
+    setConfirmSplitClose: (value: boolean) => {
+      confirmSplitClose = value;
+    },
     dispose
   };
 

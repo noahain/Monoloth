@@ -427,6 +427,11 @@ pub fn write_text_file(path: String, content: String) -> Result<(), String> {
     fs::write(&resolved, content).map_err(|e| format!("Failed to write file: {}", e))
 }
 
+#[tauri::command]
+pub fn create_directory(path: String) -> Result<(), String> {
+    std::fs::create_dir_all(&path).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

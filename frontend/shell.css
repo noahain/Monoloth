@@ -1,5 +1,5 @@
 /* =============================================================
-   MONOLITH v3 — APP SHELL
+   MONOLITH v3 â€” APP SHELL
    Window chrome, sidebar, and the split-group stage.
    Tokens only.
    ============================================================= */
@@ -14,7 +14,7 @@
 }
 
 /* -------------------------------------------------------------
-   sidebar lead — the titlebar's left cell, now the sidebar's
+   sidebar lead â€” the titlebar's left cell, now the sidebar's
    first row. Same height as every group's tab bar, so the whole
    thing reads as one horizontal band.
    ------------------------------------------------------------- */
@@ -55,7 +55,7 @@
 }
 
 /* -------------------------------------------------------------
-   app trail — app actions and window controls, pinned to the
+   app trail â€” app actions and window controls, pinned to the
    top right of the stage, over the last group's tab bar
    ------------------------------------------------------------- */
 
@@ -295,7 +295,7 @@
 }
 
 /* -------------------------------------------------------------
-   stage — one or more split groups
+   stage â€” one or more split groups
    ------------------------------------------------------------- */
 
 .stage {
@@ -389,7 +389,7 @@
 }
 
 /* -------------------------------------------------------------
-   scrollbars — thin, theme-aware, never the OS default
+   scrollbars â€” thin, theme-aware, never the OS default
    ------------------------------------------------------------- */
 
 * {
@@ -885,7 +885,7 @@
 }
 
 /* -------------------------------------------------------------
-   splits — sashes own the gap between children
+   splits â€” sashes own the gap between children
    ------------------------------------------------------------- */
 
 .split {
@@ -979,4 +979,51 @@
 .split__pane > .group,
 .split__pane > .split {
     flex: 1 1 auto;
+}
+
+#bg-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.app {
+    position: relative;
+    z-index: 1;
+}
+
+.group__host {
+    position: relative;
+}
+
+.group__host.has-bg-above::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    opacity: var(--bg-opacity, 1);
+    background-image: var(--bg-paint, none);
+    background-color: var(--bg-color, transparent);
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    mix-blend-mode: lighten;
+}
+
+.sidebar__filter {
+    padding: var(--space-xs) var(--space-sm);
+    border-bottom: 1px solid var(--line-faint);
+}
+
+.sidebar__filter .field {
+    width: 100%;
+}
+
+.tab-close-hidden .tab__action {
+    display: none;
 }

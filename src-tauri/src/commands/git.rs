@@ -2,10 +2,20 @@ use std::io::Read;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-const ALLOWED: &[&str] = &["status", "log", "diff", "show", "rev-parse"];
+const ALLOWED: &[&str] = &[
+    "status", "log", "diff", "show", "rev-parse",
+    "add", "commit", "push", "init",
+];
 const STDOUT_CAP: u64 = 1_048_576;
 const STDERR_CAP: u64 = 65_536;
 const TIMEOUT: Duration = Duration::from_secs(10);
+
+fn timeout_for(sub: &str) -> Duration {
+    match sub {
+        "add" | "commit" | "push" | "init" => Duration::from_secs(120),
+        _ => TIMEOUT,
+    }
+}
 
 #[derive(Debug, serde::Serialize)]
 pub struct GitOutput {
@@ -57,7 +67,7 @@ pub fn run_git(cwd: String, args: Vec<String>) -> Result<GitOutput, String> {
             Ok(None) => {}
             Err(e) => return Err(format!("Failed to wait for git: {}", e)),
         }
-        if started.elapsed() > TIMEOUT {
+        if started.elapsed() > timeout_for(sub) {
             let _ = child.kill();
             let _ = child.wait();
             return Err("git command timed out".to_string());
@@ -93,7 +103,7 @@ mod tests {
 
     #[test]
     fn rejects_mutating_subcommands() {
-        for sub in ["push", "reset", "clean", "branch", "remote"] {
+        for sub in ["checkout", "reset", "clean", "branch", "remote"] {
             let err = run_git(".".into(), vec![sub.to_string()]).unwrap_err();
             assert_eq!(err, "unsupported git subcommand");
         }

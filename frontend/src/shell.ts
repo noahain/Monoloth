@@ -1,5 +1,3 @@
-import { show as showToast } from './toast';
-
 export interface ShellApi {
   init(): void;
   setCollapsed(next: boolean): void;
@@ -101,12 +99,6 @@ export function createShell(): ShellApi {
     }
   }
 
-  function wireToastTest(): void {
-    document.getElementById('btn-toast')?.addEventListener('click', () => {
-      showToast('Toast host is working');
-    });
-  }
-
   function init(): void {
     cache();
     if (!work || !slot) {
@@ -117,7 +109,6 @@ export function createShell(): ShellApi {
     document.getElementById('btn-sidebar')?.addEventListener('click', toggleCollapsed);
     wireWindowControls();
     wireTrailStubs();
-    wireToastTest();
 
     window.addEventListener('resize', () => window.requestAnimationFrame(moveIndicator));
   }

@@ -92,17 +92,19 @@ function errorLine(term: XTermLike | null | undefined, message: string): void {
 }
 
 function resolveCwd(tab: SurfaceTab): Promise<string> {
+  const home = navigator.userAgent.includes('Windows') ? '%USERPROFILE%' : '~';
+  const fallback = tab.root || home;
   const cwd = tab.cwd;
   if (!cwd) {
     return window.monolithApi.get_last_directory()
-      .then((result) => result.path || '%USERPROFILE%')
-      .catch(() => '%USERPROFILE%');
+      .then((result) => result.path || fallback)
+      .catch(() => fallback);
   }
 
   return window.monolithApi.get_path_info(cwd).then((info) => {
     if (info.exists) return cwd;
-    return '%USERPROFILE%';
-  }).catch(() => '%USERPROFILE%');
+    return fallback;
+  }).catch(() => fallback);
 }
 
 function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {

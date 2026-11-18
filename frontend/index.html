@@ -8,12 +8,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="tokens.css?v=12">
-    <link rel="stylesheet" href="colors.css?v=12">
-    <link rel="stylesheet" href="components.css?v=12">
-    <link rel="stylesheet" href="shell.css?v=12">
-    <link rel="stylesheet" href="skins.css?v=12">
-    <link rel="stylesheet" href="lib/xterm.css?v=12">
+    <link rel="stylesheet" href="tokens.css?v=13">
+    <link rel="stylesheet" href="colors.css?v=13">
+    <link rel="stylesheet" href="components.css?v=13">
+    <link rel="stylesheet" href="shell.css?v=13">
+    <link rel="stylesheet" href="skins.css?v=13">
+    <link rel="stylesheet" href="lib/xterm.css?v=13">
     <style>
         html,
         body {
@@ -232,9 +232,10 @@
             <select class="field field--compact devbar__select" id="color-switch"></select>
         </div>
         <div class="devbar__spacer"></div>
-        <button class="btn btn--quiet" id="btn-toast">Test toast</button>
         <span class="devbar__label">ctrl+p palette · ctrl+\ split right · ctrl+shift+\ split down · drag tabs · esc closes</span>
     </div>
+
+    <div id="bg-overlay" aria-hidden="true"></div>
 
     <div class="app" id="app">
 
@@ -279,162 +280,22 @@
                     </div>
 
                     <div class="sidebar__acts" id="sidebar-acts">
-                        <button class="icon-btn" data-tip="Filter files"><svg class="i i--sm"><use href="#i-search" /></svg></button>
-                        <button class="icon-btn" data-tip="New file"><svg class="i i--sm"><use href="#i-file-plus" /></svg></button>
-                        <button class="icon-btn" data-tip="New folder"><svg class="i i--sm"><use href="#i-folder-plus" /></svg></button>
+                        <button class="icon-btn" id="act-filter-files" data-tip="Filter files"><svg class="i i--sm"><use href="#i-search" /></svg></button>
+                        <button class="icon-btn" id="act-new-file" data-tip="New file"><svg class="i i--sm"><use href="#i-file-plus" /></svg></button>
+                        <button class="icon-btn" id="act-new-folder" data-tip="New folder"><svg class="i i--sm"><use href="#i-folder-plus" /></svg></button>
                     </div>
                     <div class="sidebar__acts" id="sidebar-acts-git" hidden>
-                        <button class="icon-btn" data-tip="Refresh status"><svg class="i i--sm"><use href="#i-refresh" /></svg></button>
-                        <button class="icon-btn" data-tip="Filter changes and history"><svg class="i i--sm"><use href="#i-search" /></svg></button>
-                        <button class="icon-btn" data-tip="Copy branch name"><svg class="i i--sm"><use href="#i-copy" /></svg></button>
+                        <button class="icon-btn" id="act-refresh-git" data-tip="Refresh status"><svg class="i i--sm"><use href="#i-refresh" /></svg></button>
+                        <button class="icon-btn" id="act-filter-git" data-tip="Filter changes and history"><svg class="i i--sm"><use href="#i-search" /></svg></button>
+                        <button class="icon-btn" id="act-copy-branch" data-tip="Copy branch name"><svg class="i i--sm"><use href="#i-copy" /></svg></button>
                     </div>
                 </div>
 
                 <div class="sidebar__body">
 
-                    <div id="view-files">
-                        <div class="row is-open" data-dir="src-tauri">
-                            <svg class="i i--sm row__chev"><use href="#i-chev" /></svg>
-                            <span class="row__name">src-tauri</span>
-                        </div>
-                        <div class="row is-open" data-dir="src" data-under="src-tauri" style="--depth:1">
-                            <svg class="i i--sm row__chev"><use href="#i-chev" /></svg>
-                            <span class="row__name">src</span>
-                        </div>
-                        <div class="row" data-file="src-tauri/src/lib.rs" data-under="src-tauri src" style="--depth:2">
-                            <svg class="i i--sm"><use href="#i-file" /></svg>
-                            <span class="row__name">lib.rs</span>
-                        </div>
-                        <div class="row" data-file="src-tauri/src/main.rs" data-under="src-tauri src" style="--depth:2">
-                            <svg class="i i--sm"><use href="#i-file" /></svg>
-                            <span class="row__name">main.rs</span>
-                        </div>
-                        <div class="row is-active" data-file="src-tauri/src/pty.rs" data-under="src-tauri src" style="--depth:2">
-                            <svg class="i i--sm"><use href="#i-file" /></svg>
-                            <span class="row__name">pty.rs</span>
-                        </div>
-                        <div class="row" data-file="src-tauri/src/config.rs" data-under="src-tauri src" style="--depth:2">
-                            <svg class="i i--sm"><use href="#i-file" /></svg>
-                            <span class="row__name">config.rs</span>
-                        </div>
-                        <div class="row" data-file="src-tauri/src/terminal.rs" data-under="src-tauri src" style="--depth:2">
-                            <svg class="i i--sm"><use href="#i-file" /></svg>
-                            <span class="row__name">terminal.rs</span>
-                        </div>
-                        <div class="row" data-dir="commands" data-under="src-tauri" style="--depth:1">
-                            <svg class="i i--sm row__chev"><use href="#i-chev" /></svg>
-                            <span class="row__name">commands</span>
-                        </div>
-                        <div class="row" data-file="src-tauri/src/commands/fs.rs" data-under="src-tauri commands" style="--depth:2" hidden>
-                            <svg class="i i--sm"><use href="#i-file" /></svg>
-                            <span class="row__name">fs.rs</span>
-                        </div>
-                        <div class="row" data-file="src-tauri/src/commands/git.rs" data-under="src-tauri commands" style="--depth:2" hidden>
-                            <svg class="i i--sm"><use href="#i-file" /></svg>
-                            <span class="row__name">git.rs</span>
-                        </div>
-                        <div class="row" data-file="src-tauri/Cargo.toml" data-under="src-tauri" style="--depth:1">
-                            <svg class="i i--sm"><use href="#i-file" /></svg>
-                            <span class="row__name">Cargo.toml</span>
-                        </div>
-                        <div class="row" data-file="src-tauri/tauri.conf.json" data-under="src-tauri" style="--depth:1">
-                            <svg class="i i--sm"><use href="#i-file" /></svg>
-                            <span class="row__name">tauri.conf.json</span>
-                        </div>
-                        <div class="row" data-dir="frontend">
-                            <svg class="i i--sm row__chev"><use href="#i-chev" /></svg>
-                            <span class="row__name">frontend</span>
-                        </div>
-                        <div class="row" data-file="frontend/app.js" data-under="frontend" style="--depth:1" hidden>
-                            <svg class="i i--sm"><use href="#i-file" /></svg>
-                            <span class="row__name">app.js</span>
-                        </div>
-                        <div class="row" data-file="frontend/sidebar.js" data-under="frontend" style="--depth:1" hidden>
-                            <svg class="i i--sm"><use href="#i-file" /></svg>
-                            <span class="row__name">sidebar.js</span>
-                        </div>
-                        <div class="row" data-file="frontend/style.css" data-under="frontend" style="--depth:1" hidden>
-                            <svg class="i i--sm"><use href="#i-file" /></svg>
-                            <span class="row__name">style.css</span>
-                        </div>
-                        <div class="row" data-file="package.json">
-                            <svg class="i i--sm"><use href="#i-file" /></svg>
-                            <span class="row__name">package.json</span>
-                        </div>
-                        <div class="row" data-file="README.md">
-                            <svg class="i i--sm"><use href="#i-file" /></svg>
-                            <span class="row__name">README.md</span>
-                        </div>
-                    </div>
+        <div id="view-files" class="sidebar__view"></div>
 
-                    <div id="view-git" hidden>
-                        <div class="row" style="color:var(--fg-body)">
-                            <svg class="i i--sm"><use href="#i-git" /></svg>
-                            <span class="row__name">main</span>
-                            <span class="row__meta">↑2 ↓0</span>
-                        </div>
-
-                        <div class="row" data-dev-diff="README.md">
-                            <svg class="i i--sm"><use href="#i-file" /></svg>
-                            <span class="row__name">README.md</span>
-                            <span class="row__meta">diff</span>
-                        </div>
-
-                        <div class="git__section">
-                            <div class="git__head">
-                                Changes<span class="git__count">3</span>
-                                <label class="check" data-tip="Select all changes">
-                                    <input type="checkbox" id="stage-all" aria-label="Stage all changes">
-                                    <span class="check__box"><svg class="i i--xs"><use href="#i-check" /></svg></span>
-                                </label>
-                            </div>
-                            <div class="row" data-change="src-tauri/src/pty.rs">
-                                <span class="row__name">pty.rs</span>
-                                <span class="row__meta">src-tauri/src</span>
-                                <label class="check" data-stage-label>
-                                    <input type="checkbox" data-stage aria-label="Stage pty.rs">
-                                    <span class="check__box"><svg class="i i--xs"><use href="#i-check" /></svg></span>
-                                </label>
-                            </div>
-                            <div class="row" data-change="design-lab/shell.css">
-                                <span class="row__name">shell.css</span>
-                                <span class="row__meta">design-lab</span>
-                                <label class="check" data-stage-label>
-                                    <input type="checkbox" data-stage aria-label="Stage shell.css">
-                                    <span class="check__box"><svg class="i i--xs"><use href="#i-check" /></svg></span>
-                                </label>
-                            </div>
-                            <div class="row" data-change="frontend/legacy.css">
-                                <span class="row__name">legacy.css</span>
-                                <span class="row__meta">frontend</span>
-                                <label class="check" data-stage-label>
-                                    <input type="checkbox" data-stage aria-label="Stage legacy.css">
-                                    <span class="check__box"><svg class="i i--xs"><use href="#i-check" /></svg></span>
-                                </label>
-                            </div>
-                        </div>
-
-                        <div class="git__section">
-                            <div class="git__head">History</div>
-                            <div class="commit">
-                                <span class="commit__msg">tune pty reconnect backoff</span>
-                                <span class="commit__meta"><span>a1b2c3d</span><span>2h ago</span></span>
-                            </div>
-                            <div class="commit">
-                                <span class="commit__msg">side view: keep pane ratio on workspace switch</span>
-                                <span class="commit__meta"><span>9f8e7d6</span><span>yesterday</span></span>
-                            </div>
-                            <div class="commit">
-                                <span class="commit__msg">fix: panel tabs not retiring on session end</span>
-                                <span class="commit__meta"><span>4c5d6e7</span><span>2 days ago</span></span>
-                            </div>
-                            <div class="commit">
-                                <span class="commit__msg">settings: split appearance into its own card</span>
-                                <span class="commit__meta"><span>7a8b9c0</span><span>3 days ago</span></span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+        <div id="view-git" class="sidebar__view" hidden></div>
 
                 <div class="git-commit" id="git-commit" hidden>
                     <div class="git-commit__box">
@@ -741,9 +602,9 @@ Copyright (C) Microsoft Corporation. All rights reserved.
 
     </template>
 
-    <script src="lib/xterm.js?v=12"></script>
-    <script src="lib/xterm-addon-fit.js?v=12"></script>
-    <script src="lib/terminal-view.js?v=12"></script>
+    <script src="lib/xterm.js?v=13"></script>
+    <script src="lib/xterm-addon-fit.js?v=13"></script>
+    <script src="lib/terminal-view.js?v=13"></script>
     <script type="module" src="/src/app.ts"></script>
 </body>
 

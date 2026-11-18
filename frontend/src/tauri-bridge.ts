@@ -8,6 +8,22 @@ export type ApiResult<T extends object = object> = ApiResponse & T;
 export interface PathResponse { path: string; }
 export interface WindowsPtyInfo { backend: string; buildNumber: number; }
 export interface DesktopWallpaper { dataUrl?: string; color?: string; }
+export interface BackgroundConfig {
+  type: 'none' | 'image' | 'color' | 'gradient';
+  image: string;
+  imageUrl: string;
+  dataUrl: string;
+  color: string;
+  gradient: string;
+  transparency: number;
+  bgLayer: 'behind' | 'above';
+}
+
+export interface PickDirectoryResult {
+  success: boolean;
+  path: string;
+  error?: string;
+}
 export interface PathInfo {
   success?: boolean;
   exists: boolean;
@@ -91,6 +107,8 @@ export interface MonolithApi {
   terminate_terminal(sessionId?: string): Promise<ApiResult>;
   get_recent_directories(): Promise<string[]>;
   set_recent_directories(dirs: string[]): Promise<unknown>;
+  get_background_config(): Promise<BackgroundConfig>;
+  native_pick_directory(): Promise<PickDirectoryResult>;
   analyze_image_brightness(imagePath: string): Promise<ApiResult<{ brightness: number }>>;
   get_history_data(): Promise<ApiResult<{ data: unknown }>>;
   set_history_enabled(enabled: boolean): Promise<ApiResult>;
@@ -261,6 +279,43 @@ const api: MonolithApi = {
 
   set_recent_directories(dirs) {
     return callApiValue<unknown>('set_config', { key: 'recent_directories', value: dirs }, null);
+  },
+
+  get_background_config() {
+    return invoke<Record<string, unknown>>('get_all_config', {})
+      .then((all) => {
+        const config: BackgroundConfig = {
+          type: (all.bg_type as BackgroundConfig['type']) || 'none',
+          image: typeof all.bg_image === 'string' ? all.bg_image : '',
+          imageUrl: '',
+          dataUrl: '',
+          color: typeof all.bg_color === 'string' ? all.bg_color : '#0a0a0a',
+          gradient: typeof all.bg_gradient === 'string' ? all.bg_gradient : '',
+          transparency: typeof all.bg_transparency === 'number' ? all.bg_transparency : 75,
+          bgLayer: all.bg_layer === 'above' ? 'above' : 'behind'
+        };
+        if (config.type !== 'image' || !config.image) return config;
+
+        return invoke<string>('read_image_as_data_url', { imagePath: config.image })
+          .then((dataUrl) => ({ ...config, dataUrl, imageUrl: dataUrl }))
+          .catch(() => config);
+      })
+      .catch(() => ({
+        type: 'none',
+        image: '',
+        imageUrl: '',
+        dataUrl: '',
+        color: '#0a0a0a',
+        gradient: '',
+        transparency: 75,
+        bgLayer: 'behind'
+      } satisfies BackgroundConfig));
+  },
+
+  native_pick_directory() {
+    return invoke<string | null>('pick_directory', {})
+      .then((path) => ({ success: Boolean(path), path: path ?? '' }))
+      .catch((error: unknown) => ({ success: false, path: '', error: String(error) }));
   },
 
   analyze_image_brightness(imagePath) {

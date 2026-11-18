@@ -1,15 +1,18 @@
 import './tauri-bridge';
 import { installTheme, type ThemeApi } from './theme';
 import { shell } from './shell';
-import { createGroups, type GroupsApi } from './groups';
-import { installTerminal } from './terminal';
-import { installEditor } from './editor';
+import { installBackground } from './background';
 import { installDiff } from './diff';
+import { installEditor } from './editor';
+import { applyUiFlags, startSession } from './session';
+import { sidebar } from './sidebar';
+import { loadOverrides } from './shortcuts';
+import { installTerminal } from './terminal';
+import { workspace } from './workspace';
 import type { MonitorInfo, TauriWindowApi, WindowsPtyInfo } from './tauri-bridge';
 
 const BRIDGE_TIMEOUT_MS = 5000;
 
-let mainGroups: GroupsApi | null = null;
 let wallpaper: HTMLImageElement | null = null;
 let wallpaperFrame = 0;
 let wallpaperPending = false;
@@ -212,41 +215,24 @@ async function boot(): Promise<void> {
   installTerminal();
   installEditor();
   installDiff();
+  await loadOverrides();
   shell.init();
 
-  const stage = document.getElementById('stage');
-  if (stage) {
-    mainGroups = createGroups({
-      container: stage,
-      layout: { kind: 'group', id: 'g1', activeTab: null, tabs: [] },
-      activeGroup: 'g1'
-    });
-    mainGroups.openTab('g1', { type: 'terminal', sessionId: 'v3-main', cwd: '' });
-  }
+  const savedSession = ready ? await window.monolithApi.get_config('session') : null;
+  const savedUi = ready ? await window.monolithApi.get_config('ui') : null;
+
+  await workspace.init(savedSession);
+  sidebar.applyUi(savedUi);
+  sidebar.init();
+  applyUiFlags(savedUi);
+  startSession({ workspace, sidebar });
+  shell.setCloseGuard(() => workspace.canCloseAll());
+  installBackground();
 
   document.addEventListener('keydown', (event) => {
-    mainGroups?.handleKeydown(event);
-  });
-
-  document.getElementById('view-files')?.addEventListener('dblclick', (event) => {
-    const row = (event.target as HTMLElement).closest<HTMLElement>('[data-file]');
-    const path = row?.dataset.file;
-    if (path && mainGroups) {
-      mainGroups.openTab(null, { type: 'file', path, pinned: true });
-    }
-  });
-
-  document.getElementById('view-git')?.addEventListener('click', (event) => {
-    const row = (event.target as HTMLElement).closest<HTMLElement>('[data-dev-diff]');
-    const path = row?.dataset.devDiff;
-    if (path && mainGroups) {
-      mainGroups.openTab(null, {
-        type: 'diff',
-        path,
-        root: 'F:\\Coding Projects\\Monolith',
-        pinned: true
-      });
-    }
+    if (workspace.activeGroups()?.handleKeydown(event)) return;
+    if (sidebar.handleKeydown(event)) return;
+    if (workspace.handleKeydown(event)) return;
   });
 
   loadDesktopWallpaper();
