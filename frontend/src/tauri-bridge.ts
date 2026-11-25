@@ -9,7 +9,7 @@ export interface PathResponse { path: string; }
 export interface WindowsPtyInfo { backend: string; buildNumber: number; }
 export interface DesktopWallpaper { dataUrl?: string; color?: string; }
 export interface BackgroundConfig {
-  type: 'none' | 'image' | 'color' | 'gradient';
+  type: 'none' | 'desktop' | 'image' | 'color' | 'gradient';
   image: string;
   imageUrl: string;
   dataUrl: string;
@@ -17,6 +17,8 @@ export interface BackgroundConfig {
   gradient: string;
   transparency: number;
   bgLayer: 'behind' | 'above';
+  wallpaperUrl: string;
+  wallpaperColor: string;
 }
 
 export interface PickDirectoryResult {
@@ -24,6 +26,22 @@ export interface PickDirectoryResult {
   path: string;
   error?: string;
 }
+
+export interface PickFileResult {
+  success: boolean;
+  path: string;
+  error?: string;
+}
+
+export interface ProfileList {
+  success: boolean;
+  profiles: string[];
+  active: string;
+  error?: string;
+}
+
+export type ConfigMap = Record<string, unknown>;
+
 export interface PathInfo {
   success?: boolean;
   exists: boolean;
@@ -109,6 +127,12 @@ export interface MonolithApi {
   set_recent_directories(dirs: string[]): Promise<unknown>;
   get_background_config(): Promise<BackgroundConfig>;
   native_pick_directory(): Promise<PickDirectoryResult>;
+  native_pick_file(filter?: string): Promise<PickFileResult>;
+  backup_config(): Promise<ApiResult>;
+  get_profiles(): Promise<ProfileList>;
+  get_all_config_for_profile(profile: string): Promise<ConfigMap>;
+  set_many_config(entries: ConfigMap): Promise<ApiResult>;
+  set_config_strict(key: string, value: unknown): Promise<ApiResult>;
   analyze_image_brightness(imagePath: string): Promise<ApiResult<{ brightness: number }>>;
   get_history_data(): Promise<ApiResult<{ data: unknown }>>;
   set_history_enabled(enabled: boolean): Promise<ApiResult>;
@@ -167,6 +191,49 @@ async function callApiStrict<T extends object = object>(
 
 function callApiValue<T>(cmd: string, args: Record<string, unknown>, fallback: T): Promise<T> {
   return invoke<T>(cmd, args).catch(() => fallback);
+}
+
+const DEFAULT_BACKGROUND: BackgroundConfig = {
+  type: 'none',
+  image: '',
+  imageUrl: '',
+  dataUrl: '',
+  color: '#0a0a0a',
+  gradient: '',
+  transparency: 75,
+  bgLayer: 'behind',
+  wallpaperUrl: '',
+  wallpaperColor: '#1b1a19'
+};
+
+function readBackgroundConfig(all: Record<string, unknown>): BackgroundConfig {
+  return {
+    type:
+      all.bg_type === 'desktop' || all.bg_type === 'image' || all.bg_type === 'color' || all.bg_type === 'gradient'
+        ? all.bg_type
+        : 'none',
+    image: typeof all.bg_image === 'string' ? all.bg_image : '',
+    imageUrl: '',
+    dataUrl: '',
+    color: typeof all.bg_color === 'string' ? all.bg_color : '#0a0a0a',
+    gradient: typeof all.bg_gradient === 'string' ? all.bg_gradient : '',
+    transparency: typeof all.bg_transparency === 'number' ? all.bg_transparency : 75,
+    bgLayer: all.bg_layer === 'above' || all.bg_layer === 'overlay' ? 'above' : 'behind',
+    wallpaperUrl: '',
+    wallpaperColor: '#1b1a19'
+  };
+}
+
+let desktopWallpaper: Promise<DesktopWallpaper | null> | null = null;
+
+function loadDesktopWallpaper(): Promise<DesktopWallpaper | null> {
+  desktopWallpaper ??= invoke<DesktopWallpaper | null>('get_desktop_wallpaper', {})
+    .catch(() => null)
+    .then((value) => {
+      if (!value) desktopWallpaper = null;
+      return value;
+    });
+  return desktopWallpaper;
 }
 
 const api: MonolithApi = {
@@ -281,41 +348,71 @@ const api: MonolithApi = {
     return callApiValue<unknown>('set_config', { key: 'recent_directories', value: dirs }, null);
   },
 
-  get_background_config() {
-    return invoke<Record<string, unknown>>('get_all_config', {})
-      .then((all) => {
-        const config: BackgroundConfig = {
-          type: (all.bg_type as BackgroundConfig['type']) || 'none',
-          image: typeof all.bg_image === 'string' ? all.bg_image : '',
-          imageUrl: '',
-          dataUrl: '',
-          color: typeof all.bg_color === 'string' ? all.bg_color : '#0a0a0a',
-          gradient: typeof all.bg_gradient === 'string' ? all.bg_gradient : '',
-          transparency: typeof all.bg_transparency === 'number' ? all.bg_transparency : 75,
-          bgLayer: all.bg_layer === 'above' ? 'above' : 'behind'
+  async get_background_config() {
+    try {
+      const all = await invoke<Record<string, unknown>>('get_all_config', {});
+      const config = readBackgroundConfig(all);
+      if (config.type === 'desktop') {
+        const wallpaper = await loadDesktopWallpaper();
+        return {
+          ...config,
+          wallpaperUrl: wallpaper?.dataUrl ?? '',
+          wallpaperColor: wallpaper?.color ?? '#1b1a19'
         };
-        if (config.type !== 'image' || !config.image) return config;
-
-        return invoke<string>('read_image_as_data_url', { imagePath: config.image })
-          .then((dataUrl) => ({ ...config, dataUrl, imageUrl: dataUrl }))
-          .catch(() => config);
-      })
-      .catch(() => ({
-        type: 'none',
-        image: '',
-        imageUrl: '',
-        dataUrl: '',
-        color: '#0a0a0a',
-        gradient: '',
-        transparency: 75,
-        bgLayer: 'behind'
-      } satisfies BackgroundConfig));
+      }
+      if (config.type === 'image' && config.image) {
+        const dataUrl = await invoke<string>('read_image_as_data_url', { imagePath: config.image })
+          .catch(() => '');
+        return { ...config, dataUrl, imageUrl: dataUrl };
+      }
+      return config;
+    } catch {
+      return DEFAULT_BACKGROUND;
+    }
   },
 
   native_pick_directory() {
     return invoke<string | null>('pick_directory', {})
       .then((path) => ({ success: Boolean(path), path: path ?? '' }))
       .catch((error: unknown) => ({ success: false, path: '', error: String(error) }));
+  },
+
+  native_pick_file(filter) {
+    return invoke<string | null>('pick_file', { filter: filter ?? null })
+      .then((path) => ({ success: Boolean(path), path: path ?? '' }))
+      .catch((error: unknown) => ({ success: false, path: '', error: String(error) }));
+  },
+
+  backup_config() {
+    return callApiStrict('backup_config', {});
+  },
+
+  get_profiles() {
+    return invoke<{ profiles?: string[]; active?: string }>('get_profiles', {})
+      .then((result) => ({
+        success: true,
+        profiles: Array.isArray(result.profiles) ? result.profiles : [],
+        active: result.active || 'Default'
+      }))
+      .catch((error: unknown) => ({
+        success: false,
+        profiles: [],
+        active: 'Default',
+        error: String(error)
+      }));
+  },
+
+  get_all_config_for_profile(profile) {
+    return invoke<ConfigMap>('get_all_config_for_profile', { profileName: profile })
+      .catch(() => ({}));
+  },
+
+  set_many_config(entries) {
+    return callApiStrict('set_many_config', { entries });
+  },
+
+  set_config_strict(key, value) {
+    return callApiStrict('set_config', { key, value });
   },
 
   analyze_image_brightness(imagePath) {

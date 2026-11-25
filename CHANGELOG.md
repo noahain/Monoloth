@@ -10,8 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - v3 TypeScript frontend: Vite + TypeScript build, five skins with colour sets, six-tab settings, command palette, multi-workspace tabs with session restore, and a one-time v2 config migration. The v2 frontend (`v2.html`, IIFE modules, `style.css`) is removed.
 - Side Dock: a right-edge dock with two fixed views scoped per terminal tab. **Files** is a lazy tree rooted at the tab's folder (rename/delete via context menu, browsing position and open file remembered per tab) with an inline CodeMirror editor (lazy-loaded) that saves in place and guards unsaved buffers with Save/Discard/Cancel on Back, tab close, back-to-launcher, and titlebar exit. **Git** shows branch with ahead/behind, working-tree changes with diffs, and the recent log (read-only). Toggle with `Ctrl+Shift+B`, the new sidebar button, or the command palette; width and open state persist.
+- Background card in Appearance: None / Desktop wallpaper / Image / Colour / Gradient, with an image picker, opacity slider, and behind/above layer. The desktop type paints the current wallpaper and tracks the window position across the monitor. Values persist through the flat `bg_*` config keys.
+- Balanced Acrylic and Aero transparency so the configured background reads through the work area.
+- Sliding segment indicator in Settings → History for tracking and retention.
 
 ### Fixed
+- Panels, editors, and action buttons now respect the `hidden` attribute; component display rules no longer force hidden elements visible (the colour editor and its Delete action now appear only when editing).
 - Linux/Wayland: launching no longer crashes with `Gdk-Message: Error 71 (Protocol error) dispatching to Wayland display` on compositors that enforce the Wayland explicit-sync protocol (WebKit #280210, tauri#10702). Monoloth sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` for its own process on Wayland sessions, unless the variable is already set; setting it to `0` keeps the accelerated DMABUF rendering path.
 
 ## [2.3.0] - 2026-10-18

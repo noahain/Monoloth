@@ -368,6 +368,72 @@
                                 <button class="btn btn--primary" id="color-save">Save</button>
                             </div>
                         </div>
+                        <div class="theme-section">
+                            <div class="theme-section__head">
+                                <span class="theme-section__title">Background</span>
+                                <span class="theme-section__hint">Behind the chrome.</span>
+                            </div>
+                            <div class="seg seg--full" id="bg-type">
+                                <button data-bg-type="none" aria-pressed="false">None</button>
+                                <button data-bg-type="desktop" aria-pressed="false">Desktop</button>
+                                <button data-bg-type="image" aria-pressed="false">Image</button>
+                                <button data-bg-type="color" aria-pressed="false">Color</button>
+                                <button data-bg-type="gradient" aria-pressed="false">Gradient</button>
+                            </div>
+                        </div>
+                        <div class="setting" id="bg-desktop-row" hidden>
+                            <div class="setting__text">
+                                <span class="setting__label">Desktop wallpaper</span>
+                                <span class="setting__hint">Uses the current desktop wallpaper, aligned to the monitor as the window moves.</span>
+                            </div>
+                        </div>
+                        <div class="setting" id="bg-image-row" hidden>
+                            <div class="setting__text">
+                                <span class="setting__label">Image</span>
+                                <span class="setting__hint bg-path" id="bg-image-path">No image selected</span>
+                            </div>
+                            <div class="bg-actions">
+                                <button class="btn btn--quiet" id="bg-pick">Choose</button>
+                                <button class="btn btn--quiet" id="bg-clear">Clear</button>
+                            </div>
+                        </div>
+                        <div class="setting" id="bg-color-row" hidden>
+                            <div class="setting__text">
+                                <span class="setting__label">Solid color</span>
+                            </div>
+                            <label class="color-field">
+                                <span class="color-field__control">
+                                    <input type="color" id="bg-color" aria-label="Background color">
+                                    <code class="color-field__hex" id="bg-color-hex">#0a0a0a</code>
+                                </span>
+                            </label>
+                        </div>
+                        <div class="setting" id="bg-gradient-row" hidden>
+                            <div class="setting__text">
+                                <span class="setting__label">Gradient</span>
+                            </div>
+                            <div class="seg seg--full" id="bg-gradient"></div>
+                        </div>
+                        <div class="setting" id="bg-opacity-row" hidden>
+                            <div class="setting__text">
+                                <span class="setting__label">Opacity</span>
+                                <span class="setting__hint">Lower fades the background.</span>
+                            </div>
+                            <div class="bg-slider">
+                                <input type="range" id="bg-opacity" min="0" max="100" step="1" aria-label="Background opacity">
+                                <span class="bg-slider__value" id="bg-opacity-value">75%</span>
+                            </div>
+                        </div>
+                        <div class="setting" id="bg-layer-row" hidden>
+                            <div class="setting__text">
+                                <span class="setting__label">Layer</span>
+                                <span class="setting__hint">Behind the panes, or above the active terminal.</span>
+                            </div>
+                            <div class="seg" id="bg-layer">
+                                <button data-bg-layer="behind" aria-pressed="true">Behind</button>
+                                <button data-bg-layer="above" aria-pressed="false">Above</button>
+                            </div>
+                        </div>
                         <div class="setting">
                             <div class="setting__text">
                                 <span class="setting__label">Tab close buttons</span>

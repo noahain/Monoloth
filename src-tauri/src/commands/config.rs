@@ -6,7 +6,7 @@ pub fn validate_background_entry(key: &str, value: &Value) -> Result<(), String>
     match key {
         "bg_type" => {
             let v = value.as_str().ok_or("bg_type must be a string")?;
-            if !["none", "image", "color", "gradient"].contains(&v) {
+            if !["none", "desktop", "image", "color", "gradient"].contains(&v) {
                 return Err(format!("Invalid bg_type: {}", v));
             }
         }
@@ -24,7 +24,7 @@ pub fn validate_background_entry(key: &str, value: &Value) -> Result<(), String>
         }
         "bg_layer" => {
             let v = value.as_str().ok_or("bg_layer must be a string")?;
-            if !["behind", "overlay"].contains(&v) {
+            if !["behind", "overlay", "above"].contains(&v) {
                 return Err(format!("Invalid bg_layer: {}", v));
             }
         }
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn test_validate_bg_type_valid() {
-        for v in ["none", "image", "color", "gradient"] {
+        for v in ["none", "desktop", "image", "color", "gradient"] {
             assert!(validate_background_entry("bg_type", &Value::String(v.into())).is_ok());
         }
     }
@@ -182,7 +182,7 @@ mod tests {
 
     #[test]
     fn test_validate_bg_layer_valid() {
-        for v in ["behind", "overlay"] {
+        for v in ["behind", "overlay", "above"] {
             assert!(validate_background_entry("bg_layer", &Value::String(v.into())).is_ok());
         }
     }

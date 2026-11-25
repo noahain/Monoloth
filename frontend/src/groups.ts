@@ -10,6 +10,40 @@ export function defaultAgent(): string {
   return custom?.command || value;
 }
 
+const BUILTIN_AGENTS = [
+  { label: 'Claude Code', command: 'claude', icon: 'i-agent-claude', mark: true },
+  { label: 'Codex', command: 'codex', icon: 'i-agent-codex', mark: true },
+  { label: 'OpenCode', command: 'opencode', icon: 'i-agent-opencode', mark: true },
+  { label: 'Cursor', command: 'cursor-agent', icon: 'i-agent-cursor', mark: true }
+];
+
+function agentIcon(id: string, mark = false): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', mark ? 'i i--sm i--mark' : 'i i--sm');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#${id}`);
+  svg.appendChild(use);
+  return svg;
+}
+
+function agentLabel(command: string): string {
+  const builtin = BUILTIN_AGENTS.find((agent) => agent.command === command);
+  if (builtin) return builtin.label;
+  const custom = window.__monolithAgentSettings?.custom?.find((agent) => agent.command === command);
+  return custom?.name ?? 'Agent';
+}
+
+async function setAgentDefault(value: string): Promise<void> {
+  const agent = window.__monolithAgentSettings;
+  const custom = agent?.custom ?? [];
+  const pickOnNewTab = agent?.pickOnNewTab === true;
+  window.__monolithAgentSettings = { default: value, custom, pickOnNewTab };
+  const input = document.querySelector<HTMLInputElement>('#settings-agent');
+  if (input) input.value = value;
+  if (!window.monolithApi) return;
+  await window.monolithApi.set_config('agent', { default: value, custom, pickOnNewTab });
+}
+
 export type SplitDir = 'row' | 'column';
 
 export interface Tab extends SurfaceTab {
@@ -797,46 +831,219 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     menu.style.left = `${Math.max(4, rect.left - 80)}px`;
     menu.style.width = 'var(--w-menu-sm)';
 
-    const entries: Array<{ label: string; run: () => void }> = [
-      { label: 'Agent', run: () => chooseAgent(groupId) },
-      { label: 'Terminal', run: () => api.openTab(groupId, { type: 'terminal', cwd: '' }) },
-      { label: 'Split right', run: () => api.split(groupId, 'row', true) },
-      { label: 'Split down', run: () => api.split(groupId, 'column', true) }
-    ];
+    let submenu: HTMLElement | null = null;
+    let openTimer = 0;
+    let closeTimer = 0;
 
-    for (const agent of window.__monolithAgentSettings?.custom ?? []) {
-      entries.push({
-        label: `Agent: ${agent.name}`,
-        run: () => api.openTab(groupId, {
-          type: 'agent',
-          agent: agent.command,
-          title: agent.name,
-          cwd: ''
-        })
-      });
-    }
+    const agentRow = document.createElement('button');
+    agentRow.type = 'button';
+    agentRow.className = 'ws-menu__item';
+    agentRow.setAttribute('aria-haspopup', 'menu');
+    agentRow.setAttribute('aria-expanded', 'false');
+    const agentText = document.createElement('span');
+    agentText.textContent = 'Agent';
+    const agentTrail = document.createElement('span');
+    agentTrail.className = 'ws-menu__trail';
+    agentTrail.appendChild(agentIcon('i-chev'));
+    agentRow.append(agentIcon('i-agents'), agentText, agentTrail);
 
-    for (const entry of entries) {
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = 'ws-menu__item';
-      item.textContent = entry.label;
-      item.addEventListener('click', () => {
+    const menuItem = (label: string, run: () => void, iconId?: string): HTMLButtonElement => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ws-menu__item';
+      if (iconId) button.appendChild(agentIcon(iconId));
+      const text = document.createElement('span');
+      text.textContent = label;
+      button.appendChild(text);
+      button.addEventListener('click', () => {
         close();
-        entry.run();
+        run();
       });
-      menu.appendChild(item);
-    }
+      return button;
+    };
 
-    document.body.appendChild(menu);
+    menu.append(
+      agentRow,
+      menuItem('Terminal', () => api.openTab(groupId, { type: 'terminal', cwd: '' }), 'i-terminal')
+    );
+
+    const closeSubmenu = (refocus: boolean): void => {
+      window.clearTimeout(openTimer);
+      window.clearTimeout(closeTimer);
+      if (!submenu) return;
+      submenu.remove();
+      submenu = null;
+      agentRow.setAttribute('aria-expanded', 'false');
+      if (refocus) agentRow.focus();
+    };
 
     const close = (): void => {
+      closeSubmenu(false);
       menu.remove();
       document.removeEventListener('mousedown', dismiss);
       trigger.focus();
     };
+
+    const syncStars = (): void => {
+      if (!submenu) return;
+      const current = defaultAgent();
+      submenu.querySelectorAll<HTMLElement>('[data-star]').forEach((star) => {
+        const active = star.dataset.star === current;
+        star.classList.toggle('is-default', active);
+        star.setAttribute('aria-pressed', String(active));
+      });
+    };
+
+    const openSubmenu = (focus: boolean): void => {
+      window.clearTimeout(openTimer);
+      window.clearTimeout(closeTimer);
+
+      if (submenu) {
+        if (focus) submenu.querySelector<HTMLElement>('.ws-menu__item')?.focus();
+        return;
+      }
+
+      const options = [
+        ...BUILTIN_AGENTS,
+        ...(window.__monolithAgentSettings?.custom ?? []).map((agent) => ({
+          label: agent.name,
+          command: agent.command,
+          icon: 'i-agents',
+          mark: false
+        }))
+      ];
+      const keys = [
+        ...BUILTIN_AGENTS.map((agent) => agent.command),
+        ...(window.__monolithAgentSettings?.custom ?? []).map((agent) => agent.name)
+      ];
+
+      const sub = document.createElement('div');
+      sub.className = 'ws-menu new-menu agent-menu';
+      sub.style.position = 'fixed';
+      sub.style.width = 'var(--w-menu-sm)';
+
+      options.forEach((option, index) => {
+        const row = document.createElement('div');
+        row.className = 'agent-menu__row';
+
+        const pick = document.createElement('button');
+        pick.type = 'button';
+        pick.className = 'ws-menu__item agent-menu__pick';
+        const label = document.createElement('span');
+        label.textContent = option.label;
+        pick.append(agentIcon(option.icon, option.mark), label);
+        pick.addEventListener('click', () => {
+          close();
+          api.openTab(groupId, {
+            type: 'agent',
+            agent: option.command,
+            title: option.label,
+            cwd: ''
+          });
+        });
+
+        const star = document.createElement('button');
+        star.type = 'button';
+        star.className = 'agent-menu__star';
+        star.dataset.star = keys[index] ?? option.command;
+        star.setAttribute('aria-label', `Set ${option.label} as default`);
+        star.setAttribute('aria-pressed', 'false');
+        star.appendChild(agentIcon('i-star'));
+        star.addEventListener('click', (event) => {
+          event.stopPropagation();
+          const key = star.dataset.star;
+          if (key) void setAgentDefault(key).then(syncStars);
+        });
+
+        row.append(pick, star);
+        sub.appendChild(row);
+      });
+
+      submenu = sub;
+      document.body.appendChild(sub);
+
+      const rowRect = agentRow.getBoundingClientRect();
+      const width = sub.offsetWidth;
+      let left = rowRect.right + 6;
+      if (left + width > window.innerWidth - 8) left = rowRect.left - width - 6;
+      let top = rowRect.top - 4;
+      const height = sub.offsetHeight;
+      if (top + height > window.innerHeight - 8) top = window.innerHeight - height - 8;
+      sub.style.left = `${Math.max(8, left)}px`;
+      sub.style.top = `${Math.max(8, top)}px`;
+      agentRow.setAttribute('aria-expanded', 'true');
+
+      syncStars();
+
+      sub.addEventListener('pointerenter', () => {
+        window.clearTimeout(closeTimer);
+      });
+      sub.addEventListener('pointerleave', () => {
+        closeTimer = window.setTimeout(() => closeSubmenu(false), 140);
+      });
+      sub.addEventListener('keydown', (event) => {
+        const list = [...sub.querySelectorAll<HTMLElement>('.ws-menu__item')];
+        const index = list.indexOf(document.activeElement as HTMLElement);
+
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          closeSubmenu(true);
+          return;
+        }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          const delta = event.key === 'ArrowDown' ? 1 : -1;
+          list[(index + delta + list.length) % list.length]?.focus();
+          return;
+        }
+        if (event.key === 'Home' || event.key === 'End') {
+          event.preventDefault();
+          list[event.key === 'Home' ? 0 : list.length - 1]?.focus();
+          return;
+        }
+        if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
+          const match = list.find((entry) =>
+            entry.textContent?.trim().toLowerCase().startsWith(event.key.toLowerCase()));
+          if (match) {
+            event.preventDefault();
+            match.focus();
+          }
+        }
+      });
+
+      if (focus) sub.querySelector<HTMLElement>('.ws-menu__item')?.focus();
+    };
+
+    agentRow.addEventListener('pointerenter', () => {
+      window.clearTimeout(openTimer);
+      openTimer = window.setTimeout(() => openSubmenu(false), 120);
+    });
+    agentRow.addEventListener('pointerleave', () => {
+      window.clearTimeout(openTimer);
+      if (submenu) closeTimer = window.setTimeout(() => closeSubmenu(false), 140);
+    });
+    agentRow.addEventListener('click', () => {
+      const command = defaultAgent();
+      close();
+      api.openTab(groupId, {
+        type: 'agent',
+        agent: command,
+        title: agentLabel(command),
+        cwd: ''
+      });
+    });
+    agentRow.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        openSubmenu(true);
+      }
+    });
+
+    document.body.appendChild(menu);
+
     const dismiss = (event: MouseEvent): void => {
-      if (menu.contains(event.target as Node)) return;
+      const target = event.target as Node;
+      if (menu.contains(target) || submenu?.contains(target)) return;
       close();
     };
     document.addEventListener('mousedown', dismiss);

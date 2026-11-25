@@ -167,12 +167,12 @@ dialog.palette {
    ------------------------------------------------------------- */
 
 [data-skin="acrylic"] {
-    --surface-canvas: color-mix(in srgb, var(--c-canvas) 20%, transparent);
+    --surface-canvas: color-mix(in srgb, var(--c-canvas) 12%, transparent);
     --chrome-bg: transparent;
-    --sidebar-bg: color-mix(in srgb, var(--c-canvas) 78%, transparent);
+    --sidebar-bg: color-mix(in srgb, var(--c-canvas) 62%, transparent);
     --stage-bg: transparent;
-    --surface-pane: color-mix(in srgb, var(--c-pane) 88%, transparent);
-    --surface-raised: color-mix(in srgb, var(--c-raised) 86%, transparent);
+    --surface-pane: color-mix(in srgb, var(--c-pane) 65%, transparent);
+    --surface-raised: color-mix(in srgb, var(--c-raised) 72%, transparent);
     --surface-overlay: color-mix(in srgb, var(--c-overlay) 96%, transparent);
     --surface-bg: color-mix(in srgb, var(--c-overlay) 97%, transparent);
     --menu-bg: color-mix(in srgb, var(--c-overlay) 97%, transparent);
@@ -211,12 +211,12 @@ dialog.palette {
 
 [data-skin="aero"] {
     --w-trail: 216px;
-    --surface-canvas: hsl(from var(--c-accent) h calc(s * 1.4) calc(l * 0.8) / 0.18);
+    --surface-canvas: hsl(from var(--c-accent) h calc(s * 1.4) calc(l * 0.8) / 0.12);
     --chrome-bg: transparent;
-    --sidebar-bg: hsl(from var(--c-accent) h calc(s * 1.6) calc(l * 1.15) / 0.66);
+    --sidebar-bg: hsl(from var(--c-accent) h calc(s * 1.6) calc(l * 1.15) / 0.58);
     --stage-bg: transparent;
-    --surface-pane: color-mix(in srgb, var(--c-pane) 90%, transparent);
-    --surface-raised: color-mix(in srgb, var(--c-raised) 88%, transparent);
+    --surface-pane: color-mix(in srgb, var(--c-pane) 70%, transparent);
+    --surface-raised: color-mix(in srgb, var(--c-raised) 76%, transparent);
     --surface-overlay: hsl(from var(--c-accent) h calc(s * 1.6) calc(l * 0.74) / 0.9);
     --surface-bg: hsl(from var(--c-accent) h calc(s * 1.6) calc(l * 0.68) / 0.94);
     --menu-bg: hsl(from var(--c-accent) h calc(s * 1.7) calc(l * 0.7) / 0.9);
@@ -768,3 +768,4 @@ dialog.palette {
         backdrop-filter: none;
     }
 }
+

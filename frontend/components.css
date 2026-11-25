@@ -10,6 +10,10 @@
     box-sizing: border-box;
 }
 
+[hidden] {
+    display: none !important;
+}
+
 body {
     margin: 0;
     background: var(--surface-canvas);
@@ -1073,6 +1077,44 @@ dialog.modal--dialog {
 .setting__hint {
     font-size: var(--fs-xs);
     color: var(--fg-faint);
+}
+
+.bg-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    flex: 0 0 auto;
+}
+
+.bg-path {
+    overflow-wrap: anywhere;
+}
+
+.bg-slider {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    flex: 0 0 auto;
+}
+
+.bg-slider input {
+    width: var(--w-chip-max);
+}
+
+.bg-slider__value {
+    font-family: var(--font-mono);
+    font-size: var(--fs-2xs);
+    color: var(--fg-faint);
+}
+
+#bg-gradient > button {
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+#bg-gradient > button[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 1px var(--focus-ring);
 }
 
 .custom-agent {

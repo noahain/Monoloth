@@ -1,4 +1,6 @@
+import { refreshBackground } from './background';
 import { showConfirm } from './dialog';
+import { syncSegIndicator } from './seg';
 import {
   ACTIONS,
   applyOverrides,
@@ -8,6 +10,7 @@ import {
   overridesSnapshot,
   setOverride
 } from './shortcuts';
+import type { BackgroundConfig } from './tauri-bridge';
 import type { ColorSetSummary, ColorValues, ThemeApi } from './theme';
 import { show as showToast } from './toast';
 import { workspace } from './workspace';
@@ -43,6 +46,26 @@ let deleteTimer: number | null = null;
 let capturingId: string | null = null;
 let captureRow: HTMLElement | null = null;
 let activeTab = 'appearance';
+
+const GRADIENTS: Array<{ label: string; value: string }> = [
+  { label: 'Navy tint', value: 'linear-gradient(135deg, #0a0a0a, #1a1a2e)' },
+  { label: 'Warm tint', value: 'linear-gradient(135deg, #0a0a0a, #2d1b00)' },
+  { label: 'Violet tint', value: 'linear-gradient(135deg, #0a0a0a, #1a0a2e)' },
+  { label: 'Teal tint', value: 'linear-gradient(135deg, #0a0a0a, #001f1f)' },
+  { label: 'Copper tint', value: 'linear-gradient(135deg, #0a0a0a, #2e1a0a)' },
+  { label: 'Charcoal', value: 'linear-gradient(135deg, #0a0a0a, #1a1a1a)' },
+  { label: 'Midnight wave', value: 'linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #0a0a0a 100%)' },
+  { label: 'Radial dark', value: 'radial-gradient(ellipse at center, #1a1a2e 0%, #0a0a0a 100%)' }
+];
+
+const IMAGE_FILTER = 'Images|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp';
+
+let bgType: BackgroundConfig['type'] = 'none';
+let bgImage = '';
+let bgColor = '#0a0a0a';
+let bgGradient = '';
+let bgTransparency = 75;
+let bgLayer: BackgroundConfig['bgLayer'] = 'behind';
 
 function requireElement<T extends HTMLElement>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -218,6 +241,9 @@ function openColorEditor(set?: ColorSetSummary): void {
   panel.querySelectorAll<HTMLElement>(':scope > .theme-section').forEach((section) => {
     section.hidden = true;
   });
+  panel.querySelectorAll<HTMLElement>('.setting[id^="bg-"]').forEach((row) => {
+    row.hidden = true;
+  });
   requireElement<HTMLElement>('#color-editor').hidden = false;
   requireElement<HTMLElement>('#color-delete').hidden = !editingColorId;
   requireElement<HTMLElement>('#color-note').hidden = true;
@@ -233,6 +259,7 @@ function closeColorEditor(): void {
     section.hidden = false;
   });
   dialog?.classList.remove('is-editing-colors');
+  syncBackgroundRows();
   editingColorId = null;
   if (deleteTimer) clearTimeout(deleteTimer);
   const remove = requireElement<HTMLButtonElement>('#color-delete');
@@ -337,6 +364,98 @@ async function saveConfirmSplit(enabled: boolean): Promise<void> {
     confirmAgentClose: next.confirmAgentClose !== false
   };
   workspace.setConfirmSplitClose(enabled);
+}
+
+function isBgType(value: string | undefined): value is BackgroundConfig['type'] {
+  return value === 'none' || value === 'desktop' || value === 'image' || value === 'color' || value === 'gradient';
+}
+
+function renderGradients(): void {
+  const list = requireElement<HTMLElement>('#bg-gradient');
+  if (list.childElementCount > 0) return;
+  for (const preset of GRADIENTS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.bgGradient = preset.value;
+    button.setAttribute('aria-label', preset.label);
+    button.title = preset.label;
+    button.style.backgroundImage = preset.value;
+    list.appendChild(button);
+  }
+}
+
+function syncBackgroundRows(): void {
+  if (dialog?.classList.contains('is-editing-colors')) {
+    document.querySelectorAll<HTMLElement>('.setting[id^="bg-"]').forEach((row) => {
+      row.hidden = true;
+    });
+    return;
+  }
+
+  const interactive = bgType !== 'none';
+  requireElement<HTMLElement>('#bg-desktop-row').toggleAttribute('hidden', bgType !== 'desktop');
+  requireElement<HTMLElement>('#bg-image-row').toggleAttribute('hidden', bgType !== 'image');
+  requireElement<HTMLElement>('#bg-color-row').toggleAttribute('hidden', bgType !== 'color');
+  requireElement<HTMLElement>('#bg-gradient-row').toggleAttribute('hidden', bgType !== 'gradient');
+  requireElement<HTMLElement>('#bg-opacity-row').toggleAttribute('hidden', !interactive);
+  requireElement<HTMLElement>('#bg-layer-row').toggleAttribute('hidden', !interactive || bgType === 'desktop');
+
+  document.querySelectorAll<HTMLElement>('#bg-type button').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.bgType === bgType));
+  });
+  document.querySelectorAll<HTMLElement>('#bg-gradient button').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.bgGradient === bgGradient));
+  });
+  document.querySelectorAll<HTMLElement>('#bg-layer button').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.bgLayer === bgLayer));
+  });
+
+  syncSegIndicator(document.getElementById('bg-type'));
+  syncSegIndicator(document.getElementById('bg-layer'));
+}
+
+async function loadBackground(): Promise<void> {
+  const config = await window.monolithApi.get_background_config();
+  bgType = config.type;
+  bgImage = config.image;
+  bgColor = config.color;
+  bgGradient = config.gradient;
+  bgTransparency = config.transparency;
+  bgLayer = config.type === 'desktop' ? 'behind' : config.bgLayer;
+
+  renderGradients();
+  requireElement<HTMLInputElement>('#bg-color').value = bgColor;
+  requireElement<HTMLElement>('#bg-color-hex').textContent = bgColor;
+  requireElement<HTMLInputElement>('#bg-opacity').value = String(bgTransparency);
+  requireElement<HTMLElement>('#bg-opacity-value').textContent = `${bgTransparency}%`;
+  requireElement<HTMLElement>('#bg-image-path').textContent = bgImage || 'No image selected';
+  syncBackgroundRows();
+}
+
+async function persistBackground(): Promise<void> {
+  try {
+    await window.monolithApi.set_many_config({
+      bg_type: bgType,
+      bg_image: bgImage,
+      bg_color: bgColor,
+      bg_gradient: bgGradient,
+      bg_transparency: bgTransparency,
+      bg_layer: bgLayer
+    });
+    refreshBackground();
+  } catch {
+    showToast('Could not save background');
+  }
+}
+
+async function pickBackgroundImage(): Promise<void> {
+  const picked = await window.monolithApi.native_pick_file(IMAGE_FILTER);
+  if (!picked.success || !picked.path) return;
+  bgImage = picked.path;
+  bgType = 'image';
+  requireElement<HTMLElement>('#bg-image-path').textContent = bgImage;
+  syncBackgroundRows();
+  void persistBackground();
 }
 
 async function loadTerminal(): Promise<void> {
@@ -560,6 +679,9 @@ function renderHistory(data: HistoryData): void {
     button.setAttribute('aria-pressed', String(button.dataset.retention === retention));
   });
 
+  syncSegIndicator(document.getElementById('history-toggle'));
+  syncSegIndicator(document.getElementById('history-retention'));
+
   const ranking = requireElement<HTMLElement>('#history-ranking');
   ranking.textContent = '';
   const sessions = Array.isArray(data.sessions) ? data.sessions : [];
@@ -637,6 +759,12 @@ function showTab(tab: string): void {
 
   if (tab === 'history') void loadHistory();
   if (tab === 'about') void loadAbout();
+  if (tab === 'appearance') {
+    requestAnimationFrame(() => {
+      syncSegIndicator(document.getElementById('bg-type'));
+      syncSegIndicator(document.getElementById('bg-layer'));
+    });
+  }
 }
 
 export async function bootstrapSettings(): Promise<void> {
@@ -690,6 +818,66 @@ function init(): void {
     }
   });
 
+  document.getElementById('bg-type')?.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-bg-type]');
+    if (!button || !isBgType(button.dataset.bgType)) return;
+    bgType = button.dataset.bgType;
+    if (bgType === 'desktop') {
+      bgLayer = 'behind';
+      bgTransparency = 100;
+      requireElement<HTMLInputElement>('#bg-opacity').value = '100';
+      requireElement<HTMLElement>('#bg-opacity-value').textContent = '100%';
+    }
+    if (bgType === 'gradient' && !bgGradient) {
+      bgGradient = GRADIENTS[0]?.value ?? '';
+    }
+    syncBackgroundRows();
+    void persistBackground();
+  });
+
+  document.getElementById('bg-pick')?.addEventListener('click', () => { void pickBackgroundImage(); });
+  document.getElementById('bg-clear')?.addEventListener('click', () => {
+    bgImage = '';
+    bgType = 'none';
+    syncBackgroundRows();
+    void persistBackground();
+  });
+
+  const bgColorInput = requireElement<HTMLInputElement>('#bg-color');
+  bgColorInput.addEventListener('input', () => {
+    bgColor = bgColorInput.value;
+    requireElement<HTMLElement>('#bg-color-hex').textContent = bgColor;
+  });
+  bgColorInput.addEventListener('change', () => { void persistBackground(); });
+
+  document.getElementById('bg-gradient')?.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-bg-gradient]');
+    const value = button?.dataset.bgGradient;
+    if (!value) return;
+    bgGradient = value;
+    bgType = 'gradient';
+    syncBackgroundRows();
+    void persistBackground();
+  });
+
+  const bgOpacityInput = requireElement<HTMLInputElement>('#bg-opacity');
+  bgOpacityInput.addEventListener('input', () => {
+    requireElement<HTMLElement>('#bg-opacity-value').textContent = `${bgOpacityInput.value}%`;
+  });
+  bgOpacityInput.addEventListener('change', () => {
+    bgTransparency = Number(bgOpacityInput.value);
+    void persistBackground();
+  });
+
+  document.getElementById('bg-layer')?.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-bg-layer]');
+    const layer = button?.dataset.bgLayer;
+    if (layer !== 'behind' && layer !== 'above') return;
+    bgLayer = layer;
+    syncBackgroundRows();
+    void persistBackground();
+  });
+
   requireElement<HTMLInputElement>('#setting-tab-close').addEventListener('change', (event) => {
     void saveTabClose((event.target as HTMLInputElement).checked);
   });
@@ -735,6 +923,7 @@ function open(): void {
   renderColorSets();
   scanTips();
   void loadAppearanceFlags();
+  void loadBackground();
   void loadTerminal();
   void loadAgent();
   renderShortcuts();

@@ -1,5 +1,6 @@
 import { showPrompt } from './dialog';
 import { matches } from './shortcuts';
+import { syncSegIndicator } from './seg';
 import { shell } from './shell';
 import { show as showToast } from './toast';
 import { workspace, type Workspace } from './workspace';
@@ -650,37 +651,7 @@ async function openFolder(): Promise<void> {
 }
 
 function syncSideviewIndicator(instant = false): void {
-  const seg = document.getElementById('sideviews');
-  if (!seg) return;
-
-  let indicator = seg.querySelector<HTMLElement>(':scope > .seg__indicator');
-  if (!indicator) {
-    indicator = document.createElement('span');
-    indicator.className = 'seg__indicator';
-    seg.insertBefore(indicator, seg.firstChild);
-    seg.classList.add('has-indicator');
-  }
-
-  const pill = indicator;
-  const active = seg.querySelector<HTMLElement>('button[aria-pressed="true"]');
-  const place = (): void => {
-    if (!active) {
-      pill.style.width = '0px';
-      return;
-    }
-    pill.style.left = `${active.offsetLeft}px`;
-    pill.style.width = `${active.offsetWidth}px`;
-  };
-
-  if (!instant) {
-    place();
-    return;
-  }
-
-  pill.classList.add('is-instant');
-  place();
-  pill.getBoundingClientRect();
-  requestAnimationFrame(() => pill.classList.remove('is-instant'));
+  syncSegIndicator(document.getElementById('sideviews'), instant);
 }
 
 function setView(view: 'files' | 'git'): void {
