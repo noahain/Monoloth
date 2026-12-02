@@ -1,12 +1,5 @@
 <div align="center">
-  <img src="assets/icon.png" width="144" height="144" alt="Monoloth" />
-<div id="toc">
-  <ul style="list-style: none">
-    <summary>
-      <h1>Monoloth</h1>
-    </summary>
-  </ul>
-</div>
+  <img src="assets/banner.png" alt="Monoloth" />
 
   <p><strong>Agent-agnostic desktop shell for CLI coding tools</strong></p>
 
