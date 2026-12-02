@@ -36,7 +36,11 @@ const MODES: Record<string, string> = {
   md: 'markdown',
   sh: 'shell',
   css: 'css',
-  html: 'html'
+  html: 'htmlmixed'
+};
+
+const MODE_DEPS: Record<string, string[]> = {
+  htmlmixed: ['xml', 'javascript', 'css']
 };
 
 const loaded = { core: false, modes: new Set<string>() };
@@ -79,12 +83,18 @@ function ensureCore(): Promise<void> {
   });
 }
 
-function ensureMode(ext: string): Promise<void> {
+async function ensureMode(ext: string): Promise<void> {
   const mode = MODES[ext];
-  if (!mode || loaded.modes.has(mode)) return Promise.resolve();
-  return loadScript(`lib/cm-modes/${mode}.js`).then(() => {
-    loaded.modes.add(mode);
-  });
+  if (!mode || loaded.modes.has(mode)) return;
+
+  for (const dependency of MODE_DEPS[mode] ?? []) {
+    if (loaded.modes.has(dependency)) continue;
+    await loadScript(`lib/cm-modes/${dependency}.js`);
+    loaded.modes.add(dependency);
+  }
+
+  await loadScript(`lib/cm-modes/${mode}.js`);
+  loaded.modes.add(mode);
 }
 
 function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
