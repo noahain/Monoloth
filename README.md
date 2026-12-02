@@ -4,7 +4,7 @@
 
   <p><strong>An Agentic Development Environment (ADE) for CLI coding agents</strong></p>
 
-  <p>Run Claude Code, Codex, OpenCode, and Cursor beside terminals, files, git, and split workspaces — all in one native window.</p>
+  <p>Your agent CLIs, terminals, files, git, and split panes in one window.</p>
 
   <p>
     <img src="https://img.shields.io/badge/version-3.0.0-blue" alt="version" />
