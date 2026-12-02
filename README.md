@@ -15,7 +15,7 @@
   </p>
 </div>
 
-[![Monoloth Main Window](assets/screenshots/main-app-08172026.png)](https://github.com/noahain/Monoloth/releases/latest)
+[![Monoloth Main Window](assets/screenshots/main-app-120326.png)](https://github.com/noahain/Monoloth/releases/latest)
 
 ---
 
