@@ -2,12 +2,14 @@ import {
   agentChoices,
   agentLabel,
   agentMeta,
+  agentPickerChoices,
   defaultAgentCommand,
   defaultAgentKey,
   setDefaultAgent
 } from './agents';
-import { showContextMenu, type ContextMenuItem } from './context-menu';
+import { showContextMenu, wireMenuKeys, type ContextMenuItem } from './context-menu';
 import { showChoice } from './dialog';
+import { svgIcon } from './icons';
 import { isPathUnder, replacePathPrefix } from './paths';
 import { matches } from './shortcuts';
 import { shell, indicatorStyle, holdTerminalResizes } from './shell';
@@ -15,12 +17,7 @@ import { surfaces, type SurfaceInstance, type SurfaceTab } from './surfaces';
 import { middleEllipsis } from './truncate';
 
 function agentIcon(id: string, mark = false): SVGSVGElement {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('class', mark ? 'i i--sm i--mark' : 'i i--sm');
-  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', `#${id}`);
-  svg.appendChild(use);
-  return svg;
+  return svgIcon(id, mark ? 'i i--sm i--mark' : 'i i--sm');
 }
 
 const MENU_EXIT_MS = 120;
@@ -1483,11 +1480,10 @@ export function createGroups(options: GroupsOptions): GroupsApi {
 
     const agent = tab.type === 'agent' ? agentMeta(tab.agent) : null;
 
-    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    icon.setAttribute('class', agent?.mark ? 'i i--sm i--mark' : 'i i--sm');
-    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    use.setAttribute('href', `#${agent?.icon ?? surfaces.get(tab.type)?.icon ?? 'i-file'}`);
-    icon.appendChild(use);
+    const icon = svgIcon(
+      agent?.icon ?? surfaces.get(tab.type)?.icon ?? 'i-file',
+      agent?.mark ? 'i i--sm i--mark' : 'i i--sm'
+    );
     button.appendChild(icon);
 
     const label = document.createElement('span');
@@ -1640,43 +1636,6 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     return split;
   }
 
-  function wireMenuKeyboard(menu: HTMLElement, trigger: HTMLElement, close: () => void): void {
-    const items = (): HTMLElement[] =>
-      [...menu.querySelectorAll<HTMLElement>('.ws-menu__item')];
-
-    items()[0]?.focus();
-
-    menu.addEventListener('keydown', (event) => {
-      const list = items();
-      const index = list.indexOf(document.activeElement as HTMLElement);
-
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        close();
-        return;
-      }
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        event.preventDefault();
-        const delta = event.key === 'ArrowDown' ? 1 : -1;
-        list[(index + delta + list.length) % list.length]?.focus();
-        return;
-      }
-      if (event.key === 'Home' || event.key === 'End') {
-        event.preventDefault();
-        list[event.key === 'Home' ? 0 : list.length - 1]?.focus();
-        return;
-      }
-      if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
-        const match = list.find((item) =>
-          item.textContent?.trim().toLowerCase().startsWith(event.key.toLowerCase()));
-        if (match) {
-          event.preventDefault();
-          match.focus();
-        }
-      }
-    });
-  }
-
   function chooseAgent(groupId: string): void {
     if (window.__monolithAgentSettings?.pickOnNewTab !== true) {
       void api.openTab(groupId, { type: 'agent', agent: defaultAgentCommand(), cwd: '' });
@@ -1787,18 +1746,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
         return;
       }
 
-      const options = agentChoices();
-      const current = defaultAgentKey();
-      if (!options.some((option) => option.id === current)) {
-        options.push({
-          id: current,
-          label: current,
-          command: current,
-          icon: 'i-agents',
-          mark: false,
-          builtin: false
-        });
-      }
+      const options = agentPickerChoices();
 
       const sub = document.createElement('div');
       sub.className = 'ws-menu new-menu agent-menu';
@@ -1889,35 +1837,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       sub.addEventListener('pointerleave', () => {
         closeTimer = window.setTimeout(() => closeSubmenu(false), 140);
       });
-      sub.addEventListener('keydown', (event) => {
-        const list = [...sub.querySelectorAll<HTMLElement>('.ws-menu__item')];
-        const index = list.indexOf(document.activeElement as HTMLElement);
-
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          closeSubmenu(true);
-          return;
-        }
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          event.preventDefault();
-          const delta = event.key === 'ArrowDown' ? 1 : -1;
-          list[(index + delta + list.length) % list.length]?.focus();
-          return;
-        }
-        if (event.key === 'Home' || event.key === 'End') {
-          event.preventDefault();
-          list[event.key === 'Home' ? 0 : list.length - 1]?.focus();
-          return;
-        }
-        if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
-          const match = list.find((entry) =>
-            entry.textContent?.trim().toLowerCase().startsWith(event.key.toLowerCase()));
-          if (match) {
-            event.preventDefault();
-            match.focus();
-          }
-        }
-      });
+      wireMenuKeys(sub, { close: () => closeSubmenu(true) });
 
       if (focus) sub.querySelector<HTMLElement>('.ws-menu__item')?.focus();
     };
@@ -1962,7 +1882,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       close();
     };
     document.addEventListener('mousedown', dismiss);
-    wireMenuKeyboard(menu, trigger, close);
+    wireMenuKeys(menu, { close, focusFirst: true });
   }
 
   function render(): void {

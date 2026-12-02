@@ -203,6 +203,10 @@
     padding: var(--space-xs);
 }
 
+.context-menu--wide {
+    width: var(--w-menu);
+}
+
 .context-menu:focus {
     outline: none;
 }

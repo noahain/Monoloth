@@ -1,3 +1,4 @@
+import { svgIcon } from './icons';
 import { show as showToast } from './toast';
 
 export interface ContextMenuItem {
@@ -6,11 +7,16 @@ export interface ContextMenuItem {
   shortcut?: string;
   danger?: boolean;
   disabled?: boolean;
+  current?: boolean;
   run(): void | Promise<void>;
 }
 
 export interface ContextMenuOptions {
   footer?: string;
+  footerElement?: HTMLElement;
+  className?: string;
+  trigger?: HTMLElement;
+  onClose?: () => void;
 }
 
 interface MenuPlacement {
@@ -22,6 +28,7 @@ const MENU_EXIT_MS = 120;
 const VIEWPORT_EDGE = 8;
 
 let activeMenu: HTMLElement | null = null;
+let activeOptions: ContextMenuOptions | null = null;
 let exitTimer: number | null = null;
 let previousFocus: HTMLElement | null = null;
 let installed = false;
@@ -42,6 +49,12 @@ export function placeContextMenu(
   return { left, top };
 }
 
+function notifyClosed(): void {
+  const options = activeOptions;
+  activeOptions = null;
+  options?.onClose?.();
+}
+
 function removeMenu(): void {
   if (exitTimer !== null) {
     window.clearTimeout(exitTimer);
@@ -49,13 +62,20 @@ function removeMenu(): void {
   }
   activeMenu?.remove();
   activeMenu = null;
+  notifyClosed();
+}
+
+export function isContextMenuOpen(): boolean {
+  return activeMenu !== null && !activeMenu.classList.contains('is-leaving');
 }
 
 export function closeContextMenu(restoreFocus = false): void {
   const menu = activeMenu;
   if (!menu || menu.classList.contains('is-leaving')) return;
 
+  const target = activeOptions?.trigger ?? previousFocus;
   menu.classList.add('is-leaving');
+  notifyClosed();
   if (exitTimer !== null) window.clearTimeout(exitTimer);
   exitTimer = window.setTimeout(() => {
     menu.remove();
@@ -63,7 +83,6 @@ export function closeContextMenu(restoreFocus = false): void {
     exitTimer = null;
   }, MENU_EXIT_MS);
 
-  const target = previousFocus;
   previousFocus = null;
   if (restoreFocus && target?.isConnected && !menu.contains(target)) {
     window.requestAnimationFrame(() => target.focus());
@@ -77,10 +96,35 @@ export function showContextMenu(
 ): void {
   event.preventDefault();
 
+  const target = event.target instanceof HTMLElement ? event.target : null;
+  const rect = target?.getBoundingClientRect();
+  const hasPoint = event.clientX !== 0 || event.clientY !== 0;
+  const x = hasPoint ? event.clientX : (rect ? rect.left + rect.width / 2 : 0);
+  const y = hasPoint ? event.clientY : (rect ? rect.top + rect.height / 2 : 0);
+  const host = target?.closest<HTMLDialogElement>('dialog[open]') ?? document.body;
+  presentMenu(x, y, host, groups, options);
+}
+
+export function showMenuAt(
+  x: number,
+  y: number,
+  groups: ContextMenuItem[][],
+  options: ContextMenuOptions = {}
+): void {
+  presentMenu(x, y, document.body, groups, options);
+}
+
+function presentMenu(
+  x: number,
+  y: number,
+  host: HTMLElement,
+  groups: ContextMenuItem[][],
+  options: ContextMenuOptions
+): void {
   const visible = groups
     .map((group) => group.filter((item) => item.label.length > 0))
     .filter((group) => group.length > 0);
-  if (visible.length === 0 && !options.footer) {
+  if (visible.length === 0 && !options.footer && !options.footerElement) {
     closeContextMenu(false);
     return;
   }
@@ -89,7 +133,7 @@ export function showContextMenu(
   previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
   const menu = document.createElement('div');
-  menu.className = 'ws-menu context-menu';
+  menu.className = `ws-menu ${options.className ?? 'context-menu'}`;
   menu.tabIndex = -1;
   menu.setAttribute('role', 'menu');
   menu.setAttribute('aria-label', 'Context menu');
@@ -102,21 +146,14 @@ export function showContextMenu(
     for (const item of group) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'ws-menu__item' + (item.danger ? ' is-danger' : '');
+      button.className = 'ws-menu__item' + (item.danger ? ' is-danger' : '') + (item.current ? ' is-current' : '');
       button.setAttribute('role', 'menuitem');
       button.disabled = item.disabled === true;
 
       const iconSlot = document.createElement('span');
       iconSlot.className = 'ws-menu__icon';
       iconSlot.setAttribute('aria-hidden', 'true');
-      if (item.icon) {
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('class', 'i i--sm');
-        const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-        use.setAttribute('href', `#${item.icon}`);
-        svg.appendChild(use);
-        iconSlot.appendChild(svg);
-      }
+      if (item.icon) iconSlot.appendChild(svgIcon(item.icon));
       button.appendChild(iconSlot);
 
       const label = document.createElement('span');
@@ -144,27 +181,25 @@ export function showContextMenu(
     menu.appendChild(section);
   }
 
-  if (options.footer) {
+  if (options.footerElement || options.footer) {
     const section = document.createElement('div');
     section.className = 'ws-menu__group';
-    const footer = document.createElement('div');
-    footer.className = 'ws-menu__path trunc';
-    footer.textContent = options.footer;
-    section.appendChild(footer);
+    if (options.footerElement) {
+      section.appendChild(options.footerElement);
+    } else {
+      const footer = document.createElement('div');
+      footer.className = 'ws-menu__path trunc';
+      footer.textContent = options.footer ?? '';
+      section.appendChild(footer);
+    }
     menu.appendChild(section);
   }
 
-  const target = event.target instanceof HTMLElement ? event.target : null;
-  const host = target?.closest<HTMLDialogElement>('dialog[open]') ?? document.body;
   host.appendChild(menu);
   if (host.tagName === 'DIALOG') {
     host.addEventListener('close', () => closeContextMenu(false), { once: true });
   }
 
-  const rect = target?.getBoundingClientRect();
-  const hasPoint = event.clientX !== 0 || event.clientY !== 0;
-  const x = hasPoint ? event.clientX : (rect ? rect.left + rect.width / 2 : 0);
-  const y = hasPoint ? event.clientY : (rect ? rect.top + rect.height / 2 : 0);
   const placement = placeContextMenu(
     x,
     y,
@@ -181,50 +216,79 @@ export function showContextMenu(
   void menu.offsetWidth;
   menu.classList.remove('is-entering');
   activeMenu = menu;
+  activeOptions = { ...options };
 
-  menu.addEventListener('keydown', (keyboard) => {
-    const items = [...menu.querySelectorAll<HTMLButtonElement>('.ws-menu__item:not(:disabled)')];
-
-    if (keyboard.key === 'Escape') {
-      keyboard.preventDefault();
-      keyboard.stopPropagation();
-      closeContextMenu(true);
-      return;
-    }
-    if (keyboard.key === 'Tab') {
-      keyboard.preventDefault();
-      keyboard.stopPropagation();
-      closeContextMenu(true);
-      return;
-    }
-    if (
-      keyboard.key === 'ArrowDown'
-      || keyboard.key === 'ArrowUp'
-      || keyboard.key === 'Home'
-      || keyboard.key === 'End'
-    ) {
-      keyboard.preventDefault();
-      keyboard.stopPropagation();
-      if (items.length === 0) return;
-      const index = items.indexOf(document.activeElement as HTMLButtonElement);
-      let next = 0;
-      if (keyboard.key === 'End') next = items.length - 1;
-      else if (keyboard.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % items.length;
-      else if (keyboard.key === 'ArrowUp') next = index <= 0 ? items.length - 1 : index - 1;
-      items[next]?.focus();
-      return;
-    }
-
-    keyboard.stopPropagation();
+  wireMenuKeys(menu, {
+    close: () => closeContextMenu(true),
+    focusFirst: true,
+    closeOnTab: true,
+    stopPropagation: true
   });
 
   menu.addEventListener('pointerdown', (pointer) => {
     if (!(pointer.target as HTMLElement).closest('button')) menu.focus();
   });
 
-  const first = menu.querySelector<HTMLButtonElement>('.ws-menu__item:not(:disabled)');
-  if (first) first.focus();
-  else menu.focus();
+  if (!menu.querySelector('.ws-menu__item:not(:disabled)')) menu.focus();
+}
+
+export interface MenuKeyOptions {
+  close: () => void;
+  focusFirst?: boolean;
+  closeOnTab?: boolean;
+  stopPropagation?: boolean;
+}
+
+export function wireMenuKeys(menu: HTMLElement, options: MenuKeyOptions): void {
+  const items = (): HTMLElement[] =>
+    [...menu.querySelectorAll<HTMLElement>('.ws-menu__item:not(:disabled)')];
+
+  if (options.focusFirst) items()[0]?.focus();
+
+  menu.addEventListener('keydown', (event) => {
+    const list = items();
+    const index = list.indexOf(document.activeElement as HTMLElement);
+
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (options.stopPropagation) event.stopPropagation();
+      options.close();
+      return;
+    }
+    if (event.key === 'Tab' && options.closeOnTab) {
+      event.preventDefault();
+      if (options.stopPropagation) event.stopPropagation();
+      options.close();
+      return;
+    }
+    if (
+      event.key === 'ArrowDown'
+      || event.key === 'ArrowUp'
+      || event.key === 'Home'
+      || event.key === 'End'
+    ) {
+      event.preventDefault();
+      if (options.stopPropagation) event.stopPropagation();
+      if (list.length === 0) return;
+      let next = 0;
+      if (event.key === 'End') next = list.length - 1;
+      else if (event.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % list.length;
+      else if (event.key === 'ArrowUp') next = index <= 0 ? list.length - 1 : index - 1;
+      list[next]?.focus();
+      return;
+    }
+    if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      const match = list.find((item) =>
+        item.textContent?.trim().toLowerCase().startsWith(event.key.toLowerCase()));
+      if (match) {
+        event.preventDefault();
+        if (options.stopPropagation) event.stopPropagation();
+        match.focus();
+        return;
+      }
+    }
+    if (options.stopPropagation) event.stopPropagation();
+  });
 }
 
 function isTextField(field: HTMLInputElement | HTMLTextAreaElement): boolean {
@@ -332,6 +396,7 @@ export function installContextMenu(): void {
   document.addEventListener('pointerdown', (event) => {
     if (!activeMenu) return;
     if (activeMenu.contains(event.target as Node)) return;
+    if (activeOptions?.trigger?.contains(event.target as Node)) return;
     closeContextMenu(false);
   }, true);
 

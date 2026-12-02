@@ -1,4 +1,4 @@
-import { agentChoices, defaultAgentKey, setDefaultAgent, BUILTIN_AGENTS } from './agents';
+import { agentPickerChoices, defaultAgentKey, setDefaultAgent, BUILTIN_AGENTS } from './agents';
 import { refreshBackground } from './background';
 import { showConfirm } from './dialog';
 import {
@@ -8,9 +8,11 @@ import {
   gradientCss,
   nextGradientPosition,
   normalizeCustomGradients,
-  type CustomGradient
+  type CustomGradient,
+  type GradientStop
 } from './gradients';
 import { usageReport, formatDuration, type HistorySessionLike, type UsageRange } from './history';
+import { svgIcon } from './icons';
 import { syncSegIndicator } from './seg';
 import {
   ACTIONS,
@@ -178,11 +180,7 @@ function renderSkins(): void {
     hint.textContent = skin.hint;
     text.append(name, hint);
 
-    const check = document.createElement('svg');
-    check.setAttribute('class', 'i i--sm skin-option__check');
-    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    use.setAttribute('href', '#i-check');
-    check.appendChild(use);
+    const check = svgIcon('i-check', 'i i--sm skin-option__check');
 
     button.append(swatch, text, check);
     button.addEventListener('click', () => {
@@ -227,11 +225,7 @@ function renderColorSets(): void {
     tag.textContent = set.tag;
     text.append(name, tag);
 
-    const check = document.createElement('svg');
-    check.setAttribute('class', 'i i--sm color-option__check');
-    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    use.setAttribute('href', '#i-check');
-    check.appendChild(use);
+    const check = svgIcon('i-check', 'i i--sm color-option__check');
 
     pick.append(swatches, text, check);
     pick.addEventListener('click', () => {
@@ -246,12 +240,7 @@ function renderColorSets(): void {
       edit.className = 'icon-btn color-option__edit';
       edit.setAttribute('aria-label', 'Edit color set');
       edit.setAttribute('data-tip', 'Edit color set');
-      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      icon.setAttribute('class', 'i i--sm');
-      const iconUse = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-      iconUse.setAttribute('href', '#i-pencil');
-      icon.appendChild(iconUse);
-      edit.appendChild(icon);
+      edit.appendChild(svgIcon('i-pencil'));
       edit.addEventListener('click', (event) => {
         event.stopPropagation();
         openColorEditor(set);
@@ -483,8 +472,8 @@ async function pickBackgroundImage(): Promise<void> {
   void persistBackground();
 }
 
-function gradientEditNote(message: string): void {
-  const noteEl = document.querySelector<HTMLElement>('#custom-gradient-list .custom-agent__note');
+function editorNote(root: string, message: string): void {
+  const noteEl = document.querySelector<HTMLElement>(`${root} .agent-choice--editing .custom-agent__note`);
   if (!noteEl) return;
   noteEl.textContent = message;
   noteEl.hidden = !message;
@@ -507,6 +496,67 @@ function syncCustomGradientSelection(): void {
     card.classList.toggle('is-default', active);
     card.querySelector<HTMLElement>('.agent-choice__pick')?.setAttribute('aria-pressed', String(active));
   });
+}
+
+function gradientStopRow(stop: GradientStop, index: number, canRemove: boolean): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'gradient-stop';
+
+  const picker = document.createElement('input');
+  picker.type = 'color';
+  picker.value = stop.color;
+  picker.setAttribute('aria-label', `Color ${index + 1}`);
+
+  const code = document.createElement('span');
+  code.className = 'gradient-stop__value';
+  code.textContent = stop.color;
+
+  picker.addEventListener('input', () => {
+    if (!gradientEdit) return;
+    const current = gradientEdit.stops[index];
+    if (!current) return;
+    current.color = picker.value;
+    code.textContent = picker.value;
+    updateGradientPreview();
+  });
+
+  const position = document.createElement('input');
+  position.type = 'range';
+  position.className = 'gradient-stop__position';
+  position.min = '0';
+  position.max = '100';
+  position.step = '1';
+  position.value = String(stop.position);
+  position.setAttribute('aria-label', `Color ${index + 1} position`);
+
+  const positionValue = document.createElement('span');
+  positionValue.className = 'gradient-stop__position-value';
+  positionValue.textContent = `${stop.position}%`;
+
+  position.addEventListener('input', () => {
+    if (!gradientEdit) return;
+    const current = gradientEdit.stops[index];
+    if (!current) return;
+    current.position = Number(position.value) || 0;
+    positionValue.textContent = `${current.position}%`;
+    updateGradientPreview();
+  });
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'icon-btn gradient-stop__remove';
+  remove.setAttribute('aria-label', `Remove color ${index + 1}`);
+  remove.setAttribute('data-tip', 'Remove color');
+  remove.textContent = '×';
+  remove.disabled = !canRemove;
+  remove.addEventListener('click', () => {
+    if (!gradientEdit || gradientEdit.stops.length <= GRADIENT_MIN_COLORS) return;
+    gradientEdit.stops.splice(index, 1);
+    renderCustomGradients();
+  });
+
+  row.append(picker, code, position, positionValue, remove);
+  return row;
 }
 
 function gradientEditor(): HTMLElement {
@@ -598,70 +648,13 @@ function gradientEditor(): HTMLElement {
   const stops = document.createElement('div');
   stops.className = 'gradient-stops';
   edit.stops.forEach((stop, index) => {
-    const row = document.createElement('div');
-    row.className = 'gradient-stop';
-
-    const picker = document.createElement('input');
-    picker.type = 'color';
-    picker.value = stop.color;
-    picker.setAttribute('aria-label', `Color ${index + 1}`);
-
-    const code = document.createElement('span');
-    code.className = 'gradient-stop__value';
-    code.textContent = stop.color;
-
-    picker.addEventListener('input', () => {
-      if (!gradientEdit) return;
-      const current = gradientEdit.stops[index];
-      if (!current) return;
-      current.color = picker.value;
-      code.textContent = picker.value;
-      updateGradientPreview();
-    });
-
-    const position = document.createElement('input');
-    position.type = 'range';
-    position.className = 'gradient-stop__position';
-    position.min = '0';
-    position.max = '100';
-    position.step = '1';
-    position.value = String(stop.position);
-    position.setAttribute('aria-label', `Color ${index + 1} position`);
-
-    const positionValue = document.createElement('span');
-    positionValue.className = 'gradient-stop__position-value';
-    positionValue.textContent = `${stop.position}%`;
-
-    position.addEventListener('input', () => {
-      if (!gradientEdit) return;
-      const current = gradientEdit.stops[index];
-      if (!current) return;
-      current.position = Number(position.value) || 0;
-      positionValue.textContent = `${current.position}%`;
-      updateGradientPreview();
-    });
-
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'icon-btn gradient-stop__remove';
-    remove.setAttribute('aria-label', `Remove color ${index + 1}`);
-    remove.setAttribute('data-tip', 'Remove color');
-    remove.textContent = '×';
-    remove.disabled = edit.stops.length <= GRADIENT_MIN_COLORS;
-    remove.addEventListener('click', () => {
-      if (!gradientEdit || gradientEdit.stops.length <= GRADIENT_MIN_COLORS) return;
-      gradientEdit.stops.splice(index, 1);
-      renderCustomGradients();
-    });
-
-    row.append(picker, code, position, positionValue, remove);
-    stops.appendChild(row);
+    stops.appendChild(gradientStopRow(stop, index, edit.stops.length > GRADIENT_MIN_COLORS));
   });
 
   const addColor = document.createElement('button');
   addColor.type = 'button';
   addColor.className = 'btn btn--quiet gradient-editor__add';
-  addColor.append(actionIcon('i-plus'), Object.assign(document.createElement('span'), {
+  addColor.append(svgIcon('i-plus'), Object.assign(document.createElement('span'), {
     textContent: 'Add color'
   }));
   addColor.disabled = edit.stops.length >= GRADIENT_MAX_COLORS;
@@ -678,38 +671,17 @@ function gradientEditor(): HTMLElement {
   hint.className = 'gradient-editor__hint';
   hint.textContent = `${GRADIENT_MIN_COLORS}–${GRADIENT_MAX_COLORS} colors, positions 0–100%.`;
 
-  const actions = document.createElement('div');
-  actions.className = 'agent-edit__actions';
-  const noteEl = document.createElement('span');
-  noteEl.className = 'custom-agent__note';
-  noteEl.hidden = true;
-
-  const cancel = document.createElement('button');
-  cancel.type = 'button';
-  cancel.className = 'btn';
-  cancel.textContent = 'Cancel';
-  cancel.addEventListener('click', () => {
-    gradientEdit = null;
-    renderCustomGradients();
+  const deleteIndex = edit.index;
+  const actions = editorActions({
+    onCancel: () => {
+      gradientEdit = null;
+      renderCustomGradients();
+    },
+    onSave: () => { void commitCustomGradient(); },
+    onDelete: deleteIndex !== null
+      ? () => { void deleteCustomGradient(deleteIndex); }
+      : undefined
   });
-
-  const save = document.createElement('button');
-  save.type = 'button';
-  save.className = 'btn btn--primary';
-  save.textContent = 'Save';
-  save.addEventListener('click', () => { void commitCustomGradient(); });
-
-  actions.append(noteEl, cancel, save);
-
-  if (edit.index !== null) {
-    const index = edit.index;
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'btn btn--danger';
-    remove.textContent = 'Delete';
-    remove.addEventListener('click', () => { void deleteCustomGradient(index); });
-    actions.insertBefore(remove, cancel);
-  }
 
   form.append(title, name, preview, typeControl, angleRow, stops, addColor, hint, actions);
   card.appendChild(form);
@@ -746,7 +718,7 @@ function gradientCard(gradient: CustomGradient, index: number): HTMLElement {
     : `Linear ${gradient.angle}° · ${gradient.stops.length} colors`;
   text.append(name, meta);
 
-  const check = actionIcon('i-check');
+  const check = svgIcon('i-check');
   check.classList.add('agent-choice__check');
   pick.append(swatch, text, check);
   pick.addEventListener('click', () => { void applyCustomGradient(index); });
@@ -756,7 +728,7 @@ function gradientCard(gradient: CustomGradient, index: number): HTMLElement {
   edit.className = 'icon-btn agent-choice__action';
   edit.setAttribute('aria-label', `Edit ${gradient.name}`);
   edit.setAttribute('data-tip', 'Edit');
-  edit.appendChild(actionIcon('i-pencil'));
+  edit.appendChild(svgIcon('i-pencil'));
   edit.addEventListener('click', () => {
     gradientEdit = {
       index,
@@ -798,7 +770,7 @@ function renderCustomGradients(): void {
   const add = document.createElement('button');
   add.type = 'button';
   add.className = 'agent-choice agent-choice--add';
-  add.append(actionIcon('i-plus'), Object.assign(document.createElement('span'), {
+  add.append(svgIcon('i-plus'), Object.assign(document.createElement('span'), {
     textContent: 'Add custom gradient'
   }));
   add.addEventListener('click', () => {
@@ -832,19 +804,19 @@ async function commitCustomGradient(): Promise<void> {
 
   const name = edit.name.trim();
   if (!name) {
-    gradientEditNote('Name is required');
+    editorNote('#custom-gradient-list', 'Name is required');
     return;
   }
   if (customGradients.some((gradient, index) =>
     index !== edit.index && gradient.name.toLowerCase() === name.toLowerCase())) {
-    gradientEditNote('That gradient name already exists');
+    editorNote('#custom-gradient-list', 'That gradient name already exists');
     return;
   }
 
   edit.name = name;
   const [gradient] = normalizeCustomGradients([edit]);
   if (!gradient) {
-    gradientEditNote(`Add at least ${GRADIENT_MIN_COLORS} colors`);
+    editorNote('#custom-gradient-list', `Add at least ${GRADIENT_MIN_COLORS} colors`);
     return;
   }
 
@@ -1119,24 +1091,6 @@ async function loadAgent(): Promise<void> {
   agentLoaded = true;
 }
 
-function agentChoiceIcon(choice: { icon: string; mark: boolean }): SVGSVGElement {
-  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  icon.setAttribute('class', choice.mark ? 'i i--sm i--mark' : 'i i--sm');
-  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', `#${choice.icon}`);
-  icon.appendChild(use);
-  return icon;
-}
-
-function actionIcon(id: string): SVGSVGElement {
-  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  icon.setAttribute('class', 'i i--sm');
-  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', `#${id}`);
-  icon.appendChild(use);
-  return icon;
-}
-
 function agentCard(
   choice: { id: string; label: string; command: string; icon: string; mark: boolean },
   current: string,
@@ -1162,9 +1116,9 @@ function agentCard(
   command.textContent = choice.command;
   text.append(name, command);
 
-  const check = actionIcon('i-check');
+  const check = svgIcon('i-check');
   check.classList.add('agent-choice__check');
-  pick.append(agentChoiceIcon(choice), text, check);
+  pick.append(svgIcon(choice.icon, choice.mark ? 'i i--sm i--mark' : 'i i--sm'), text, check);
   pick.addEventListener('click', () => {
     void setDefaultAgent(choice.id).then(renderAgentChoices);
   });
@@ -1176,7 +1130,7 @@ function agentCard(
     edit.className = 'icon-btn agent-choice__action';
     edit.setAttribute('aria-label', `Edit ${choice.label}`);
     edit.setAttribute('data-tip', 'Edit');
-    edit.appendChild(actionIcon('i-pencil'));
+    edit.appendChild(svgIcon('i-pencil'));
     edit.addEventListener('click', () => {
       agentEdit = { original: choice.id, name: choice.label, command: choice.command };
       renderAgentChoices();
@@ -1196,34 +1150,19 @@ function agentCard(
   return card;
 }
 
-function agentEditor(): HTMLElement {
-  const edit = agentEdit;
-  const card = document.createElement('div');
-  card.className = 'agent-choice agent-choice--editing';
-  const form = document.createElement('div');
-  form.className = 'agent-edit';
+interface EntityEdit {
+  original: string | null;
+  name: string;
+  command: string;
+}
 
-  const row = document.createElement('div');
-  row.className = 'agent-edit__row';
+interface EditorActionOptions {
+  onCancel: () => void;
+  onSave: () => void;
+  onDelete?: () => void;
+}
 
-  const name = document.createElement('input');
-  name.className = 'field';
-  name.value = edit?.name ?? '';
-  name.placeholder = 'Name';
-  name.setAttribute('aria-label', 'Agent name');
-  name.autocomplete = 'off';
-  name.spellcheck = false;
-
-  const command = document.createElement('input');
-  command.className = 'field';
-  command.value = edit?.command ?? '';
-  command.placeholder = 'Command';
-  command.setAttribute('aria-label', 'Agent command');
-  command.autocomplete = 'off';
-  command.spellcheck = false;
-
-  row.append(name, command);
-
+function editorActions(options: EditorActionOptions): HTMLElement {
   const actions = document.createElement('div');
   actions.className = 'agent-edit__actions';
   const noteEl = document.createElement('span');
@@ -1234,47 +1173,101 @@ function agentEditor(): HTMLElement {
   cancel.type = 'button';
   cancel.className = 'btn';
   cancel.textContent = 'Cancel';
-  cancel.addEventListener('click', () => {
-    agentEdit = null;
-    renderAgentChoices();
-  });
+  cancel.addEventListener('click', options.onCancel);
 
   const save = document.createElement('button');
   save.type = 'button';
   save.className = 'btn btn--primary';
   save.textContent = 'Save';
-  save.addEventListener('click', () => {
-    void commitAgentEdit(name.value, command.value);
-  });
+  save.addEventListener('click', options.onSave);
 
   actions.append(noteEl, cancel, save);
-
-  if (edit?.original) {
+  if (options.onDelete) {
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'btn btn--danger';
     remove.textContent = 'Delete';
-    remove.addEventListener('click', () => { void deleteAgent(edit.original as string); });
+    remove.addEventListener('click', options.onDelete);
     actions.insertBefore(remove, cancel);
   }
+  return actions;
+}
 
+interface EntityEditorOptions {
+  edit: EntityEdit | null;
+  nameLabel: string;
+  commandLabel: string;
+  onCancel: () => void;
+  onSave: (name: string, command: string) => void;
+  onDelete?: (original: string) => void;
+}
+
+function entityEditor(options: EntityEditorOptions): HTMLElement {
+  const card = document.createElement('div');
+  card.className = 'agent-choice agent-choice--editing';
+  const form = document.createElement('div');
+  form.className = 'agent-edit';
+
+  const row = document.createElement('div');
+  row.className = 'agent-edit__row';
+
+  const name = document.createElement('input');
+  name.className = 'field';
+  name.value = options.edit?.name ?? '';
+  name.placeholder = 'Name';
+  name.setAttribute('aria-label', options.nameLabel);
+  name.autocomplete = 'off';
+  name.spellcheck = false;
+
+  const command = document.createElement('input');
+  command.className = 'field';
+  command.value = options.edit?.command ?? '';
+  command.placeholder = 'Command';
+  command.setAttribute('aria-label', options.commandLabel);
+  command.autocomplete = 'off';
+  command.spellcheck = false;
+
+  row.append(name, command);
+
+  const submit = (): void => options.onSave(name.value, command.value);
   const enter = (event: KeyboardEvent): void => {
     if (event.key !== 'Enter') return;
     event.preventDefault();
-    void commitAgentEdit(name.value, command.value);
+    submit();
   };
   name.addEventListener('input', () => {
-    if (agentEdit) agentEdit.name = name.value;
+    if (options.edit) options.edit.name = name.value;
   });
   command.addEventListener('input', () => {
-    if (agentEdit) agentEdit.command = command.value;
+    if (options.edit) options.edit.command = command.value;
   });
   name.addEventListener('keydown', enter);
   command.addEventListener('keydown', enter);
 
+  const original = options.edit?.original ?? null;
+  const actions = editorActions({
+    onCancel: options.onCancel,
+    onSave: submit,
+    onDelete: original && options.onDelete ? () => options.onDelete?.(original) : undefined
+  });
+
   form.append(row, actions);
   card.appendChild(form);
   return card;
+}
+
+function agentEditor(): HTMLElement {
+  return entityEditor({
+    edit: agentEdit,
+    nameLabel: 'Agent name',
+    commandLabel: 'Agent command',
+    onCancel: () => {
+      agentEdit = null;
+      renderAgentChoices();
+    },
+    onSave: (name, command) => { void commitAgentEdit(name, command); },
+    onDelete: (original) => { void deleteAgent(original); }
+  });
 }
 
 function renderAgentChoices(): void {
@@ -1282,17 +1275,7 @@ function renderAgentChoices(): void {
   list.textContent = '';
   const current = defaultAgentKey();
   const custom = window.__monolithAgentSettings?.custom ?? [];
-  const choices = agentChoices();
-  if (!choices.some((choice) => choice.id === current)) {
-    choices.push({
-      id: current,
-      label: current,
-      command: current,
-      icon: 'i-agents',
-      mark: false,
-      builtin: false
-    });
-  }
+  const choices = agentPickerChoices();
 
   for (const choice of choices) {
     if (agentEdit?.original === choice.id) {
@@ -1308,7 +1291,7 @@ function renderAgentChoices(): void {
   const add = document.createElement('button');
   add.type = 'button';
   add.className = 'agent-choice agent-choice--add';
-  add.append(actionIcon('i-plus'), Object.assign(document.createElement('span'), {
+  add.append(svgIcon('i-plus'), Object.assign(document.createElement('span'), {
     textContent: 'Add custom agent'
   }));
   add.addEventListener('click', () => {
@@ -1346,13 +1329,6 @@ async function deleteAgent(name: string): Promise<void> {
   await loadAgent();
 }
 
-function agentEditNote(message: string): void {
-  const noteEl = document.querySelector<HTMLElement>('.agent-choice--editing .custom-agent__note');
-  if (!noteEl) return;
-  noteEl.textContent = message;
-  noteEl.hidden = !message;
-}
-
 async function commitAgentEdit(nameValue: string, commandValue: string): Promise<void> {
   const edit = agentEdit;
   if (!edit) return;
@@ -1360,17 +1336,17 @@ async function commitAgentEdit(nameValue: string, commandValue: string): Promise
   const name = nameValue.trim();
   const command = commandValue.trim();
   if (!name || !command) {
-    agentEditNote('Name and command are required');
+    editorNote('#agent-choices', 'Name and command are required');
     return;
   }
 
   const custom = window.__monolithAgentSettings?.custom ?? [];
   if (BUILTIN_AGENTS.some((choice) => choice.id.toLowerCase() === name.toLowerCase())) {
-    agentEditNote('That name is reserved for a built-in agent');
+    editorNote('#agent-choices', 'That name is reserved for a built-in agent');
     return;
   }
   if (custom.some((entry) => entry.name.toLowerCase() === name.toLowerCase() && entry.name !== edit.original)) {
-    agentEditNote('That agent name already exists');
+    editorNote('#agent-choices', 'That agent name already exists');
     return;
   }
 
@@ -1512,13 +1488,6 @@ async function saveWorkspaceSettings(): Promise<void> {
   }
 }
 
-function workspaceButtonNote(message: string): void {
-  const noteEl = document.querySelector<HTMLElement>('#workspace-buttons .agent-choice--editing .custom-agent__note');
-  if (!noteEl) return;
-  noteEl.textContent = message;
-  noteEl.hidden = !message;
-}
-
 function workspaceButtonCard(button: WorkspaceButton): HTMLElement {
   const card = document.createElement('div');
   card.className = 'agent-choice';
@@ -1538,7 +1507,7 @@ function workspaceButtonCard(button: WorkspaceButton): HTMLElement {
   command.textContent = button.command;
   text.append(name, command);
 
-  pick.append(actionIcon('i-command'), text);
+  pick.append(svgIcon('i-command'), text);
   pick.addEventListener('click', () => {
     workspaceButtonEdit = { original: button.name, name: button.name, command: button.command };
     renderWorkspaceButtons();
@@ -1550,7 +1519,7 @@ function workspaceButtonCard(button: WorkspaceButton): HTMLElement {
   edit.className = 'icon-btn agent-choice__action';
   edit.setAttribute('aria-label', `Edit ${button.name}`);
   edit.setAttribute('data-tip', 'Edit');
-  edit.appendChild(actionIcon('i-pencil'));
+  edit.appendChild(svgIcon('i-pencil'));
   edit.addEventListener('click', () => {
     workspaceButtonEdit = { original: button.name, name: button.name, command: button.command };
     renderWorkspaceButtons();
@@ -1569,82 +1538,17 @@ function workspaceButtonCard(button: WorkspaceButton): HTMLElement {
 }
 
 function workspaceButtonEditor(): HTMLElement {
-  const edit = workspaceButtonEdit;
-  const card = document.createElement('div');
-  card.className = 'agent-choice agent-choice--editing';
-  const form = document.createElement('div');
-  form.className = 'agent-edit';
-
-  const row = document.createElement('div');
-  row.className = 'agent-edit__row';
-
-  const name = document.createElement('input');
-  name.className = 'field';
-  name.value = edit?.name ?? '';
-  name.placeholder = 'Name';
-  name.setAttribute('aria-label', 'Button name');
-  name.autocomplete = 'off';
-  name.spellcheck = false;
-
-  const command = document.createElement('input');
-  command.className = 'field';
-  command.value = edit?.command ?? '';
-  command.placeholder = 'Command';
-  command.setAttribute('aria-label', 'Button command');
-  command.autocomplete = 'off';
-  command.spellcheck = false;
-
-  row.append(name, command);
-
-  const actions = document.createElement('div');
-  actions.className = 'agent-edit__actions';
-  const noteEl = document.createElement('span');
-  noteEl.className = 'custom-agent__note';
-  noteEl.hidden = true;
-
-  const cancel = document.createElement('button');
-  cancel.type = 'button';
-  cancel.className = 'btn';
-  cancel.textContent = 'Cancel';
-  cancel.addEventListener('click', () => {
-    workspaceButtonEdit = null;
-    renderWorkspaceButtons();
+  return entityEditor({
+    edit: workspaceButtonEdit,
+    nameLabel: 'Button name',
+    commandLabel: 'Button command',
+    onCancel: () => {
+      workspaceButtonEdit = null;
+      renderWorkspaceButtons();
+    },
+    onSave: (name, command) => { void commitWorkspaceButton(name, command); },
+    onDelete: (original) => { void deleteWorkspaceButton(original); }
   });
-
-  const save = document.createElement('button');
-  save.type = 'button';
-  save.className = 'btn btn--primary';
-  save.textContent = 'Save';
-  save.addEventListener('click', () => { void commitWorkspaceButton(name.value, command.value); });
-
-  actions.append(noteEl, cancel, save);
-
-  if (edit?.original) {
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'btn btn--danger';
-    remove.textContent = 'Delete';
-    remove.addEventListener('click', () => { void deleteWorkspaceButton(edit.original as string); });
-    actions.insertBefore(remove, cancel);
-  }
-
-  const enter = (event: KeyboardEvent): void => {
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
-    void commitWorkspaceButton(name.value, command.value);
-  };
-  name.addEventListener('input', () => {
-    if (workspaceButtonEdit) workspaceButtonEdit.name = name.value;
-  });
-  command.addEventListener('input', () => {
-    if (workspaceButtonEdit) workspaceButtonEdit.command = command.value;
-  });
-  name.addEventListener('keydown', enter);
-  command.addEventListener('keydown', enter);
-
-  form.append(row, actions);
-  card.appendChild(form);
-  return card;
 }
 
 function renderWorkspaceButtons(): void {
@@ -1665,7 +1569,7 @@ function renderWorkspaceButtons(): void {
   const add = document.createElement('button');
   add.type = 'button';
   add.className = 'agent-choice agent-choice--add';
-  add.append(actionIcon('i-plus'), Object.assign(document.createElement('span'), {
+  add.append(svgIcon('i-plus'), Object.assign(document.createElement('span'), {
     textContent: 'Add custom button'
   }));
   add.addEventListener('click', () => {
@@ -1689,12 +1593,12 @@ async function commitWorkspaceButton(nameValue: string, commandValue: string): P
   const name = nameValue.trim();
   const command = commandValue.trim();
   if (!name || !command) {
-    workspaceButtonNote('Name and command are required');
+    editorNote('#workspace-buttons', 'Name and command are required');
     return;
   }
   if (workspaceButtons.some((button) =>
     button.name.toLowerCase() === name.toLowerCase() && button.name !== edit.original)) {
-    workspaceButtonNote('That button name already exists');
+    editorNote('#workspace-buttons', 'That button name already exists');
     return;
   }
 
@@ -1767,7 +1671,7 @@ function shortcutRow(action: Action & { effective: string }): HTMLElement {
     reset.className = 'icon-btn shortcut-row__reset';
     reset.setAttribute('aria-label', `Reset ${action.label} to default`);
     reset.setAttribute('data-tip', 'Reset to default');
-    reset.appendChild(actionIcon('i-refresh'));
+    reset.appendChild(svgIcon('i-refresh'));
     reset.addEventListener('click', () => { void resetShortcut(action.id); });
     row.appendChild(reset);
   }
@@ -2034,6 +1938,21 @@ function checkForUpdates(): void {
   window.MonolothUpdater?.checkFromFooter();
 }
 
+const TAB_INDICATORS: Record<string, () => void> = {
+  terminal: () => syncSegIndicator(document.getElementById('settings-shell'), true),
+  agent: () => {
+    document.querySelectorAll<HTMLElement>('#secondary-list .seg').forEach((seg) => {
+      syncSegIndicator(seg, true);
+    });
+  },
+  appearance: () => {
+    syncSegIndicator(document.getElementById('bg-type'));
+    syncSegIndicator(document.getElementById('bg-layer'));
+  },
+  sidebar: () => syncSegIndicator(document.getElementById('file-icons'), true),
+  workspace: () => syncSegIndicator(document.getElementById('workspace-load'), true)
+};
+
 function showTab(tab: string): void {
   if (capturingId && tab !== 'shortcuts') endCapture();
   activeTab = tab;
@@ -2049,28 +1968,9 @@ function showTab(tab: string): void {
     requestAnimationFrame(() => syncSegIndicator(document.getElementById('history-range'), true));
   }
   if (tab === 'about') void loadAbout();
-  if (tab === 'terminal') {
-    requestAnimationFrame(() => syncSegIndicator(document.getElementById('settings-shell'), true));
-  }
-  if (tab === 'agent') {
-    requestAnimationFrame(() => {
-      document.querySelectorAll<HTMLElement>('#secondary-list .seg').forEach((seg) => {
-        syncSegIndicator(seg, true);
-      });
-    });
-  }
-  if (tab === 'appearance') {
-    requestAnimationFrame(() => {
-      syncSegIndicator(document.getElementById('bg-type'));
-      syncSegIndicator(document.getElementById('bg-layer'));
-    });
-  }
-  if (tab === 'sidebar') {
-    requestAnimationFrame(() => syncSegIndicator(document.getElementById('file-icons'), true));
-  }
-  if (tab === 'workspace') {
-    requestAnimationFrame(() => syncSegIndicator(document.getElementById('workspace-load'), true));
-  }
+
+  const indicators = TAB_INDICATORS[tab];
+  if (indicators) requestAnimationFrame(indicators);
 }
 
 export async function bootstrapSettings(): Promise<void> {

@@ -1,5 +1,6 @@
-import { showContextMenu, type ContextMenuItem } from './context-menu';
+import { closeContextMenu, isContextMenuOpen, showContextMenu, showMenuAt, type ContextMenuItem } from './context-menu';
 import { showConfirm, showPrompt } from './dialog';
+import { svgIcon } from './icons';
 import { isPathUnder, replacePathPrefix } from './paths';
 import { matches } from './shortcuts';
 import { syncSegIndicator } from './seg';
@@ -25,8 +26,6 @@ export interface SidebarApi {
   serializeUi(): SidebarUiState;
   syncWorkspace(): void;
   handleKeydown(event: KeyboardEvent): boolean;
-  isMenuOpen(): boolean;
-  closeMenu(): void;
   focusFilter(): void;
   newFile(): void;
   newFolder(): void;
@@ -58,8 +57,6 @@ let initialized = false;
 let filter = '';
 let selectedDir = '';
 let lastWorkspaceId = '';
-let menuOpen = false;
-let menuExitTimer: number | null = null;
 let renderToken = 0;
 let rowMotionToken = 0;
 let pendingChevron: { path: string; wasOpen: boolean } | null = null;
@@ -67,8 +64,6 @@ let fileIconStyle: FileIconStyle = 'mono';
 let iconSaturation = 100;
 let folderIcons = true;
 const gitlessWorkspaces = new Set<string>();
-let menuToken = 0;
-let disposingMenu: (() => void) | null = null;
 let git: GitState = {
   branch: '',
   ahead: 0,
@@ -254,12 +249,7 @@ export function parsePorcelain(text: string): Change[] {
 }
 
 function icon(name: string, className = 'i i--sm'): SVGSVGElement {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('class', className);
-  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', `#${name}`);
-  svg.appendChild(use);
-  return svg;
+  return svgIcon(name, className);
 }
 
 function fileIconKey(item: DirEntry): string {
@@ -1167,27 +1157,6 @@ function refreshGit(): void {
   });
 }
 
-function menuItem(label: string, iconName: string, run: () => void, currentItem = false): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = `ws-menu__item${currentItem ? ' is-current' : ''}`;
-  button.appendChild(icon(iconName));
-  const text = document.createElement('span');
-  text.textContent = label;
-  button.appendChild(text);
-  button.addEventListener('click', () => {
-    closeMenu();
-    run();
-  });
-  return button;
-}
-
-function menuGroup(): HTMLElement {
-  const group = document.createElement('div');
-  group.className = 'ws-menu__group';
-  return group;
-}
-
 function addRecent(entry: Workspace): void {
   void window.monolithApi.get_recent_directories().then((recent) => {
     const next = [entry.root, ...recent.filter((path) => path.toLowerCase() !== entry.root.toLowerCase())].slice(0, 10);
@@ -1195,136 +1164,98 @@ function addRecent(entry: Workspace): void {
   });
 }
 
-function renderMenu(): void {
-  const menu = document.getElementById('ws-menu');
-  const entry = current();
-  if (!menu || !entry) return;
-  const token = ++menuToken;
-  menu.textContent = '';
+function workspaceMenuGroups(entry: Workspace): ContextMenuItem[][] {
+  const openGroup: ContextMenuItem[] = workspace.list().map((item) => ({
+    label: baseName(item.root),
+    icon: 'i-folder',
+    current: item.id === entry.id,
+    run: () => workspace.activate(item.id)
+  }));
 
-  const openGroup = menuGroup();
-  for (const item of workspace.list()) {
-    openGroup.appendChild(menuItem(baseName(item.root), 'i-folder', () => workspace.activate(item.id), item.id === entry.id));
-  }
-  menu.appendChild(openGroup);
-
-  void window.monolithApi.get_recent_directories().then((recent) => {
-    const missing = recent
-      .filter((path) => !workspace.list().some((item) => item.root.toLowerCase() === path.toLowerCase()))
-      .slice(0, 5);
-    if (missing.length === 0 || !menu.isConnected || token !== menuToken) return;
-
-    const recentGroup = menuGroup();
-    for (const path of missing) {
-      recentGroup.appendChild(menuItem(baseName(path), 'i-folder', () => { void workspace.open(path); }));
-    }
-    menu.insertBefore(recentGroup, menu.children[1] ?? null);
-  });
+  const groups: ContextMenuItem[][] = [openGroup];
 
   const buttons = window.__monolithWorkspaceSettings?.customButtons ?? [];
   if (buttons.length > 0) {
-    const commands = menuGroup();
-    for (const button of buttons) {
-      commands.appendChild(menuItem(button.name, 'i-command', () => {
+    groups.push(buttons.map((button) => ({
+      label: button.name,
+      icon: 'i-command',
+      run: () => {
         void window.monolithApi.execute_background(button.command, entry.root)
           .then((result) => {
             if (!result.success) showToast(result.error ?? 'Command failed');
           })
           .catch((error: unknown) => showToast(String(error)));
-      }));
+      }
+    })));
+  }
+
+  groups.push([
+    {
+      label: 'Reveal in Explorer',
+      icon: 'i-external',
+      run: () => { void window.monolithApi.open_in_explorer(entry.root); }
+    },
+    {
+      label: 'Open external terminal',
+      icon: 'i-terminal',
+      run: () => { void window.monolithApi.open_external_terminal('', entry.root); }
+    },
+    {
+      label: 'Copy workspace path',
+      icon: 'i-copy',
+      run: () => { void navigator.clipboard.writeText(entry.root); }
     }
-    menu.appendChild(commands);
-  }
+  ]);
 
-  const actions = menuGroup();
-  actions.appendChild(menuItem('Reveal in Explorer', 'i-external', () => {
-    void window.monolithApi.open_in_explorer(entry.root);
-  }));
-  actions.appendChild(menuItem('Open external terminal', 'i-terminal', () => {
-    void window.monolithApi.open_external_terminal('', entry.root);
-  }));
-  actions.appendChild(menuItem('Copy workspace path', 'i-copy', () => {
-    void navigator.clipboard.writeText(entry.root);
-  }));
-  menu.appendChild(actions);
+  groups.push([
+    { label: 'Open folder…', icon: 'i-plus', run: () => { void openFolder(); } },
+    { label: 'Close workspace', icon: 'i-x', run: () => { void workspace.close(entry.id); } }
+  ]);
 
-  const manage = menuGroup();
-  manage.appendChild(menuItem('Open folder…', 'i-plus', () => { void openFolder(); }));
-  manage.appendChild(menuItem('Close workspace', 'i-x', () => { void workspace.close(entry.id); }));
-  menu.appendChild(manage);
-
-  const pathGroup = menuGroup();
-  const path = document.createElement('div');
-  path.className = 'ws-menu__path trunc';
-  middleEllipsis(path, entry.root);
-  pathGroup.appendChild(path);
-  menu.appendChild(pathGroup);
+  return groups;
 }
 
-function dismissMenu(event: MouseEvent): void {
-  const menu = document.getElementById('ws-menu');
-  const chip = document.getElementById('ws-chip');
-  if (menu?.contains(event.target as Node) || chip?.contains(event.target as Node)) return;
-  closeMenu();
-}
-
-function openMenu(point?: { x: number; y: number }): void {
-  const menu = document.getElementById('ws-menu');
-  const chip = document.getElementById('ws-chip');
-  if (!menu || !chip) return;
-
-  renderMenu();
-  const wasHidden = menu.hidden;
-  menu.hidden = false;
-  if (menuExitTimer) {
-    window.clearTimeout(menuExitTimer);
-    menuExitTimer = null;
-  }
-  menu.classList.remove('is-leaving');
-  chip.setAttribute('aria-expanded', 'true');
-
-  const chipRect = chip.getBoundingClientRect();
-  const anchorX = point ? point.x : chipRect.left;
-  const anchorY = point ? point.y : chipRect.bottom + 4;
-  const left = Math.max(8, Math.min(anchorX, window.innerWidth - menu.offsetWidth - 8));
-  const top = Math.max(8, Math.min(anchorY, window.innerHeight - menu.offsetHeight - 8));
-  menu.style.left = `${left}px`;
-  menu.style.top = `${top}px`;
-  menu.style.transformOrigin = point
-    ? `${point.x - left}px ${point.y - top}px`
-    : `${chipRect.left + chipRect.width / 2 - left}px 0`;
-
-  if (wasHidden) {
-    menu.classList.add('is-entering');
-    void menu.offsetWidth;
-    menu.classList.remove('is-entering');
+async function openWorkspaceMenu(point?: { x: number; y: number }): Promise<void> {
+  if (!point && isContextMenuOpen()) {
+    closeContextMenu(true);
+    return;
   }
 
-  menuOpen = true;
-  menu.querySelector<HTMLElement>('.ws-menu__item')?.focus();
-  disposingMenu?.();
-  document.addEventListener('mousedown', dismissMenu);
-  disposingMenu = () => document.removeEventListener('mousedown', dismissMenu);
-}
+  const entry = current();
+  if (!entry) return;
 
-function closeMenu(): void {
-  const menu = document.getElementById('ws-menu');
+  const recent = await window.monolithApi.get_recent_directories().catch(() => []);
+  if (current()?.id !== entry.id) return;
+
+  const missing = recent
+    .filter((path) => !workspace.list().some((item) => item.root.toLowerCase() === path.toLowerCase()))
+    .slice(0, 5)
+    .map((path): ContextMenuItem => ({
+      label: baseName(path),
+      icon: 'i-folder',
+      run: () => { void workspace.open(path); }
+    }));
+
+  const groups = workspaceMenuGroups(entry);
+  if (missing.length > 0) groups.splice(1, 0, missing);
+
+  const footer = document.createElement('div');
+  footer.className = 'ws-menu__path trunc';
+  middleEllipsis(footer, entry.root);
+
   const chip = document.getElementById('ws-chip');
-  if (!menu || !chip) return;
-  chip.setAttribute('aria-expanded', 'false');
-  menuOpen = false;
-  disposingMenu?.();
-  disposingMenu = null;
-  chip.focus();
-  if (menu.hidden || menu.classList.contains('is-leaving')) return;
+  const rect = chip?.getBoundingClientRect();
+  const anchor = point ?? (rect
+    ? { x: rect.left + rect.width / 2, y: rect.bottom + 4 }
+    : { x: 0, y: 0 });
 
-  menu.classList.remove('is-entering');
-  menu.classList.add('is-leaving');
-  menuExitTimer = window.setTimeout(() => {
-    menu.hidden = true;
-    menu.classList.remove('is-leaving');
-    menuExitTimer = null;
-  }, 120);
+  showMenuAt(anchor.x, anchor.y, groups, {
+    footerElement: footer,
+    className: 'context-menu context-menu--wide',
+    trigger: chip ?? undefined,
+    onClose: () => chip?.setAttribute('aria-expanded', 'false')
+  });
+  chip?.setAttribute('aria-expanded', 'true');
 }
 
 async function openFolder(): Promise<void> {
@@ -1514,12 +1445,12 @@ function init(): void {
   const chipName = document.querySelector<HTMLElement>('.ws-chip__name');
   if (chipName) watchMiddleEllipsis(chipName);
   document.getElementById('ws-chip')?.addEventListener('click', () => {
-    if (menuOpen) closeMenu();
-    else openMenu();
+    if (isContextMenuOpen()) closeContextMenu(true);
+    else void openWorkspaceMenu();
   });
   document.getElementById('ws-chip')?.addEventListener('contextmenu', (event) => {
     event.preventDefault();
-    openMenu({ x: event.clientX, y: event.clientY });
+    void openWorkspaceMenu({ x: event.clientX, y: event.clientY });
   });
 
   document.getElementById('act-filter-files')?.addEventListener('click', () => {
@@ -1558,7 +1489,7 @@ function init(): void {
 
   window.addEventListener('monolith:workspaceactivate', syncWorkspace);
   window.addEventListener('monolith:workspacechange', () => {
-    if (menuOpen) renderMenu();
+    if (isContextMenuOpen()) closeContextMenu(false);
     syncActiveFile();
   });
 
@@ -1636,41 +1567,9 @@ function filterGit(): void {
 }
 
 function handleKeydown(event: KeyboardEvent): boolean {
-  if (menuOpen) {
-    const items = [...document.querySelectorAll<HTMLElement>('#ws-menu .ws-menu__item')];
-    const index = items.indexOf(document.activeElement as HTMLElement);
-
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      closeMenu();
-      return true;
-    }
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      const delta = event.key === 'ArrowDown' ? 1 : -1;
-      items[(index + delta + items.length) % items.length]?.focus();
-      return true;
-    }
-    if (event.key === 'Home' || event.key === 'End') {
-      event.preventDefault();
-      items[event.key === 'Home' ? 0 : items.length - 1]?.focus();
-      return true;
-    }
-    if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      const match = items.find((item) => item.textContent?.trim().toLowerCase().startsWith(event.key.toLowerCase()));
-      if (match) {
-        event.preventDefault();
-        match.focus();
-        return true;
-      }
-    }
-    return false;
-  }
-
   if (matches(event, 'workspace_menu')) {
     event.preventDefault();
-    if (menuOpen) closeMenu();
-    else openMenu();
+    void openWorkspaceMenu();
     return true;
   }
   if (matches(event, 'toggle_sidebar')) {
@@ -1717,8 +1616,6 @@ export const sidebar: SidebarApi = {
   serializeUi,
   syncWorkspace,
   handleKeydown,
-  isMenuOpen: () => menuOpen,
-  closeMenu,
   focusFilter,
   newFile,
   newFolder,

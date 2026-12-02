@@ -1,6 +1,6 @@
 import './tauri-bridge';
 import { installBackground } from './background';
-import { installContextMenu } from './context-menu';
+import { closeContextMenu, installContextMenu } from './context-menu';
 import { installDiff } from './diff';
 import { installEditor } from './editor';
 import { migrateTheme } from './migrate';
@@ -87,7 +87,6 @@ async function boot(): Promise<void> {
   window.MonolothUpdater?.init();
 
   document.addEventListener('keydown', (event) => {
-    if (sidebar.isMenuOpen() && sidebar.handleKeydown(event)) return;
     if (palette.isOpen()) {
       palette.handleKeydown(event);
       return;
@@ -96,13 +95,13 @@ async function boot(): Promise<void> {
 
     if (matches(event, 'palette')) {
       event.preventDefault();
-      if (sidebar.isMenuOpen()) sidebar.closeMenu();
+      closeContextMenu(false);
       palette.open();
       return;
     }
     if (matches(event, 'settings')) {
       event.preventDefault();
-      if (sidebar.isMenuOpen()) sidebar.closeMenu();
+      closeContextMenu(false);
       settings.open();
       return;
     }

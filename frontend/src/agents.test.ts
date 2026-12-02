@@ -16,8 +16,7 @@ describe('agent choices', () => {
     expect(choices[4]).toMatchObject({
       id: 'My Agent',
       label: 'My Agent',
-      command: 'my-agent --fast',
-      builtin: false
+      command: 'my-agent --fast'
     });
   });
 

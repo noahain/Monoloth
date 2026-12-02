@@ -548,22 +548,19 @@ fn is_safe_binary_name(bin: &str) -> bool {
     chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
 }
 
+#[cfg(windows)]
 fn wrap_path_for_windows(path: &str) -> (String, Vec<String>) {
-    if cfg!(windows) {
-        // Only wrap in cmd /C for bare names that need PATHEXT resolution.
-        // Don't wrap known shells or absolute paths, as cmd /C breaks their
-        // TTY detection, colors, and PSReadline support.
-        let is_shell = path.eq_ignore_ascii_case("powershell")
-            || path.eq_ignore_ascii_case("pwsh")
-            || path.eq_ignore_ascii_case("cmd");
-        let is_path = path.contains('/') || path.contains('\\');
-        if is_shell || is_path {
-            (path.to_string(), vec![])
-        } else {
-            ("cmd".into(), vec!["/C".into(), path.to_string()])
-        }
-    } else {
+    // Only wrap in cmd /C for bare names that need PATHEXT resolution.
+    // Don't wrap known shells or absolute paths, as cmd /C breaks their
+    // TTY detection, colors, and PSReadline support.
+    let is_shell = path.eq_ignore_ascii_case("powershell")
+        || path.eq_ignore_ascii_case("pwsh")
+        || path.eq_ignore_ascii_case("cmd");
+    let is_path = path.contains('/') || path.contains('\\');
+    if is_shell || is_path {
         (path.to_string(), vec![])
+    } else {
+        ("cmd".into(), vec!["/C".into(), path.to_string()])
     }
 }
 
@@ -573,20 +570,24 @@ fn resolve_custom_command(cmd_line: &str) -> Result<(String, Vec<String>), Strin
         return Err("Empty command".into());
     }
 
-    if cfg!(windows) {
+    #[cfg(windows)]
+    {
         // On Windows, pass the raw command line to cmd /C without splitting.
         // shlex implements POSIX shell lexing where \ is an escape character,
         // which mangles Windows backslash paths (e.g., C:\Users\name\script.bat).
         let args: Vec<String> = vec!["/C".to_string(), trimmed.to_string()];
-        return Ok(("cmd".into(), args));
+        Ok(("cmd".into(), args))
     }
 
-    let parts = shlex::split(trimmed).ok_or_else(|| "Failed to parse command line".to_string())?;
-    if parts.is_empty() {
-        return Err("Empty command".into());
+    #[cfg(not(windows))]
+    {
+        let parts = shlex::split(trimmed).ok_or_else(|| "Failed to parse command line".to_string())?;
+        if parts.is_empty() {
+            return Err("Empty command".into());
+        }
+        let exe = &parts[0];
+        Ok((exe.to_string(), parts[1..].to_vec()))
     }
-    let exe = &parts[0];
-    Ok((exe.to_string(), parts[1..].to_vec()))
 }
 
 fn resolve_windows_where_command(where_output: &str) -> Option<String> {

@@ -4,14 +4,13 @@ export interface AgentChoice {
   command: string;
   icon: string;
   mark: boolean;
-  builtin: boolean;
 }
 
 export const BUILTIN_AGENTS: AgentChoice[] = [
-  { id: 'claude', label: 'Claude Code', command: 'claude', icon: 'i-agent-claude', mark: true, builtin: true },
-  { id: 'codex', label: 'Codex', command: 'codex', icon: 'i-agent-codex', mark: true, builtin: true },
-  { id: 'opencode', label: 'OpenCode', command: 'opencode', icon: 'i-agent-opencode', mark: true, builtin: true },
-  { id: 'cursor-agent', label: 'Cursor', command: 'cursor-agent', icon: 'i-agent-cursor', mark: true, builtin: true }
+  { id: 'claude', label: 'Claude Code', command: 'claude', icon: 'i-agent-claude', mark: true },
+  { id: 'codex', label: 'Codex', command: 'codex', icon: 'i-agent-codex', mark: true },
+  { id: 'opencode', label: 'OpenCode', command: 'opencode', icon: 'i-agent-opencode', mark: true },
+  { id: 'cursor-agent', label: 'Cursor', command: 'cursor-agent', icon: 'i-agent-cursor', mark: true }
 ];
 
 export function agentChoices(
@@ -25,10 +24,20 @@ export function agentChoices(
       label: entry.name,
       command: entry.command,
       icon: 'i-agents',
-      mark: false,
-      builtin: false
+      mark: false
     }))
   ];
+}
+
+export function agentPickerChoices(
+  settings: Window['__monolithAgentSettings'] = window.__monolithAgentSettings
+): AgentChoice[] {
+  const choices = agentChoices(settings);
+  const key = defaultAgentKey(settings);
+  if (!choices.some((choice) => choice.id === key)) {
+    choices.push({ id: key, label: key, command: key, icon: 'i-agents', mark: false });
+  }
+  return choices;
 }
 
 export function defaultAgentKey(
