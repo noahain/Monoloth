@@ -463,7 +463,7 @@ fn resolve_panel_shell(requested: Option<&str>) -> Result<(String, Vec<String>),
                     None
                 }
             } else {
-                find_unix_preset(value).ok()
+                find_unix_preset(value).ok().map(|path| (path, vec![]))
             };
             if let Some(resolved) = resolved {
                 return Ok(resolved);
