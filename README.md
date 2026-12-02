@@ -13,7 +13,7 @@
   <p>Run OpenCode, Claude Code, and other CLI agents in a real desktop window instead of a bare terminal.</p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-2.3.0-blue" alt="version" />
+    <img src="https://img.shields.io/badge/version-3.0.0-blue" alt="version" />
     <img src="https://img.shields.io/badge/license-MIT-green" alt="license" />
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="platform" />
     <img src="https://img.shields.io/badge/rust-1.77.2-orange" alt="rust" />
@@ -27,7 +27,7 @@
 
 Monoloth wraps CLI coding agents (like OpenCode and Claude Code) in a native desktop shell on Windows, macOS, and Linux. Choose a project directory to start a session with integrated terminal emulation, multi-tab workspaces, and session history tracking.
 
-We built the backend with Tauri 2 and Rust, and the frontend with vanilla JavaScript. The project does not use a bundler, a `package.json` file, or a Node.js build process.
+We built the backend with Tauri 2 and Rust, and the frontend with TypeScript on Vite. `npm run build` typechecks and bundles it into `frontend/dist`.
 
 ### Download
 
@@ -52,35 +52,42 @@ The app updates itself after that: it checks the release feed, verifies the mini
 
 ### Build & Run
 
-Ensure you have the Rust toolchain installed, then compile the application.
+Install the Rust toolchain and Node.js 24, then:
 
 ```bash
 # Clone the repository
 git clone https://github.com/noahain/Monoloth.git
 cd Monoloth
 
-# Verify the setup
-cd src-tauri
-cargo check
+# Install the frontend toolchain
+npm install
 
-# Run in development mode
-cargo tauri dev
+# Typecheck, test, and bundle
+npm run typecheck
+npm run test
+npm run test:legacy
+npm run build
+
+# Run in development mode (Vite on :1420, then the Tauri window)
+npm run tauri dev
 
 # Build the release executable
-cargo tauri build
+npm run tauri build
 ```
 
-The system serves frontend assets directly from the `frontend/` directory, requiring no package manager.
+`npm run test:legacy` must run from the repo root. Rust checks and tests are still available from `src-tauri/` (`cargo check`, `cargo test`).
 
 ### Features
 
-- **Multi-tab terminal** with xterm.js WebGL rendering and a resizable secondary panel
-- **Agent-agnostic launcher** — presets for OpenCode, Claude Code, Qwen, Kimi, Codex, Pi, and Gemini, or enter a custom command
+- **Multi-workspace shell** — tabs, split panes, drag-to-split, per-workspace restore, and a cached-workspace pool
+- **Multi-tab terminal** with xterm.js WebGL rendering, a resizable secondary panel, and agent tabs
+- **Agent-agnostic launcher** — Claude Code, Codex, OpenCode, and Cursor built in, plus custom agents and per-launch secondary commands
 - **Command palette** (`Ctrl+P`) with fuzzy filtering, sub-palettes, and keyboard navigation
-- **Themes** — dark, light, and auto modes with 4 CTA styles and background images, gradients, colors, or GIFs
-- **Profiles** with per-user settings isolation and per-tab switching
+- **Five skins and nine colour sets** — Solid, Transparent, Acrylic, Glass, Aero; Graphite plus Claude, Apple, Dragon, Nightfall, Fjord, Kiln, Harbor, and OLED; background images, gradients, colours, and wallpapers
+- **Side dock** — lazy file tree with an inline editor, plus a git view with changes, diffs, and history
+- **Right-click menus** across tabs, groups, panes, files, git, text fields, and the titlebar
 - **Rebindable keyboard shortcuts** with an interactive editor
-- **Session history** with configurable retention and tab-scoped tracking
+- **Session history** with adaptive ranges and a per-tool chart
 
 ### Visual Gallery
 
@@ -109,11 +116,12 @@ The system serves frontend assets directly from the `frontend/` directory, requi
 
 Monoloth runs each terminal session in its own PTY (pseudoterminal) managed by `portable-pty`. Each PTY maps to a tab-scoped xterm.js instance with WebGL rendering. Session generation tokens prevent output from terminated sessions from writing to the wrong tab.
 
-The frontend loads as vanilla IIFE modules from `<script>` tags in `index.html`. No bundler, `package.json`, or Node build step. Modules expose one `window.Monolith*` global and communicate through those globals. One command builds and runs everything: `cargo tauri dev`.
+The v3 frontend is a TypeScript application built by Vite. `frontend/src/app.ts` is the only module entry; it wires the typed `window.monolithApi` bridge, the workspace/sidebar/settings modules, and the PTY listener. `npm run tauri dev` starts Vite and the Tauri window together.
 
 ### Prerequisites
 
 - **Rust toolchain** 1.77.2 or newer
+- **Node.js** 24 and npm (Vite/TypeScript build)
 - **Windows**: Windows 10 or newer (the installer fetches the WebView2 runtime) and [C++ Build Tools](https://learn.microsoft.com/en-us/cpp/build/vscpp-step-0-installation)
 - **macOS / Linux**: builds are supported; on Linux install the webkit2gtk development packages (see the dependency list in `.github/workflows/release.yml`)
 
@@ -145,28 +153,23 @@ Monoloth/
 │   ├── Cargo.toml
 │   └── tauri.conf.json
 ├── frontend/
-│   ├── index.html              # HTML structure
-│   ├── app.js                  # Central orchestration facade (MonolothApp)
-│   ├── terminal.js             # Main terminal tab manager (MonolithTerminal)
-│   ├── sidebar.js              # Sidebar and CMD panel logic
-│   ├── command-palette.js      # Command palette overlay (MonolithPalette)
-│   ├── profiles.js             # Profile management and switcher
-│   ├── file-picker.js          # Custom file browser
-│   ├── dialog.js               # Prompt and confirm dialogs
-│   ├── shortcuts.js            # Keyboard shortcut management
-│   ├── theme.js                # Theme, CTA style, and wallpaper analysis
-│   ├── tauri-bridge.js         # IPC bridge (monolithApi)
-│   ├── dom-utils.js            # DOM utilities and modal helpers
-│   ├── tooltip.js              # Custom tooltips
-│   ├── style.css               # Application stylesheet (~7000 lines)
-│   └── lib/
-│       ├── xterm.js            # Terminal emulator library
-│       ├── xterm-addon-fit.js  # Terminal fit addon
-│       ├── xterm-addon-webgl.js# WebGL renderer addon
-│       ├── terminal-view.js    # xterm factory and lifecycle
-│       ├── plugin-updater.js   # Updater plugin wrapper
-│       ├── plugin-process.js   # Process plugin wrapper
-│       └── updater-toast.js    # Update notification UI
+│   ├── index.html              # HTML shell and dialogs
+│   ├── src/                    # TypeScript application modules
+│   │   ├── app.ts              # Boot chain and keydown owner
+│   │   ├── workspace.ts        # Workspace lifecycle and session
+│   │   ├── groups.ts           # Split tree, tab strips, and drag
+│   │   ├── sidebar.ts          # Files/Git views and workspace menu
+│   │   ├── settings.ts         # Settings dialog
+│   │   ├── theme.ts            # Skins and colour sets
+│   │   ├── terminal.ts         # PTY surfaces
+│   │   ├── context-menu.ts     # Shared right-click menu system
+│   │   └── icons.ts            # Shared SVG icon helper
+│   ├── lib/                    # Vendored xterm, CodeMirror, classic scripts
+│   ├── tokens.css              # Semantic token aliases
+│   ├── colors.css              # Built-in palettes
+│   ├── components.css          # Component styles
+│   ├── shell.css               # Shell and menu styles
+│   └── skins.css               # Skin layers
 ├── assets/
 │   ├── icon.png
 │   ├── icon.ico
@@ -197,28 +200,30 @@ Global keys (shared across all profiles) include window state, recent directorie
 
 | Parameter | Default | Description |
 | --------- | ------- | ----------- |
-| `startup_command` | `opencode` | CLI agent command launched in each main terminal tab |
-| `theme_mode` | `dark` | dark, light, or auto |
-| `bg_type` | `none` | none, image, color, or gradient |
-| `cta_button_style` | `blur` | blur, glass, solid, or outline |
+| `startup_command` | `opencode` | CLI command for a new main terminal tab |
+| `theme.skin` | `solid` | solid, transparent, acrylic, glass, or aero |
+| `theme.color` | `graphite` | Built-in set id (`graphite`, `clay`, `cupertino`, `dragon`, `nightfall`, `fjord`, `kiln`, `harbor`, `espresso`) or a custom set id |
+| `bg_type` | `none` | none, desktop, image, color, or gradient |
 | `active_profile` | `Default` | Currently active settings profile |
 | `use_custom_titlebar` | `true` | Use custom titlebar instead of native decorations |
-| `persistMainTabs` | `false` | Restore terminal tabs on next launch |
 | `tabBarPosition` | `standard` | standard, titlebar, or hidden |
 | `panelShell` | (platform default) | Shell used for the CMD panel |
 | `cmdPanelOpen` | `false` | Whether the CMD panel is open on launch |
 
 #### Settings Tabs
 
-- **Startup** — agent command preset (opencode, claude, qwen, kimi, codex, pi, gemini, or custom), default directory, and secondary commands (before/parallel/hidden)
-- **Appearance** — theme mode, background type (image/color/gradient/overlay), CTA button style, opacity, custom titlebar toggle, tab bar position
-- **Keybinds** — interactive rebindable shortcut editor for all actions
-- **Profiles** — create, rename, switch, and delete configuration profiles
-- **History** — session tracking toggle, retention period (7/30/90 days), and clear history
+- **Appearance** — skins, nine built-in colour sets plus custom sets, background type, custom gradients
+- **Sidebar** — file icon style (Mono/Color/Off), saturation, folder icons
+- **Workspace** — save workspace state, cached-workspace limit, keep-loaded mode, custom command buttons
+- **Terminal** — shell, scrollback, font size
+- **Agent** — default agent cards, custom agents, secondary commands, picker behavior
+- **Shortcuts** — filterable rebindable shortcut list
+- **History** — tracking toggle, retention, ranges, and the usage chart
+- **About** — version, update check, and the GitHub link
 
 ### Tech Stack
 
-Rust 1.77.2 • Tauri 2.11.1 • portable-pty • xterm.js • WebGL • Vanilla JavaScript • HTML5 • CSS3 • rfd • image • serde_json
+Rust 1.77.2 • Tauri 2.11.1 • portable-pty • xterm.js • WebGL • TypeScript • Vite • CodeMirror • HTML5 • CSS3 • rfd • image • serde_json
 
 ### Troubleshooting
 

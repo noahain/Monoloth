@@ -7,11 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-02
+
 ### Added
 - Appearance: eight new built-in colour sets — Claude (warm charcoal, clay accent), Apple (Xcode-dark greys, system blue), Dragon (near-black sumi inks), Nightfall (deep blue hour), Fjord (arctic blue-grey), Kiln (warm retro browns), Harbor (deep slate, muted teal), and OLED (true black, warm cream and caramel). Each set owns the full raw palette, so text, fills, lines, and accent states derive automatically.
 - Tab drag: reorder a tab within its strip with a live slot and sliding tabs, insert it into another strip or the empty right side of a bar, drop it on a pane edge to split that pane on that side, or drop it on a sash to divide the two neighbours' combined share into three equal panes (the other panes keep their sizes, and the trio eases into place); the middle of a pane moves the tab into the group. A pane emptied by a drag or a tab close fades and collapses on the closing-split curve before the tree drops it.
 - Splits: same-axis splits join the parent row instead of nesting (saved layouts are flattened on load), closing a split collapses its share so the neighbours animate into the space, and the sash double-click equalises only its two visible neighbours.
-- v3 TypeScript frontend: Vite + TypeScript build, five skins with colour sets, six-tab settings, command palette, multi-workspace tabs with session restore, and a one-time v2 config migration. The v2 frontend (`v2.html`, IIFE modules, `style.css`) is removed.
+- v3 TypeScript frontend: Vite + TypeScript build, five skins with colour sets, eight-tab settings, command palette, multi-workspace tabs with session restore, and a one-time v2 config migration. The v2 frontend (`v2.html`, IIFE modules, `style.css`) is removed.
 - Side Dock: a right-edge dock with two fixed views scoped per terminal tab. **Files** is a lazy tree rooted at the tab's folder (rename/delete via context menu, browsing position and open file remembered per tab) with an inline CodeMirror editor (lazy-loaded) that saves in place and guards unsaved buffers with Save/Discard/Cancel on Back, tab close, back-to-launcher, and titlebar exit. **Git** shows branch with ahead/behind, working-tree changes with diffs, and the recent log (read-only). Toggle with `Ctrl+Shift+B`, the new sidebar button, or the command palette; width and open state persist.
 - Background card in Appearance: None / Desktop wallpaper / Image / Colour / Gradient, with an image picker, opacity slider, an align-to-monitor toggle, and behind/above layer. Alignment paints at monitor size and shifts with the window, so the background reads as a fullscreen wallpaper; it is on by default for Desktop and optional for Image and Gradient. Values persist through the flat `bg_*` config keys.
 - Settings → Appearance: named custom gradients — add, edit, and delete linear (0–360°) or centered radial gradients with 2–6 colors, each with a 0–100% position slider; saving applies the gradient immediately.
@@ -522,7 +524,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Initial release.
 
-[Unreleased]: https://github.com/noahain/Monoloth/compare/v2.3.0...beta
+[Unreleased]: https://github.com/noahain/Monoloth/compare/v3.0.0...beta
+[3.0.0]: https://github.com/noahain/Monoloth/compare/v2.3.0...v3.0.0
 [2.3.0]: https://github.com/noahain/Monoloth/compare/v2.2.7...v2.3.0
 [2.2.7]: https://github.com/noahain/Monoloth/compare/v2.2.6...v2.2.7
 [2.2.6]: https://github.com/noahain/Monoloth/compare/v2.2.5...v2.2.6
