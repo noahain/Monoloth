@@ -1177,6 +1177,11 @@
     font-size: var(--fs-md);
 }
 
+.surface .CodeMirror-scrollbar-filler,
+.surface .CodeMirror-gutter-filler {
+    background-color: transparent;
+}
+
 .surface .CodeMirror-gutters {
     background: transparent;
     border-right: 1px solid var(--line-faint);
