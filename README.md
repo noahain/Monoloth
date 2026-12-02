@@ -1,5 +1,6 @@
 <div align="center">
   <img src="assets/banner.png" alt="Monoloth" width="60%" />
+  <br />
 
   <p><strong>Agent-agnostic desktop shell for CLI coding tools</strong></p>
 
