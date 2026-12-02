@@ -4,13 +4,28 @@ declare global {
   interface Window {
     __monolithGuardPrefs?: {
       confirmDirtyClose?: boolean;
-      confirmSplitClose?: boolean;
       confirmAgentClose?: boolean;
     };
     __monolithAgentSettings?: {
       default?: string;
       custom?: Array<{ name: string; command: string }>;
       pickOnNewTab?: boolean;
+    };
+    __monolithSidebarSettings?: {
+      fileIcons?: 'mono' | 'color' | 'off';
+      iconSaturation?: number;
+      folderIcons?: boolean;
+    };
+    __monolithWorkspaceSettings?: {
+      saveState?: boolean;
+      cacheLimit?: number;
+      keepLoaded?: 'off' | 'dynamic' | 'on';
+      customButtons?: Array<{ name: string; command: string }>;
+    };
+    __monolithTerminalSettings?: {
+      shell?: string;
+      scrollback?: number;
+      fontSize?: number;
     };
     MonolothTooltip?: { init(): void; scan(container: Element): void };
     MonolothUpdater?: { init(): void; checkFromFooter(): void };

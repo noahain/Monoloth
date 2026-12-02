@@ -28,7 +28,7 @@
     right: 0;
     bottom: 0;
     width: 1px;
-    background: var(--skin-edge);
+    background: transparent;
     pointer-events: none;
 }
 
@@ -45,7 +45,7 @@
 }
 
 .group__bar {
-    background-color: var(--sidebar-bg);
+    background-color: transparent;
     background-image: var(--skin-chrome-texture), var(--skin-chrome-sheen);
 }
 
@@ -130,7 +130,7 @@ dialog.palette {
     --surface-canvas: transparent;
     --chrome-bg: transparent;
     --sidebar-bg: color-mix(in srgb, var(--c-canvas) 62%, transparent);
-    --stage-bg: transparent;
+    --stage-bg: var(--sidebar-bg);
     --surface-pane: color-mix(in srgb, var(--c-pane) 68%, transparent);
     --surface-raised: color-mix(in srgb, var(--c-raised) 68%, transparent);
     --surface-overlay: color-mix(in srgb, var(--c-overlay) 94%, transparent);
@@ -149,7 +149,7 @@ dialog.palette {
     --skin-edge: color-mix(in srgb, var(--c-ink) 8%, transparent);
     --skin-highlight: transparent;
     --skin-glow: transparent;
-    --skin-panel-shadow: inset 0 0 0 1px var(--skin-edge);
+    --skin-panel-shadow: none;
     --skin-chrome-shadow: none;
     --skin-text-halo: none;
     --skin-button-sheen: none;
@@ -170,7 +170,7 @@ dialog.palette {
     --surface-canvas: color-mix(in srgb, var(--c-canvas) 12%, transparent);
     --chrome-bg: transparent;
     --sidebar-bg: color-mix(in srgb, var(--c-canvas) 62%, transparent);
-    --stage-bg: transparent;
+    --stage-bg: var(--sidebar-bg);
     --surface-pane: color-mix(in srgb, var(--c-pane) 65%, transparent);
     --surface-raised: color-mix(in srgb, var(--c-raised) 72%, transparent);
     --surface-overlay: color-mix(in srgb, var(--c-overlay) 96%, transparent);
@@ -192,7 +192,7 @@ dialog.palette {
     --skin-edge: color-mix(in srgb, var(--c-ink) 9%, transparent);
     --skin-highlight: color-mix(in srgb, var(--c-ink) 12%, transparent);
     --skin-glow: transparent;
-    --skin-panel-shadow: inset 0 0 0 1px var(--skin-edge), 0 8px 24px rgb(0 0 0 / 0.18);
+    --skin-panel-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
     --skin-chrome-shadow: none;
     --skin-text-halo: none;
     --skin-button-sheen: none;
@@ -214,7 +214,7 @@ dialog.palette {
     --surface-canvas: hsl(from var(--c-accent) h calc(s * 1.4) calc(l * 0.8) / 0.12);
     --chrome-bg: transparent;
     --sidebar-bg: hsl(from var(--c-accent) h calc(s * 1.6) calc(l * 1.15) / 0.58);
-    --stage-bg: transparent;
+    --stage-bg: var(--sidebar-bg);
     --surface-pane: color-mix(in srgb, var(--c-pane) 70%, transparent);
     --surface-raised: color-mix(in srgb, var(--c-raised) 76%, transparent);
     --surface-overlay: hsl(from var(--c-accent) h calc(s * 1.6) calc(l * 0.74) / 0.9);
@@ -259,7 +259,6 @@ dialog.palette {
     --skin-panel-shadow:
         inset 0 0 0 1px var(--skin-highlight),
         inset 0 0 26px color-mix(in srgb, white 10%, transparent),
-        0 0 0 1px var(--skin-edge),
         0 8px 24px rgb(0 0 0 / 0.22);
     --skin-chrome-shadow: none;
     --skin-text-halo:
@@ -310,12 +309,12 @@ dialog.palette {
     --surface-canvas: color-mix(in srgb, var(--c-canvas) 8%, transparent);
     --chrome-bg: transparent;
     --sidebar-bg: color-mix(in srgb, var(--c-ink) 6%, transparent);
-    --stage-bg: transparent;
+    --stage-bg: var(--sidebar-bg);
     --surface-pane: color-mix(in srgb, var(--c-pane) 55%, transparent);
     --surface-raised: color-mix(in srgb, var(--c-raised) 52%, transparent);
     --surface-overlay: color-mix(in srgb, var(--c-ink) 14%, transparent);
     --surface-bg: color-mix(in srgb, var(--c-ink) 14%, transparent);
-    --menu-bg: color-mix(in srgb, var(--c-ink) 14%, transparent);
+    --menu-bg: color-mix(in srgb, var(--c-ink) 20%, transparent);
     --surface-line: color-mix(in srgb, var(--c-ink) 14%, transparent);
     --menu-line: color-mix(in srgb, var(--c-ink) 14%, transparent);
     --surface-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
@@ -338,7 +337,7 @@ dialog.palette {
     --skin-edge: color-mix(in srgb, var(--c-ink) 8%, transparent);
     --skin-highlight: color-mix(in srgb, var(--c-ink) 12%, transparent);
     --skin-glow: transparent;
-    --skin-panel-shadow: inset 0 0 0 1px var(--skin-edge);
+    --skin-panel-shadow: none;
     --skin-chrome-shadow: none;
     --skin-text-halo: none;
     --skin-button-sheen: none;
@@ -393,10 +392,6 @@ dialog.palette {
 
 [data-skin="aero"] .app-trail > .icon-btn:hover {
     color: var(--fg);
-}
-
-[data-skin="aero"] .tab-indicator {
-    border-color: hsl(from var(--c-accent) h calc(s * 1.4) 55% / 0.3);
 }
 
 [data-skin="aero"] .window-controls {

@@ -1,17 +1,6 @@
 import { normalizeSizes, type SerializedNode, type SerializedTab } from './groups';
 import { surfaces } from './surfaces';
 
-declare global {
-  interface Window {
-    __monolithTerminalSettings?: {
-      shell?: string;
-      scrollback?: number;
-      fontSize?: number;
-      restore?: boolean;
-    };
-  }
-}
-
 export const SESSION_VERSION = 1;
 
 export interface SerializedWorkspace {
@@ -39,11 +28,6 @@ export interface PreparedSession {
 
 export interface SessionIo {
   pathExists(path: string): Promise<boolean>;
-}
-
-export interface SessionUiState {
-  tabCloseButtons?: boolean;
-  workspaces?: Record<string, unknown>;
 }
 
 export interface SessionWriterDeps {
@@ -81,13 +65,6 @@ function sanitizeTab(raw: unknown, knownTypes: Set<string>): SerializedTab | nul
   if (type === 'diff' || type === 'browser') return null;
   if (!knownTypes.has(type)) return null;
   if (type === 'file' && typeof record.path !== 'string') return null;
-  if (
-    typeof window !== 'undefined' &&
-    window.__monolithTerminalSettings?.restore === false &&
-    (type === 'terminal' || type === 'agent')
-  ) {
-    return null;
-  }
 
   const tab: SerializedTab = { id, type, pinned: true };
   if (typeof record.agent === 'string') tab.agent = record.agent;
@@ -198,6 +175,22 @@ function filePaths(node: SerializedNode): string[] {
   return node.children.flatMap((child) => filePaths(child));
 }
 
+export function limitPreparedWorkspaces(
+  workspaces: PreparedWorkspace[],
+  active: string,
+  limit: number
+): PreparedWorkspace[] {
+  if (workspaces.length <= limit) return workspaces;
+
+  const keep = new Set<string>();
+  if (workspaces.some((workspace) => workspace.id === active)) keep.add(active);
+  for (let index = workspaces.length - 1; index >= 0 && keep.size < limit; index -= 1) {
+    const workspace = workspaces[index];
+    if (workspace) keep.add(workspace.id);
+  }
+  return workspaces.filter((workspace) => keep.has(workspace.id));
+}
+
 export async function prepareSession(
   raw: unknown,
   io: SessionIo,
@@ -262,12 +255,6 @@ export function createSessionWriter(deps: SessionWriterDeps): SessionWriter {
   }
 
   return { schedule, flush };
-}
-
-export function applyUiFlags(raw: unknown): void {
-  const record = asRecord(raw);
-  const enabled = record?.tabCloseButtons !== false;
-  document.body.classList.toggle('tab-close-hidden', !enabled);
 }
 
 export function startSession(deps: {

@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createSessionWriter, prepareSession, sanitizeSession } from './session';
+import {
+  createSessionWriter,
+  limitPreparedWorkspaces,
+  prepareSession,
+  sanitizeSession,
+  type PreparedWorkspace
+} from './session';
 
 const known = new Set(['terminal', 'agent', 'file']);
 
@@ -72,6 +78,33 @@ describe('session schema', () => {
       expect(layout.sizes).toHaveLength(2);
       expect(layout.sizes.reduce((sum, size) => sum + size, 0)).toBeCloseTo(1);
     }
+  });
+});
+
+describe('workspace cache limit', () => {
+  const workspace = (id: string): PreparedWorkspace => ({
+    id,
+    root: `C:\\${id}`,
+    activeGroup: 'g1',
+    layout: { kind: 'group', id: 'g1', activeTab: null, tabs: [] },
+    missing: false
+  });
+
+  it('keeps the active workspace and the most recent others', () => {
+    const workspaces = ['w1', 'w2', 'w3', 'w4', 'w5'].map(workspace);
+    expect(limitPreparedWorkspaces(workspaces, 'w2', 3).map((entry) => entry.id))
+      .toEqual(['w2', 'w4', 'w5']);
+  });
+
+  it('keeps the most recent when the active is already among them', () => {
+    const workspaces = ['w1', 'w2', 'w3', 'w4', 'w5'].map(workspace);
+    expect(limitPreparedWorkspaces(workspaces, 'w5', 3).map((entry) => entry.id))
+      .toEqual(['w3', 'w4', 'w5']);
+  });
+
+  it('leaves a list that fits untouched', () => {
+    const workspaces = ['w1', 'w2'].map(workspace);
+    expect(limitPreparedWorkspaces(workspaces, 'w1', 10)).toHaveLength(2);
   });
 });
 

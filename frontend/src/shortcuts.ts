@@ -1,38 +1,48 @@
+export type ActionGroup = 'General' | 'Tabs' | 'Splits' | 'Sidebar' | 'Workspace';
+
 export interface Action {
   id: string;
   label: string;
   keys: string;
+  group: ActionGroup;
 }
 
 export const ACTIONS: readonly Action[] = [
-  { id: 'palette', label: 'Command palette', keys: 'Ctrl+P' },
-  { id: 'settings', label: 'Settings', keys: 'Ctrl+,' },
-  { id: 'split_right', label: 'Split right', keys: 'Ctrl+\\' },
-  { id: 'split_down', label: 'Split down', keys: 'Ctrl+Shift+\\' },
-  { id: 'quick_shell', label: 'Quick shell', keys: 'Ctrl+Alt+T' },
-  { id: 'new_terminal_tab', label: 'New terminal tab', keys: 'Ctrl+Shift+T' },
-  { id: 'new_agent_tab', label: 'New agent tab', keys: 'Ctrl+T' },
-  { id: 'new_file', label: 'New file', keys: 'Ctrl+N' },
-  { id: 'new_folder', label: 'New folder', keys: 'Ctrl+Shift+N' },
-  { id: 'filter_files', label: 'Filter files', keys: 'Ctrl+Shift+F' },
-  { id: 'close_tab', label: 'Close tab', keys: 'Ctrl+W' },
-  { id: 'close_group', label: 'Close group', keys: 'Ctrl+Alt+W' },
-  { id: 'pin_tab', label: 'Pin tab', keys: 'Alt+P' },
-  { id: 'reload_surface', label: 'Reload surface', keys: 'Ctrl+R' },
-  { id: 'toggle_sidebar', label: 'Toggle sidebar', keys: 'Ctrl+Shift+B' },
-  { id: 'sidebar_files', label: 'Sidebar: Files', keys: 'Ctrl+Shift+E' },
-  { id: 'sidebar_git', label: 'Sidebar: Git', keys: 'Ctrl+Shift+G' },
-  { id: 'next_tab', label: 'Next tab', keys: 'Ctrl+Tab' },
-  { id: 'prev_tab', label: 'Previous tab', keys: 'Ctrl+Shift+Tab' },
-  { id: 'move_tab_left', label: 'Move tab left', keys: 'Ctrl+Shift+PageUp' },
-  { id: 'move_tab_right', label: 'Move tab right', keys: 'Ctrl+Shift+PageDown' },
-  { id: 'move_tab_prev_group', label: 'Move tab to previous group', keys: 'Ctrl+Alt+Left' },
-  { id: 'move_tab_next_group', label: 'Move tab to next group', keys: 'Ctrl+Alt+Right' },
-  { id: 'workspace_menu', label: 'Workspace menu', keys: 'Alt+W' },
-  { id: 'prev_workspace', label: 'Previous workspace', keys: 'Ctrl+Alt+PageUp' },
-  { id: 'next_workspace', label: 'Next workspace', keys: 'Ctrl+Alt+PageDown' },
-  { id: 'open_folder', label: 'Open folder', keys: 'Ctrl+Shift+O' },
-  { id: 'tab_overflow', label: 'Tab overflow menu', keys: 'Alt+O' }
+  { id: 'palette', label: 'Command palette', keys: 'Ctrl+P', group: 'General' },
+  { id: 'settings', label: 'Settings', keys: 'Ctrl+,', group: 'General' },
+  { id: 'split_right', label: 'Split right', keys: 'Ctrl+\\', group: 'Splits' },
+  { id: 'split_down', label: 'Split down', keys: 'Ctrl+Shift+\\', group: 'Splits' },
+  { id: 'quick_shell', label: 'Quick shell', keys: 'Ctrl+Alt+T', group: 'Splits' },
+  { id: 'close_group', label: 'Close group', keys: 'Ctrl+Alt+W', group: 'Splits' },
+  { id: 'new_terminal_tab', label: 'New terminal tab', keys: 'Ctrl+Shift+T', group: 'Tabs' },
+  { id: 'new_agent_tab', label: 'New agent tab', keys: 'Ctrl+T', group: 'Tabs' },
+  { id: 'close_tab', label: 'Close tab', keys: 'Ctrl+W', group: 'Tabs' },
+  { id: 'pin_tab', label: 'Pin tab', keys: 'Alt+P', group: 'Tabs' },
+  { id: 'reload_surface', label: 'Reload surface', keys: 'Ctrl+R', group: 'Tabs' },
+  { id: 'next_tab', label: 'Next tab', keys: 'Ctrl+Tab', group: 'Tabs' },
+  { id: 'prev_tab', label: 'Previous tab', keys: 'Ctrl+Shift+Tab', group: 'Tabs' },
+  { id: 'move_tab_left', label: 'Move tab left', keys: 'Ctrl+Shift+PageUp', group: 'Tabs' },
+  { id: 'move_tab_right', label: 'Move tab right', keys: 'Ctrl+Shift+PageDown', group: 'Tabs' },
+  { id: 'move_tab_prev_group', label: 'Move tab to previous group', keys: 'Ctrl+Alt+Left', group: 'Tabs' },
+  { id: 'move_tab_next_group', label: 'Move tab to next group', keys: 'Ctrl+Alt+Right', group: 'Tabs' },
+  { id: 'toggle_sidebar', label: 'Toggle sidebar', keys: 'Ctrl+Shift+B', group: 'Sidebar' },
+  { id: 'sidebar_files', label: 'Sidebar: Files', keys: 'Ctrl+Shift+E', group: 'Sidebar' },
+  { id: 'sidebar_git', label: 'Sidebar: Git', keys: 'Ctrl+Shift+G', group: 'Sidebar' },
+  { id: 'new_file', label: 'New file', keys: 'Ctrl+N', group: 'Sidebar' },
+  { id: 'new_folder', label: 'New folder', keys: 'Ctrl+Shift+N', group: 'Sidebar' },
+  { id: 'filter_files', label: 'Filter files', keys: 'Ctrl+Shift+F', group: 'Sidebar' },
+  { id: 'workspace_menu', label: 'Workspace menu', keys: 'Alt+W', group: 'Workspace' },
+  { id: 'prev_workspace', label: 'Previous workspace', keys: 'Ctrl+Alt+PageUp', group: 'Workspace' },
+  { id: 'next_workspace', label: 'Next workspace', keys: 'Ctrl+Alt+PageDown', group: 'Workspace' },
+  { id: 'open_folder', label: 'Open folder', keys: 'Ctrl+Shift+O', group: 'Workspace' }
+];
+
+export const GROUP_ORDER: readonly ActionGroup[] = [
+  'General',
+  'Tabs',
+  'Splits',
+  'Sidebar',
+  'Workspace'
 ];
 
 export const DEFAULTS: Readonly<Record<string, string>> = Object.fromEntries(

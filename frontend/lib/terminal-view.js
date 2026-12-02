@@ -103,10 +103,32 @@
             }
 
             if (opts.sessionId) {
+                // Manual resizes redraw the agent immediately. While a
+                // layout animation runs, hold the PTY resize until it ends
+                // so the agent doesn't repaint mid-animation.
+                var resizeTimer = null;
                 term.onResize(function (e) {
-                    if (window.monolithApi) {
-                        window.monolithApi.resize_terminal(opts.sessionId, e.cols, e.rows).catch(function () {});
+                    if (!window.monolithApi || !e.cols || !e.rows) return;
+                    var cols = e.cols;
+                    var rows = e.rows;
+                    var send = function () {
+                        if (document.body && document.body.classList.contains('is-layout-animating')) {
+                            resizeTimer = setTimeout(send, 100);
+                            return;
+                        }
+                        resizeTimer = null;
+                        window.monolithApi.resize_terminal(opts.sessionId, cols, rows).catch(function () {});
+                    };
+                    if (document.body && document.body.classList.contains('is-layout-animating')) {
+                        if (resizeTimer) clearTimeout(resizeTimer);
+                        resizeTimer = setTimeout(send, 100);
+                        return;
                     }
+                    if (resizeTimer) {
+                        clearTimeout(resizeTimer);
+                        resizeTimer = null;
+                    }
+                    send();
                 });
             }
 

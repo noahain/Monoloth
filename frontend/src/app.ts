@@ -1,10 +1,11 @@
 import './tauri-bridge';
 import { installBackground } from './background';
+import { installContextMenu } from './context-menu';
 import { installDiff } from './diff';
 import { installEditor } from './editor';
 import { migrateTheme } from './migrate';
 import { palette } from './palette';
-import { applyUiFlags, startSession } from './session';
+import { startSession } from './session';
 import { bootstrapSettings, settings } from './settings';
 import { shell } from './shell';
 import { loadOverrides, matches } from './shortcuts';
@@ -50,9 +51,13 @@ async function boot(): Promise<void> {
   const ready = await waitForBridge(BRIDGE_TIMEOUT_MS);
   if (!ready) console.error('[v3] monolithApi bridge unavailable');
 
-  const saved = await readTheme(ready);
+  const [saved, savedWidth] = await Promise.all([
+    readTheme(ready),
+    ready ? window.monolithApi.get_config('sidebar_width') : Promise.resolve(null)
+  ]);
   const migrated = await migrateTheme(saved);
   installTheme().init(migrated);
+  installContextMenu();
 
   const ptyInfo = ready ? await window.monolithApi.get_windows_pty_info() : null;
   if (ptyInfo) window.__monolithWindowsPty = ptyInfo;
@@ -61,7 +66,7 @@ async function boot(): Promise<void> {
   installEditor();
   installDiff();
   await loadOverrides();
-  shell.init();
+  shell.init(savedWidth);
 
   const savedSession = ready ? await window.monolithApi.get_config('session') : null;
   const savedUi = ready ? await window.monolithApi.get_config('ui') : null;
@@ -70,7 +75,6 @@ async function boot(): Promise<void> {
   await workspace.init(savedSession);
   sidebar.applyUi(savedUi);
   sidebar.init();
-  applyUiFlags(savedUi);
   startSession({ workspace, sidebar });
   shell.setCloseGuard(() => workspace.canCloseAll());
   installBackground();

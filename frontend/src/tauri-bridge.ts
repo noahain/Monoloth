@@ -17,6 +17,7 @@ export interface BackgroundConfig {
   gradient: string;
   transparency: number;
   bgLayer: 'behind' | 'above';
+  align: boolean;
   wallpaperUrl: string;
   wallpaperColor: string;
 }
@@ -118,7 +119,8 @@ export interface MonolithApi {
     shell: string | null,
     cols?: number,
     rows?: number,
-    profileName?: string | null
+    profileName?: string | null,
+    agent?: string | null
   ): Promise<ApiResult<{ generation?: number }>>;
   send_input(sessionId: string, data: string): Promise<ApiResult>;
   resize_terminal(sessionId: string, cols: number, rows: number): Promise<ApiResult>;
@@ -202,6 +204,7 @@ const DEFAULT_BACKGROUND: BackgroundConfig = {
   gradient: '',
   transparency: 75,
   bgLayer: 'behind',
+  align: false,
   wallpaperUrl: '',
   wallpaperColor: '#1b1a19'
 };
@@ -219,6 +222,7 @@ function readBackgroundConfig(all: Record<string, unknown>): BackgroundConfig {
     gradient: typeof all.bg_gradient === 'string' ? all.bg_gradient : '',
     transparency: typeof all.bg_transparency === 'number' ? all.bg_transparency : 75,
     bgLayer: all.bg_layer === 'above' || all.bg_layer === 'overlay' ? 'above' : 'behind',
+    align: typeof all.bg_align === 'boolean' ? all.bg_align : all.bg_type === 'desktop',
     wallpaperUrl: '',
     wallpaperColor: '#1b1a19'
   };
@@ -309,12 +313,13 @@ const api: MonolithApi = {
     return callApi('execute_background', { command, cwd });
   },
 
-  start_terminal(sessionId, dir, recordHistory, shell, cols = 80, rows = 24, profileName = null) {
+  start_terminal(sessionId, dir, recordHistory, shell, cols = 80, rows = 24, profileName = null, agent = null) {
     const args: Record<string, unknown> = {
       sessionId,
       directory: dir,
       recordHistory,
       shell,
+      agent,
       cols,
       rows
     };

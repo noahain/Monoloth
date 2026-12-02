@@ -172,6 +172,7 @@ impl WindowStateHandler {
         self.history.session_end_all_main_tabs();
         self.history.session_end_by_id("panel");
         self.history.session_end_all_panel_tabs();
+        self.history.session_end_all();
         self.pty.terminate_all();
     }
 }

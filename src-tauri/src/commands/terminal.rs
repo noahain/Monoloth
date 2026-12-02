@@ -7,10 +7,6 @@ use tauri::State;
 
 use super::{expand_env_vars, shell_command};
 
-fn is_main_tab_session(session_id: &str) -> bool {
-    session_id.starts_with("main-tab-")
-}
-
 fn is_panel_session(session_id: &str) -> bool {
     session_id.starts_with("panel-") || session_id == "panel"
 }
@@ -79,6 +75,50 @@ fn resolve_executable(startup: &StartupCommand) -> Result<(String, Vec<String>),
     }
 }
 
+/// v3 agent tabs carry the command configured for that agent. Bare names go
+/// through preset resolution (PATH/shell probes); anything with arguments or a
+/// path separator is a custom command line.
+fn agent_startup_command(agent: &str) -> StartupCommand {
+    let command = agent.trim().to_string();
+    let custom = command.chars().any(char::is_whitespace)
+        || command.contains('/')
+        || command.contains('\\');
+    StartupCommand {
+        command,
+        cmd_type: if custom { "custom".to_string() } else { "preset".to_string() },
+    }
+}
+
+fn spawn_agent_session(
+    pty: &PtyManager,
+    config: &AppConfig,
+    history: &HistoryManager,
+    session_id: &str,
+    directory: &str,
+    agent: &str,
+    cols: u16,
+    rows: u16,
+    record: bool,
+    panel_shell: &str,
+) -> Result<u64, String> {
+    let plan = build_secondary_plan(config, panel_shell);
+    run_before_commands(&plan.before, directory);
+
+    let startup = agent_startup_command(agent);
+    let (cmd, args) = resolve_executable(&startup)?;
+    let args_str: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+    let generation = pty.spawn(session_id, &cmd, &args_str, directory, cols, rows)?;
+
+    if should_record_history(session_id, record) {
+        let active_profile = resolve_active_profile(config, None);
+        log_terminal_start(history, session_id, &active_profile, &startup.command, directory);
+    }
+
+    run_post_commands(&plan, pty, directory, cols, rows, panel_shell, session_id);
+
+    Ok(generation)
+}
+
 fn push_secondary_entry(
     cmd_obj: &serde_json::Map<String, Value>,
     idx: usize,
@@ -87,27 +127,40 @@ fn push_secondary_entry(
     parallel: &mut Vec<(usize, String)>,
     hidden: &mut Vec<(usize, String)>,
 ) {
-    if cmd_obj.get("enabled").and_then(|v| v.as_bool()) != Some(true) {
+    if cmd_obj.get("enabled").and_then(|v| v.as_bool()) == Some(false) {
         return;
     }
     let cmd_str = match cmd_obj.get("command").and_then(|v| v.as_str()) {
-        Some(s) => s.to_string(),
-        None => return,
+        Some(s) if !s.trim().is_empty() => s.to_string(),
+        _ => return,
     };
-    match cmd_obj.get("mode").and_then(|v| v.as_str()) {
-        Some("before") => before.push((cmd_str, panel_shell.to_string())),
-        Some("parallel") => parallel.push((idx, cmd_str)),
-        Some("hidden") => hidden.push((idx, cmd_str)),
-        _ => {}
+    let mode = cmd_obj.get("mode").and_then(|v| v.as_str()).unwrap_or("parallel");
+    if mode == "before" {
+        before.push((cmd_str, panel_shell.to_string()));
+        return;
+    }
+
+    let headless = cmd_obj
+        .get("hidden")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(mode == "hidden");
+    if headless {
+        hidden.push((idx, cmd_str));
+    } else {
+        parallel.push((idx, cmd_str));
     }
 }
 
-fn build_secondary_plan(config: &AppConfig, session_id: &str, panel_shell: &str) -> SecondaryPlan {
-    let secondary = if session_id == "main" {
-        config.get("secondary_commands")
-    } else {
-        Value::Null
-    };
+fn secondary_commands(config: &AppConfig) -> Value {
+    let terminal = config.get("terminal");
+    if let Some(commands) = terminal.get("secondaryCommands") {
+        return commands.clone();
+    }
+    config.get("secondary_commands")
+}
+
+fn build_secondary_plan(config: &AppConfig, panel_shell: &str) -> SecondaryPlan {
+    let secondary = secondary_commands(config);
     let mut before: Vec<(String, String)> = Vec::new();
     let mut parallel: Vec<(usize, String)> = Vec::new();
     let mut hidden: Vec<(usize, String)> = Vec::new();
@@ -134,10 +187,14 @@ fn spawn_parallel_entries(
     pty: &PtyManager,
     cwd: &str,
     panel_shell: &str,
+    session_id: &str,
 ) {
     for (idx, cmd_str) in parallel {
         match run_parallel_command(cmd_str.clone(), cwd.to_string(), panel_shell) {
-            Ok(child) => pty.track_parallel_child(format!("parallel-main-{}", idx), child),
+            Ok(child) => pty.track_parallel_child(
+                format!("parallel-{}-{}", session_id, idx),
+                child,
+            ),
             Err(e) => warn!("Parallel command failed: {}", e),
         }
     }
@@ -150,9 +207,10 @@ fn spawn_hidden_entries(
     cols: u16,
     rows: u16,
     panel_shell: &str,
+    session_id: &str,
 ) {
     for (idx, cmd_str) in hidden {
-        let hidden_sid = format!("hidden-{}", idx);
+        let hidden_sid = format!("hidden-{}-{}", session_id, idx);
         match resolve_hidden_command(panel_shell, cmd_str) {
             Ok((exe, args)) => {
                 let args_ref: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
@@ -172,23 +230,28 @@ fn run_post_commands(
     cols: u16,
     rows: u16,
     panel_shell: &str,
+    session_id: &str,
 ) {
     if plan.parallel.is_empty() && plan.hidden.is_empty() {
         return;
     }
-    pty.kill_all_parallel();
-    pty.terminate_by_prefix("hidden-");
-    spawn_parallel_entries(&plan.parallel, pty, cwd, panel_shell);
-    spawn_hidden_entries(&plan.hidden, pty, cwd, cols, rows, panel_shell);
+    pty.kill_parallel_by_prefix(&format!("parallel-{}-", session_id));
+    pty.terminate_by_prefix(&format!("hidden-{}-", session_id));
+    spawn_parallel_entries(&plan.parallel, pty, cwd, panel_shell, session_id);
+    spawn_hidden_entries(&plan.hidden, pty, cwd, cols, rows, panel_shell, session_id);
 }
 
 fn history_tool_label(startup_command: &str) -> String {
     let trimmed = startup_command.trim();
     if trimmed.is_empty() {
-        "unknown".to_string()
-    } else {
-        trimmed.to_string()
+        return "shell".to_string();
     }
+    if !trimmed.chars().any(char::is_whitespace) && (trimmed.contains('/') || trimmed.contains('\\')) {
+        if let Some(name) = std::path::Path::new(trimmed).file_name().and_then(|name| name.to_str()) {
+            return name.to_string();
+        }
+    }
+    trimmed.to_string()
 }
 
 fn log_terminal_start(
@@ -199,11 +262,7 @@ fn log_terminal_start(
     directory: &str,
 ) {
     let display_command = history_tool_label(startup_command);
-    if is_main_tab_session(session_id) {
-        history.session_start_with_id(session_id, active_profile, &display_command, directory);
-    } else {
-        history.session_start(active_profile, &display_command, directory);
-    }
+    history.session_start_with_id(session_id, active_profile, &display_command, directory);
 }
 
 fn resolve_preset_with_cache(
@@ -241,6 +300,7 @@ pub fn start_terminal(
     directory: String,
     record_history: Option<bool>,
     shell: Option<String>,
+    agent: Option<String>,
     cols: u16,
     rows: u16,
     profile_name: Option<String>,
@@ -248,6 +308,7 @@ pub fn start_terminal(
     let record = record_history.unwrap_or(true);
     let is_panel = is_panel_session(&session_id);
     let directory = expand_env_vars(&directory);
+    let panel_shell = config.get("panelShell").as_str().unwrap_or("cmd").to_string();
 
     if is_panel {
         return spawn_panel_session(
@@ -257,19 +318,32 @@ pub fn start_terminal(
 
     // v3 terminal surfaces ask for a plain shell; v2 main tabs pass None and
     // keep the configured startup command.
-    if shell.is_some() {
-        return spawn_panel_session(
-            &pty, &session_id, &directory, shell.as_deref(), cols, rows,
+    if let Some(shell_name) = shell.as_deref() {
+        let generation = spawn_panel_session(
+            &pty, &session_id, &directory, Some(shell_name), cols, rows,
+        )?;
+        if should_record_history(&session_id, record) {
+            let active_profile = resolve_active_profile(&config, profile_name.as_deref());
+            log_terminal_start(&history, &session_id, &active_profile, shell_name, &directory);
+        }
+        return Ok(generation);
+    }
+
+    // v3 agent tabs name the agent they want; a plain shell-less spawn keeps
+    // the v2 startup command for anything that doesn't.
+    if let Some(agent) = agent.as_deref().map(str::trim).filter(|agent| !agent.is_empty()) {
+        return spawn_agent_session(
+            &pty, &config, &history, &session_id, &directory, agent, cols, rows, record,
+            &panel_shell,
         );
     }
 
     let startup = resolve_startup_command(&config, profile_name.as_deref());
     let active_profile = resolve_active_profile(&config, profile_name.as_deref());
-    let panel_shell = config.get("panelShell").as_str().unwrap_or("cmd").to_string();
 
     let (cmd, args, used_cache) = resolve_preset_with_cache(&config, &startup)?;
 
-    let plan = build_secondary_plan(&config, &session_id, &panel_shell);
+    let plan = build_secondary_plan(&config, &panel_shell);
     run_before_commands(&plan.before, &directory);
 
     let args_str: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
@@ -295,7 +369,7 @@ pub fn start_terminal(
         );
     }
 
-    run_post_commands(&plan, &pty, &directory, cols, rows, &panel_shell);
+    run_post_commands(&plan, &pty, &directory, cols, rows, &panel_shell, &session_id);
 
     Ok(gen)
 }
@@ -365,17 +439,36 @@ pub fn run_parallel_command(
 
 /// Resolve the executable + args for the secondary CMD panel.
 ///
-/// On Windows the frontend offers cmd / powershell. On Unix those executables
-/// don't exist, so we ignore the requested shell and launch the user's login
-/// shell (`$SHELL`), falling back to bash then sh.
+/// On Windows the frontend offers cmd / powershell. On Unix the requested
+/// shell is resolved when it exists; otherwise launch the user's login shell
+/// (`$SHELL`), falling back to bash then sh.
 fn resolve_panel_shell(requested: Option<&str>) -> Result<(String, Vec<String>), String> {
-    if cfg!(windows) {
+    #[cfg(windows)]
+    {
         let shell_exe = match requested.unwrap_or("cmd") {
             "powershell" | "pwsh" => "powershell",
             _ => "cmd",
         };
         resolve_command(shell_exe)
-    } else {
+    }
+
+    #[cfg(not(windows))]
+    {
+        let requested = requested.map(str::trim).filter(|value| !value.is_empty());
+        if let Some(value) = requested {
+            let resolved = if value.contains('/') {
+                if std::path::Path::new(value).exists() {
+                    Some((value.to_string(), vec![]))
+                } else {
+                    None
+                }
+            } else {
+                find_unix_preset(value).ok()
+            };
+            if let Some(resolved) = resolved {
+                return Ok(resolved);
+            }
+        }
         let shell = std::env::var("SHELL")
             .ok()
             .filter(|s| !s.trim().is_empty())
@@ -805,22 +898,18 @@ mod tests {
     }
 
     #[test]
-    fn is_main_tab_session_detected_by_prefix() {
-        assert!(is_main_tab_session("main-tab-1"));
-        assert!(is_main_tab_session("main-tab-42"));
-        assert!(!is_main_tab_session("main"));
-        assert!(!is_main_tab_session("panel-tab-1"));
-        assert!(!is_main_tab_session("panel"));
-        assert!(!is_main_tab_session(""));
+    fn agent_startup_keeps_bare_commands_as_presets() {
+        let startup = agent_startup_command(" claude ");
+        assert_eq!(startup.command, "claude");
+        assert_eq!(startup.cmd_type, "preset");
     }
 
     #[test]
-    fn retire_guard_accepts_main_tab_prefix() {
-        // The guard in retire_panel_tab must accept both panel-tab- and main-tab- prefixes.
-        // We verify via the is_main_tab_session helper + a check that main-tab is not panel-tab.
-        assert!(is_main_tab_session("main-tab-1"));
-        assert!("main-tab-1".starts_with("main-tab-"));
-        assert!(!"main-tab-1".starts_with("panel-tab-"));
+    fn agent_startup_treats_command_lines_as_custom() {
+        let with_args = agent_startup_command("aider --model gpt");
+        assert_eq!(with_args.cmd_type, "custom");
+        let with_path = agent_startup_command("C:\\tools\\agent.exe");
+        assert_eq!(with_path.cmd_type, "custom");
     }
 
     #[test]
@@ -837,12 +926,6 @@ mod tests {
         assert!(!"panel".starts_with("panel-"));
         assert!(!"main".starts_with("panel-"));
         assert!(!"main-tab-1".starts_with("panel-"));
-    }
-
-    #[test]
-    fn terminate_routes_main_tab_to_session_end_by_id() {
-        assert!(is_main_tab_session("main-tab-1"));
-        assert!(!is_main_tab_session("main"));
     }
 
     #[test]
@@ -1240,6 +1323,7 @@ mod tests {
         assert_eq!(history_tool_label("claude"), "claude");
         assert_eq!(history_tool_label("opencode"), "opencode");
         assert_eq!(history_tool_label("my-agent --flag"), "my-agent --flag");
-        assert_eq!(history_tool_label("  "), "unknown");
+        assert_eq!(history_tool_label("/bin/zsh"), "zsh");
+        assert_eq!(history_tool_label("  "), "shell");
     }
 }

@@ -97,7 +97,17 @@ describe('theme engine', () => {
     const h2 = createHarness();
     h2.theme.init(saved);
     expect(h2.theme.getState().color).toBe(result.set?.id);
-    expect(h2.theme.getColorSets()).toHaveLength(2);
+    expect(h2.theme.getColorSets().some((set) => set.id === result.set?.id)).toBe(true);
+  });
+
+  it('ships built-in colour sets with unique ids and names', () => {
+    const h = createHarness();
+    h.theme.init(null);
+    const sets = h.theme.getColorSets();
+
+    expect(sets.length).toBeGreaterThan(1);
+    expect(new Set(sets.map((set) => set.id)).size).toBe(sets.length);
+    expect(new Set(sets.map((set) => set.name.toLowerCase())).size).toBe(sets.length);
   });
 
   it('rejects a duplicate name', () => {

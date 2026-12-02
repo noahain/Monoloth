@@ -1,4 +1,6 @@
+import { showContextMenu, type ContextMenuItem } from './context-menu';
 import { surfaces, type SurfaceInstance, type SurfaceTab } from './surfaces';
+import { workspace } from './workspace';
 
 function row(line: string): HTMLElement {
   const element = document.createElement('div');
@@ -32,6 +34,75 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
   code.className = 'code diff-code';
   root.appendChild(code);
   host.appendChild(root);
+
+  root.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    const groups = workspace.activeGroups();
+    const groupId = root.closest<HTMLElement>('.group')?.dataset.group ?? '';
+    const filePath = tab.path ?? '';
+    const items: ContextMenuItem[][] = [];
+
+    if (filePath) {
+      items.push([{
+        label: 'Open file',
+        icon: 'i-file',
+        run: () => {
+          const currentGroups = workspace.activeGroups();
+          const existing = currentGroups?.tabs().find((entry) => entry.type === 'file' && entry.path === filePath);
+          if (existing) {
+            currentGroups?.focusTab(existing.id);
+            return;
+          }
+          currentGroups?.openTab(null, {
+            type: 'file',
+            path: filePath,
+            root: tab.root ?? '',
+            pinned: true
+          });
+        }
+      }]);
+    }
+
+    const actions: ContextMenuItem[] = [];
+    if (groupId) {
+      actions.push({
+        label: 'Close tab',
+        icon: 'i-x',
+        danger: true,
+        run: () => { void groups?.closeTab(groupId, tab.id); }
+      });
+      actions.push({
+        label: 'Split right',
+        icon: 'i-split',
+        disabled: !groups,
+        run: () => { groups?.splitWithTab(groupId, tab.id, 'row'); }
+      });
+      actions.push({
+        label: 'Split down',
+        icon: 'i-split-down',
+        disabled: !groups,
+        run: () => { groups?.splitWithTab(groupId, tab.id, 'column'); }
+      });
+    }
+    if (actions.length > 0) items.push(actions);
+
+    if (filePath) {
+      items.push([
+        {
+          label: 'Copy path',
+          icon: 'i-copy',
+          run: () => { void navigator.clipboard.writeText(filePath); }
+        },
+        {
+          label: 'Reveal in Explorer',
+          icon: 'i-external',
+          run: () => { void window.monolithApi.open_in_explorer(filePath); }
+        }
+      ]);
+    }
+
+    showContextMenu(event, items, { footer: filePath });
+  });
 
   void window.monolithApi.run_git(tab.root ?? '', ['diff', '--', tab.path ?? ''])
     .then((result) => {

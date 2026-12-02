@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  ACTIONS,
+  GROUP_ORDER,
   applyOverrides,
   binding,
   canonical,
@@ -38,5 +40,9 @@ describe('shortcut registry', () => {
     applyOverrides({ palette: 'Ctrl+Shift+P', nope: 'Ctrl+Z', settings: 4 });
     expect(binding('palette')).toBe('Ctrl+Shift+P');
     expect(binding('settings')).toBe('Ctrl+,');
+  });
+
+  it('assigns every action to a known group', () => {
+    for (const action of ACTIONS) expect(GROUP_ORDER).toContain(action.group);
   });
 });

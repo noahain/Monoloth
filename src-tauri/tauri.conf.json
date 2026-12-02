@@ -29,6 +29,7 @@
         "minHeight": 500,
         "visible": false,
         "decorations": false,
+        "dragDropEnabled": false,
         "backgroundColor": "#1b1a19"
       }
     ],

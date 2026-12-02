@@ -28,6 +28,11 @@ pub fn validate_background_entry(key: &str, value: &Value) -> Result<(), String>
                 return Err(format!("Invalid bg_layer: {}", v));
             }
         }
+        "bg_align" => {
+            if value.as_bool().is_none() {
+                return Err("bg_align must be a boolean".into());
+            }
+        }
         "bg_transparency" => {
             let n = value.as_f64().ok_or("bg_transparency must be a number")?;
             if n.is_nan() || n < 0.0 || n > 100.0 {
@@ -93,6 +98,7 @@ pub fn set_background_config(
     theme_mode: Option<String>,
     cta_button_style: Option<String>,
     bg_layer: Option<String>,
+    bg_align: Option<bool>,
     profile_name: Option<String>,
 ) -> Result<(), String> {
     let mut entries: Map<String, Value> = Map::new();
@@ -109,6 +115,7 @@ pub fn set_background_config(
     if let Some(v) = theme_mode { entries.insert("theme_mode".into(), Value::String(v)); }
     if let Some(v) = cta_button_style { entries.insert("cta_button_style".into(), Value::String(v)); }
     if let Some(v) = bg_layer { entries.insert("bg_layer".into(), Value::String(v)); }
+    if let Some(v) = bg_align { entries.insert("bg_align".into(), Value::Bool(v)); }
 
     for (key, value) in &entries {
         validate_background_entry(key, value)?;
@@ -190,6 +197,18 @@ mod tests {
     #[test]
     fn test_validate_bg_layer_invalid() {
         assert!(validate_background_entry("bg_layer", &Value::String("front".into())).is_err());
+    }
+
+    #[test]
+    fn test_validate_bg_align_valid() {
+        assert!(validate_background_entry("bg_align", &Value::Bool(true)).is_ok());
+        assert!(validate_background_entry("bg_align", &Value::Bool(false)).is_ok());
+    }
+
+    #[test]
+    fn test_validate_bg_align_invalid() {
+        assert!(validate_background_entry("bg_align", &Value::String("true".into())).is_err());
+        assert!(validate_background_entry("bg_align", &Value::Number(1.into())).is_err());
     }
 
     #[test]

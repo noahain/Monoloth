@@ -64,6 +64,15 @@
     --accent-cyan: var(--c-accent-cyan);
     --accent-purple: var(--c-accent-purple);
 
+    /* ---------- syntax (editor + diff) ---------- */
+    --syntax-keyword: color-mix(in srgb, var(--accent-purple) 72%, var(--fg-strong));
+    --syntax-function: color-mix(in srgb, var(--accent-blue) 72%, var(--fg-strong));
+    --syntax-type: color-mix(in srgb, var(--accent-cyan) 72%, var(--fg-strong));
+    --syntax-string: color-mix(in srgb, var(--accent-green) 72%, var(--fg-strong));
+    --syntax-number: color-mix(in srgb, var(--accent-warning) 72%, var(--fg-strong));
+    --syntax-tag: color-mix(in srgb, var(--accent-red) 72%, var(--fg-strong));
+    --syntax-comment: color-mix(in srgb, var(--fg-body) 85%, transparent);
+
     /* ---------- focus ---------- */
     --focus-ring: var(--accent-text);
     --focus-ring-offset: 1px;
@@ -180,6 +189,7 @@
     --w-toast: 320px;
     --w-trail: 197px;
     --w-preview: 420px;
+    --h-chart: 120px;
     --w-caret: 7px;
     --w-scrollbar: 8px;
     --dot: 4px;

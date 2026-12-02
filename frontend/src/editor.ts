@@ -1,9 +1,15 @@
+import { showContextMenu, type ContextMenuItem } from './context-menu';
 import { showChoice, showConfirm } from './dialog';
 import { surfaces, type SurfaceInstance, type SurfaceTab } from './surfaces';
+import { show as showToast } from './toast';
+import { workspace } from './workspace';
 
 interface CodeMirrorEditor {
   getValue(): string;
   setValue(value: string): void;
+  getSelection(): string;
+  replaceSelection(text: string): void;
+  execCommand(command: string): void;
   on(event: 'change', handler: () => void): void;
   setOption(name: string, value: unknown): void;
   refresh(): void;
@@ -91,9 +97,129 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
   root.appendChild(code);
   host.appendChild(root);
 
-  const path = tab.path ?? '';
+  let path = tab.path ?? '';
   const state: EditorState = { cm: null, saved: '', dirty: false };
   editors.set(tab.id, state);
+
+  function openTextMenu(event: MouseEvent): void {
+    const cm = state.cm;
+    if (!cm) return;
+    const selection = cm.getSelection();
+
+    const items: ContextMenuItem[] = [
+      {
+        label: 'Cut',
+        shortcut: 'Ctrl+X',
+        disabled: selection.length === 0,
+        run: () => {
+          const current = state.cm;
+          if (!current) return;
+          const text = current.getSelection();
+          if (!text) return;
+          void navigator.clipboard.writeText(text).then(() => {
+            current.replaceSelection('');
+            current.focus();
+          }).catch(() => showToast('Could not cut'));
+        }
+      },
+      {
+        label: 'Copy',
+        shortcut: 'Ctrl+C',
+        disabled: selection.length === 0,
+        run: () => {
+          state.cm?.focus();
+          void navigator.clipboard.writeText(selection).catch(() => showToast('Could not copy'));
+        }
+      },
+      {
+        label: 'Paste',
+        shortcut: 'Ctrl+V',
+        run: () => {
+          void navigator.clipboard.readText().then((text) => {
+            state.cm?.replaceSelection(text);
+            state.cm?.focus();
+          }).catch(() => showToast('Could not read the clipboard'));
+        }
+      },
+      {
+        label: 'Select all',
+        shortcut: 'Ctrl+A',
+        run: () => {
+          state.cm?.execCommand('selectAll');
+          state.cm?.focus();
+        }
+      }
+    ];
+
+    showContextMenu(event, [items]);
+  }
+
+  function openPaneMenu(event: MouseEvent): void {
+    const groups = workspace.activeGroups();
+    const groupId = root.closest<HTMLElement>('.group')?.dataset.group ?? '';
+    const items: ContextMenuItem[][] = [];
+
+    if (state.dirty) {
+      items.push([{
+        label: 'Save',
+        shortcut: 'Ctrl+S',
+        run: () => { void save(); }
+      }]);
+    }
+    items.push([{
+      label: 'Reload from disk',
+      icon: 'i-refresh',
+      run: () => { void reload(); }
+    }]);
+
+    const actions: ContextMenuItem[] = [];
+    if (groupId) {
+      actions.push({
+        label: 'Close tab',
+        icon: 'i-x',
+        danger: true,
+        run: () => { void groups?.closeTab(groupId, tab.id); }
+      });
+      actions.push({
+        label: 'Split right',
+        icon: 'i-split',
+        disabled: !groups,
+        run: () => { groups?.splitWithTab(groupId, tab.id, 'row'); }
+      });
+      actions.push({
+        label: 'Split down',
+        icon: 'i-split-down',
+        disabled: !groups,
+        run: () => { groups?.splitWithTab(groupId, tab.id, 'column'); }
+      });
+    }
+    if (actions.length > 0) items.push(actions);
+
+    if (path) {
+      items.push([
+        {
+          label: 'Copy path',
+          icon: 'i-copy',
+          run: () => { void navigator.clipboard.writeText(path); }
+        },
+        {
+          label: 'Reveal in Explorer',
+          icon: 'i-external',
+          run: () => { void window.monolithApi.open_in_explorer(path); }
+        }
+      ]);
+    }
+
+    showContextMenu(event, items, { footer: path });
+  }
+
+  root.addEventListener('contextmenu', (event) => {
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+    event.preventDefault();
+    if (target.closest('.CodeMirror')) openTextMenu(event);
+    else openPaneMenu(event);
+  });
 
   function markDirty(): void {
     if (!state.cm) return;
@@ -176,6 +302,10 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     },
     fit(): void {
       state.cm?.refresh();
+    },
+    retarget(nextPath: string): void {
+      path = nextPath;
+      tab.path = nextPath;
     },
     dispose(): void {
       editors.delete(tab.id);

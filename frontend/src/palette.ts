@@ -1,4 +1,3 @@
-import { defaultAgent } from './groups';
 import { settings } from './settings';
 import { binding, matches } from './shortcuts';
 import { sidebar } from './sidebar';
@@ -45,7 +44,8 @@ function actionRows(): PaletteRow[] {
   };
 
   add('new-agent', 'New agent tab', binding('new_agent_tab'), () => {
-    groups()?.openTab(null, { type: 'agent', agent: defaultAgent(), cwd: workspace.activeRoot() });
+    const groupsApi = groups();
+    if (groupsApi) groupsApi.chooseAgent(groupsApi.activeGroupId());
   });
   add('new-terminal', 'New terminal tab', binding('new_terminal_tab'), () => {
     groups()?.openTab(null, { type: 'terminal', cwd: workspace.activeRoot() });

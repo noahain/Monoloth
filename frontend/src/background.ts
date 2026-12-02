@@ -1,10 +1,10 @@
 import type { BackgroundConfig, MonitorInfo, TauriWindowApi } from './tauri-bridge';
 
 let current: BackgroundConfig | null = null;
-let wallpaperImage: HTMLImageElement | null = null;
-let wallpaperUrl = '';
-let wallpaperPending = false;
-let wallpaperFrame = 0;
+let paintImage: HTMLImageElement | null = null;
+let paintUrl = '';
+let alignPending = false;
+let alignFrame = 0;
 
 export interface WallpaperGeometry {
   width: number;
@@ -49,6 +49,20 @@ function paint(config: BackgroundConfig): string {
   return 'none';
 }
 
+function canAlign(config: BackgroundConfig): boolean {
+  return config.type === 'desktop' || config.type === 'image' || config.type === 'gradient';
+}
+
+function usesAlignment(config: BackgroundConfig): boolean {
+  return config.align && canAlign(config);
+}
+
+function paintImageUrl(config: BackgroundConfig): string {
+  if (config.type === 'desktop') return config.wallpaperUrl;
+  if (config.type === 'image') return config.imageUrl || config.dataUrl;
+  return '';
+}
+
 function getTauriWindow(): TauriWindowApi | null {
   const tauriWindow = window.__TAURI__?.window;
   if (!tauriWindow?.getCurrentWindow) return null;
@@ -68,112 +82,131 @@ function overlayOpacity(config: BackgroundConfig): string {
 function applyGeometry(geometry: WallpaperGeometry): void {
   const overlay = document.getElementById('bg-overlay');
   if (!overlay) return;
-  overlay.style.backgroundSize = `${geometry.width}px ${geometry.height}px`;
-  overlay.style.backgroundPosition = `${geometry.x}px ${geometry.y}px`;
+  const size = `${geometry.width}px ${geometry.height}px`;
+  const position = `${geometry.x}px ${geometry.y}px`;
+  overlay.style.backgroundSize = size;
+  overlay.style.backgroundPosition = position;
+  document.body.style.setProperty('--bg-size', size);
+  document.body.style.setProperty('--bg-position', position);
 }
 
-function paintWallpaperFromScreen(): void {
-  if (!wallpaperImage) return;
-  applyGeometry(
-    computeWallpaperGeometry(
-      {
-        size: { width: window.screen.width, height: window.screen.height },
-        position: { x: 0, y: 0 },
-        scaleFactor: 1
-      },
-      { x: window.screenX, y: window.screenY },
-      { width: wallpaperImage.naturalWidth, height: wallpaperImage.naturalHeight }
-    )
+function applyAlignedGeometry(monitor: MonitorInfo, position: { x: number; y: number }): void {
+  if (!current || !usesAlignment(current)) return;
+  const natural = current.type === 'gradient'
+    ? { width: monitor.size.width, height: monitor.size.height }
+    : paintImage
+      ? { width: paintImage.naturalWidth, height: paintImage.naturalHeight }
+      : null;
+  if (!natural) return;
+  applyGeometry(computeWallpaperGeometry(monitor, position, natural));
+}
+
+function paintAlignedFromScreen(): void {
+  if (!current || !usesAlignment(current)) return;
+  applyAlignedGeometry(
+    {
+      size: { width: window.screen.width, height: window.screen.height },
+      position: { x: 0, y: 0 },
+      scaleFactor: 1
+    },
+    { x: window.screenX, y: window.screenY }
   );
 }
 
-function applyWallpaperPosition(): void {
-  if (wallpaperPending || current?.type !== 'desktop') return;
-  wallpaperPending = true;
+function applyAlignedPosition(): void {
+  if (alignPending || !current || !usesAlignment(current)) return;
+  alignPending = true;
 
   const tauriWindow = getTauriWindow();
   if (!tauriWindow) {
-    wallpaperPending = false;
-    paintWallpaperFromScreen();
+    alignPending = false;
+    paintAlignedFromScreen();
     return;
   }
 
   Promise.all([tauriWindow.outerPosition(), getCurrentMonitor()])
     .then(([position, monitor]) => {
       if (!monitor) {
-        paintWallpaperFromScreen();
+        paintAlignedFromScreen();
         return;
       }
-      if (!current || current.type !== 'desktop' || !wallpaperImage) return;
-      applyGeometry(
-        computeWallpaperGeometry(monitor, position, {
-          width: wallpaperImage.naturalWidth,
-          height: wallpaperImage.naturalHeight
-        })
-      );
+      applyAlignedGeometry(monitor, position);
     })
-    .catch(paintWallpaperFromScreen)
+    .catch(paintAlignedFromScreen)
     .finally(() => {
-      wallpaperPending = false;
+      alignPending = false;
     });
 }
 
-function queueWallpaperPosition(): void {
-  if (wallpaperFrame) return;
-  wallpaperFrame = window.requestAnimationFrame(() => {
-    wallpaperFrame = 0;
-    applyWallpaperPosition();
+function queueAlignedPosition(): void {
+  if (alignFrame) return;
+  alignFrame = window.requestAnimationFrame(() => {
+    alignFrame = 0;
+    applyAlignedPosition();
   });
 }
 
-function loadWallpaperImage(url: string): void {
+function loadPaintImage(url: string): void {
   if (!url) {
-    wallpaperImage = null;
-    wallpaperUrl = '';
+    paintImage = null;
+    paintUrl = '';
     return;
   }
-  if (wallpaperUrl === url) return;
-  wallpaperUrl = url;
+  if (paintUrl === url) return;
+  paintUrl = url;
+  paintImage = null;
 
   const image = new Image();
   image.onload = () => {
-    if (current?.type !== 'desktop' || wallpaperUrl !== url) return;
-    wallpaperImage = image;
-    queueWallpaperPosition();
+    if (paintUrl !== url) return;
+    paintImage = image;
+    if (current && usesAlignment(current)) queueAlignedPosition();
   };
   image.src = url;
 }
 
-function wireWallpaperTracking(): void {
-  window.addEventListener('resize', queueWallpaperPosition);
+function wireAlignmentTracking(): void {
+  window.addEventListener('resize', queueAlignedPosition);
 
   const tauriWindow = getTauriWindow();
   if (!tauriWindow) return;
-  void tauriWindow.onMoved(queueWallpaperPosition).catch(() => {});
+  void tauriWindow.onMoved(queueAlignedPosition).catch(() => {});
   if (tauriWindow.onResized) {
-    void tauriWindow.onResized(queueWallpaperPosition).catch(() => {});
+    void tauriWindow.onResized(queueAlignedPosition).catch(() => {});
   }
 }
 
+function abovePaint(config: BackgroundConfig): string {
+  if (config.type === 'desktop') {
+    return config.wallpaperUrl ? `url("${config.wallpaperUrl.replace(/"/g, '\\"')}")` : 'none';
+  }
+  return paint(config);
+}
+
 function applyAbove(config: BackgroundConfig): void {
-  document.querySelectorAll<HTMLElement>('.group__host.has-bg-above').forEach((host) => {
-    host.classList.remove('has-bg-above');
-    host.style.removeProperty('--bg-paint');
-    host.style.removeProperty('--bg-color');
-    host.style.removeProperty('--bg-opacity');
-  });
+  const body = document.body;
+  const enabled = config.bgLayer === 'above' && config.type !== 'none';
+  body.dataset.bgLayer = enabled ? 'above' : 'behind';
 
-  if (config.bgLayer !== 'above' || config.type === 'none' || config.type === 'desktop') return;
+  if (!enabled) {
+    body.style.removeProperty('--bg-paint');
+    body.style.removeProperty('--bg-color');
+    body.style.removeProperty('--bg-opacity');
+    body.style.removeProperty('--bg-size');
+    body.style.removeProperty('--bg-position');
+    return;
+  }
 
-  const host = document.querySelector<HTMLElement>(
-    '.workspace-host:not([hidden]) .group.is-active .group__host'
-  );
-  if (!host) return;
-
-  host.classList.add('has-bg-above');
-  host.style.setProperty('--bg-paint', paint(config));
-  host.style.setProperty('--bg-color', config.type === 'color' ? config.color : 'transparent');
-  host.style.setProperty('--bg-opacity', overlayOpacity(config));
+  const color = config.type === 'color'
+    ? config.color
+    : config.type === 'desktop' ? config.wallpaperColor : 'transparent';
+  body.style.setProperty('--bg-paint', abovePaint(config));
+  body.style.setProperty('--bg-color', color);
+  body.style.setProperty('--bg-opacity', overlayOpacity(config));
+  if (!usesAlignment(config)) {
+    body.style.removeProperty('--bg-size');
+    body.style.removeProperty('--bg-position');
+  }
 }
 
 function apply(config: BackgroundConfig): void {
@@ -193,8 +226,9 @@ function apply(config: BackgroundConfig): void {
       overlay.style.backgroundColor = config.wallpaperColor || '#1b1a19';
       if (config.wallpaperUrl) {
         overlay.style.backgroundImage = `url("${config.wallpaperUrl.replace(/"/g, '\\"')}")`;
-        loadWallpaperImage(config.wallpaperUrl);
-        queueWallpaperPosition();
+        loadPaintImage(config.wallpaperUrl);
+      } else {
+        loadPaintImage('');
       }
       overlay.style.opacity = overlayOpacity(config);
     } else if (config.type === 'color') {
@@ -203,9 +237,15 @@ function apply(config: BackgroundConfig): void {
     } else if (config.type === 'image' || config.type === 'gradient') {
       overlay.style.backgroundImage = paint(config);
       overlay.style.opacity = overlayOpacity(config);
+      if (config.type === 'image') {
+        loadPaintImage(paintImageUrl(config));
+      }
     }
   }
 
+  if (usesAlignment(config)) {
+    queueAlignedPosition();
+  }
   applyAbove(config);
 }
 
@@ -216,10 +256,5 @@ export function refreshBackground(): void {
 
 export function installBackground(): void {
   refreshBackground();
-  wireWallpaperTracking();
-  for (const type of ['monolith:workspaceactivate', 'monolith:workspacechange']) {
-    window.addEventListener(type, () => {
-      if (current) applyAbove(current);
-    });
-  }
+  wireAlignmentTracking();
 }

@@ -106,6 +106,54 @@ const BUILTIN_COLORS: readonly BuiltinColorSet[] = [
     name: 'Graphite',
     tag: 'Built-in',
     swatches: ['#1b1a19', '#202020', '#746e87', '#ffffff']
+  },
+  {
+    id: 'clay',
+    name: 'Claude',
+    tag: 'Built-in',
+    swatches: ['#262624', '#2b2b28', '#d97757', '#f5f4ee']
+  },
+  {
+    id: 'cupertino',
+    name: 'Apple',
+    tag: 'Built-in',
+    swatches: ['#1e1e22', '#232327', '#0a84ff', '#e6e6ea']
+  },
+  {
+    id: 'dragon',
+    name: 'Dragon',
+    tag: 'Built-in',
+    swatches: ['#181616', '#1d1c19', '#8ba4b0', '#c5c9c5']
+  },
+  {
+    id: 'nightfall',
+    name: 'Nightfall',
+    tag: 'Built-in',
+    swatches: ['#1a1b26', '#1f2335', '#7aa2f7', '#c0caf5']
+  },
+  {
+    id: 'fjord',
+    name: 'Fjord',
+    tag: 'Built-in',
+    swatches: ['#2e3440', '#343b47', '#88c0d0', '#e5e9f0']
+  },
+  {
+    id: 'kiln',
+    name: 'Kiln',
+    tag: 'Built-in',
+    swatches: ['#282828', '#32302f', '#fe8019', '#ebdbb2']
+  },
+  {
+    id: 'harbor',
+    name: 'Harbor',
+    tag: 'Built-in',
+    swatches: ['#162025', '#1b272d', '#6aa9ad', '#d3e0e4']
+  },
+  {
+    id: 'espresso',
+    name: 'OLED',
+    tag: 'Built-in',
+    swatches: ['#000000', '#0b0907', '#c99a6a', '#efe4d2']
   }
 ];
 

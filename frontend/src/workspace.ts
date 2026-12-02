@@ -7,10 +7,11 @@ import {
   serialize,
   type GroupsApi,
   type LayoutNode,
+  type SerializedNode,
   type SerializedTab,
   type Tab
 } from './groups';
-import { prepareSession, type PreparedWorkspace, type SessionPayload } from './session';
+import { limitPreparedWorkspaces, prepareSession, type PreparedWorkspace, type SessionPayload } from './session';
 import { shell } from './shell';
 import { matches } from './shortcuts';
 import { surfaces } from './surfaces';
@@ -24,7 +25,22 @@ export interface Workspace {
   groups: GroupsApi | null;
   container: HTMLElement;
   mounted: boolean;
+  lastActive: number;
 }
+
+interface WorkspaceSettings {
+  saveState: boolean;
+  cacheLimit: number;
+  keepLoaded: 'off' | 'dynamic' | 'on';
+}
+
+const DEFAULT_SETTINGS: WorkspaceSettings = {
+  saveState: true,
+  cacheLimit: 20,
+  keepLoaded: 'on'
+};
+
+const UNLOAD_DELAY_MS = 5 * 60 * 1000;
 
 export interface WorkspaceApi {
   init(raw: unknown): Promise<void>;
@@ -38,7 +54,6 @@ export interface WorkspaceApi {
   activeGroups(): GroupsApi | null;
   canCloseAll(): Promise<boolean>;
   serialize(): SessionPayload;
-  setConfirmSplitClose(value: boolean): void;
   prev(): void;
   next(): void;
   handleKeydown(event: KeyboardEvent): boolean;
@@ -46,19 +61,65 @@ export interface WorkspaceApi {
 
 let list: Workspace[] = [];
 let activeId = '';
-let confirmSplitClose = true;
 let stage: HTMLElement | null = null;
+let settings: WorkspaceSettings = { ...DEFAULT_SETTINGS };
+const unloadTimers = new Map<string, number>();
+let sweeping = false;
+let policyQueue: Promise<void> = Promise.resolve();
+
+function queuePolicy(task: () => Promise<void>): void {
+  policyQueue = policyQueue.then(task, task).catch(() => {});
+}
+
+function parseSettings(raw: unknown): WorkspaceSettings {
+  const config = raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? raw as Record<string, unknown>
+    : {};
+  const limit = typeof config.cacheLimit === 'number' && Number.isFinite(config.cacheLimit)
+    ? config.cacheLimit
+    : DEFAULT_SETTINGS.cacheLimit;
+  return {
+    saveState: config.saveState !== false,
+    cacheLimit: Math.min(50, Math.max(1, Math.round(limit))),
+    keepLoaded: config.keepLoaded === 'off' || config.keepLoaded === 'dynamic'
+      ? config.keepLoaded
+      : 'on'
+  };
+}
+
+function clearUnloadTimer(id: string): void {
+  const timer = unloadTimers.get(id);
+  if (timer === undefined) return;
+  window.clearTimeout(timer);
+  unloadTimers.delete(id);
+}
+
+function clearUnloadTimers(): void {
+  for (const timer of unloadTimers.values()) window.clearTimeout(timer);
+  unloadTimers.clear();
+}
+
+function workspaceName(workspace: Workspace): string {
+  return workspace.root.split(/[\\/]/).filter(Boolean).pop() ?? workspace.root;
+}
+
+function loadMode(): WorkspaceSettings['keepLoaded'] {
+  return settings.keepLoaded;
+}
+
+function blankLayout(id: string): SerializedNode {
+  return { kind: 'group', id: `g-blank-${id}`, activeTab: null, tabs: [] };
+}
 
 function emit(type = 'monolith:workspacechange', detail: unknown = activeId): void {
   window.dispatchEvent(new CustomEvent(type, { detail }));
 }
 
+let workspaceCounter = 0;
+
 function nextWorkspaceId(): string {
-  const highest = list.reduce((max, workspace) => {
-    const match = /^w(\d+)$/.exec(workspace.id);
-    return match ? Math.max(max, Number(match[1])) : max;
-  }, 0);
-  return `w${highest + 1}`;
+  workspaceCounter += 1;
+  return `w${workspaceCounter}`;
 }
 
 function rootKey(value: string): string {
@@ -103,7 +164,6 @@ function mount(workspace: Workspace): void {
     activeGroup: workspace.activeGroup,
     deferSurfaces: true,
     defaultCwd: workspace.root,
-    confirmSplitClose,
     onActiveGroupChange: (id) => {
       workspace.activeGroup = id;
     },
@@ -123,8 +183,16 @@ function activate(id: string): void {
   const workspace = list.find((entry) => entry.id === id);
   if (!workspace) return;
 
+  const previous = activeId;
+  const previousWorkspace = list.find((entry) => entry.id === previous);
+  if (previousWorkspace) previousWorkspace.lastActive = Date.now();
   activeId = id;
-  for (const entry of list) entry.container.hidden = entry.id !== id;
+  workspace.lastActive = Date.now();
+
+  if (!workspace.mounted) mount(workspace);
+  for (const entry of list) {
+    if (entry.mounted) entry.container.hidden = entry.id !== id;
+  }
 
   const bar = workspace.container.querySelector<HTMLElement>('.group__bar');
   if (bar) shell.setGroupBar(bar);
@@ -134,8 +202,122 @@ function activate(id: string): void {
     workspace.groups?.focusActive();
   }
 
+  clearUnloadTimer(id);
+  if (previous !== id) queuePolicy(sweepInactive);
+
   emit('monolith:workspaceactivate', id);
   emit();
+}
+
+async function unloadGuard(workspace: Workspace): Promise<boolean> {
+  const tabs = workspace.groups?.tabs() ?? [];
+  const dirty = tabs.filter((tab) => tab.surface?.isDirty?.());
+  const busy = tabs.filter((tab) => tab.surface?.isBusy?.());
+  if (dirty.length === 0 && busy.length === 0) return true;
+
+  const labels = dirty.length > 0 && busy.length > 0
+    ? ['Save and stop all', 'Discard and stop', 'Cancel']
+    : dirty.length > 0
+      ? ['Save all', 'Discard all', 'Cancel']
+      : ['Stop and unload', 'Cancel'];
+  const choice = await showChoice(`Unload ${workspaceName(workspace)}?`, labels);
+  if (choice === labels.length - 1) return false;
+
+  if (choice === 0 && dirty.length > 0) {
+    for (const tab of dirty) {
+      const saved = await tab.surface?.save?.();
+      if (!saved) return false;
+    }
+  }
+  return true;
+}
+
+async function maybeUnload(workspace: Workspace): Promise<void> {
+  if (workspace.id === activeId || !workspace.mounted) return;
+  if (!(await unloadGuard(workspace))) return;
+  if (workspace.id === activeId || !workspace.mounted) return;
+  unload(workspace);
+}
+
+function unload(workspace: Workspace): void {
+  if (!workspace.mounted || workspace.id === activeId) return;
+
+  const layout = workspace.groups?.serialize() ?? serialize(workspace.layout);
+  workspace.layout = restore(layout, (entry) => tabFromSaved(entry, workspace.root));
+  workspace.activeGroup = workspace.groups?.activeGroupId() ?? workspace.activeGroup;
+
+  workspace.groups?.dispose();
+  workspace.container.remove();
+  workspace.groups = null;
+  workspace.container = document.createElement('div');
+  workspace.mounted = false;
+  clearUnloadTimer(workspace.id);
+  emit();
+}
+
+function scheduleUnload(workspace: Workspace): void {
+  if (workspace.id === activeId || !workspace.mounted || unloadTimers.has(workspace.id)) return;
+  const timer = window.setTimeout(() => {
+    unloadTimers.delete(workspace.id);
+    queuePolicy(() => maybeUnload(workspace));
+  }, UNLOAD_DELAY_MS);
+  unloadTimers.set(workspace.id, timer);
+}
+
+async function sweepInactive(): Promise<void> {
+  if (sweeping) return;
+  sweeping = true;
+  try {
+    if (loadMode() === 'on') {
+      clearUnloadTimers();
+      return;
+    }
+
+    for (const workspace of list) {
+      if (loadMode() === 'on') {
+        clearUnloadTimers();
+        return;
+      }
+      if (workspace.id === activeId || !workspace.mounted) {
+        clearUnloadTimer(workspace.id);
+        continue;
+      }
+      if (loadMode() === 'off') await maybeUnload(workspace);
+      else scheduleUnload(workspace);
+    }
+  } finally {
+    sweeping = false;
+  }
+}
+
+function removeWorkspace(workspace: Workspace): void {
+  const index = list.indexOf(workspace);
+  if (index >= 0) list.splice(index, 1);
+  clearUnloadTimer(workspace.id);
+  workspace.groups?.dispose();
+  workspace.container.remove();
+  workspace.groups = null;
+  workspace.mounted = false;
+  emit('monolith:workspaceremove', workspace.id);
+  emit();
+}
+
+async function enforceLimit(): Promise<void> {
+  while (list.length > settings.cacheLimit) {
+    const candidates = list
+      .filter((workspace) => workspace.id !== activeId)
+      .sort((a, b) => a.lastActive - b.lastActive);
+    let removed = false;
+
+    for (const victim of candidates) {
+      if (victim.mounted && !(await unloadGuard(victim))) continue;
+      removeWorkspace(victim);
+      removed = true;
+      break;
+    }
+
+    if (!removed) return;
+  }
 }
 
 async function homeRoot(): Promise<string> {
@@ -166,15 +348,16 @@ async function open(root?: string): Promise<void> {
     activeGroup: '',
     groups: null,
     container: document.createElement('div'),
-    mounted: false
+    mounted: false,
+    lastActive: Date.now()
   };
   workspace.activeGroup = groups(workspace.layout)[0]?.id ?? '';
 
   const info = await window.monolithApi.get_path_info(target);
   workspace.missing = !info.exists;
   list.push(workspace);
-  mount(workspace);
   activate(workspace.id);
+  queuePolicy(enforceLimit);
 
   void window.monolithApi.set_config('last_directory', target);
 }
@@ -212,9 +395,12 @@ async function close(id: string): Promise<boolean> {
   if (!(await guard([workspace]))) return false;
 
   const wasActive = workspace.id === activeId;
+  clearUnloadTimer(workspace.id);
   workspace.groups?.dispose();
   workspace.container.remove();
+  workspace.mounted = false;
   list.splice(index, 1);
+  emit('monolith:workspaceremove', workspace.id);
 
   if (list.length === 0) {
     activeId = '';
@@ -242,7 +428,9 @@ async function relocate(id: string, newRoot: string): Promise<boolean> {
   workspace.root = target;
   workspace.missing = false;
 
-  for (const tab of workspace.groups?.tabs() ?? []) {
+  const tabs = workspace.groups?.tabs()
+    ?? groups(workspace.layout).flatMap((group) => group.tabs);
+  for (const tab of tabs) {
     if (tab.path?.startsWith(oldRoot)) {
       tab.path = target + tab.path.slice(oldRoot.length);
     }
@@ -270,6 +458,14 @@ async function init(raw: unknown): Promise<void> {
     return;
   }
 
+  settings = parseSettings(window.__monolithWorkspaceSettings);
+  window.addEventListener('monolith:workspacesettings', (event) => {
+    const detail = (event as CustomEvent<{ keepLoadedChanged?: boolean; cacheLimitChanged?: boolean }>).detail;
+    settings = parseSettings(window.__monolithWorkspaceSettings);
+    if (detail?.keepLoadedChanged) queuePolicy(sweepInactive);
+    if (detail?.cacheLimitChanged) queuePolicy(enforceLimit);
+  });
+
   const prepared = await prepareSession(raw, {
     pathExists: (path) => window.monolithApi.get_path_info(path).then((info) => info.exists)
   });
@@ -279,8 +475,22 @@ async function init(raw: unknown): Promise<void> {
     return;
   }
 
-  list = prepared.workspaces.map((saved) => savedToWorkspace(saved));
-  for (const workspace of list) mount(workspace);
+  for (const workspace of prepared.workspaces) {
+    const match = /^w(\d+)$/.exec(workspace.id);
+    if (match) workspaceCounter = Math.max(workspaceCounter, Number(match[1]));
+  }
+
+  const selected = limitPreparedWorkspaces(prepared.workspaces, prepared.activeWorkspace, settings.cacheLimit);
+  list = selected.map((saved) => savedToWorkspace(settings.saveState ? saved : {
+    ...saved,
+    layout: blankLayout(saved.id),
+    activeGroup: ''
+  }));
+
+  const now = Date.now();
+  list.forEach((workspace, index) => {
+    workspace.lastActive = now - (list.length - index) * 1000;
+  });
 
   const preferred = list.some((workspace) => workspace.id === prepared.activeWorkspace)
     ? prepared.activeWorkspace
@@ -303,7 +513,8 @@ function savedToWorkspace(saved: PreparedWorkspace): Workspace {
     activeGroup,
     groups: null,
     container: document.createElement('div'),
-    mounted: false
+    mounted: false,
+    lastActive: Date.now()
   };
 }
 
@@ -314,8 +525,12 @@ function serializeAll(): SessionPayload {
     workspaces: list.map((workspace) => ({
       id: workspace.id,
       root: workspace.root,
-      activeGroup: workspace.groups?.activeGroupId() ?? workspace.activeGroup,
-      layout: workspace.groups?.serialize() ?? serialize(workspace.layout)
+      activeGroup: settings.saveState
+        ? (workspace.groups?.activeGroupId() ?? workspace.activeGroup)
+        : '',
+      layout: settings.saveState
+        ? (workspace.groups?.serialize() ?? serialize(workspace.layout))
+        : blankLayout(workspace.id)
     }))
   };
 }
@@ -342,10 +557,6 @@ export const workspace: WorkspaceApi = {
   },
   canCloseAll: () => guard(list),
   serialize: serializeAll,
-  setConfirmSplitClose: (value: boolean) => {
-    confirmSplitClose = value;
-    for (const entry of list) entry.groups?.setConfirmSplitClose(value);
-  },
   prev: () => step(-1),
   next: () => step(1),
   handleKeydown: (event: KeyboardEvent): boolean => {

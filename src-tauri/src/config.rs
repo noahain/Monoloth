@@ -148,6 +148,7 @@ const GLOBAL_KEYS: &[&str] = &[
     "window_maximized", "fp_last_dir_bg_image", "fp_last_dir_choose",
     "use_custom_titlebar", "window_x", "window_y",
     "cmdPanelHeight", "cmdPanelWidth", "panelShell", "cmdPanelOpen", "sidebar_config",
+    "sidebar_width",
     "cmdPanelDock",
     "sideDockOpen", "sideDockWidth",
     "recent_directories", "confirm_dialog_prefs",

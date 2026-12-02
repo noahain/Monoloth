@@ -18,6 +18,7 @@ export interface SurfaceInstance {
   dispose(): void;
   write?(data: string): void;
   reload?(): void;
+  retarget?(path: string): void;
   isDirty?(): boolean;
   isBusy?(): boolean;
   save?(): Promise<boolean>;

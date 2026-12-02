@@ -8,13 +8,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Appearance: eight new built-in colour sets — Claude (warm charcoal, clay accent), Apple (Xcode-dark greys, system blue), Dragon (near-black sumi inks), Nightfall (deep blue hour), Fjord (arctic blue-grey), Kiln (warm retro browns), Harbor (deep slate, muted teal), and OLED (true black, warm cream and caramel). Each set owns the full raw palette, so text, fills, lines, and accent states derive automatically.
+- Tab drag: reorder a tab within its strip with a live slot and sliding tabs, insert it into another strip or the empty right side of a bar, drop it on a pane edge to split that pane on that side, or drop it on a sash to divide the two neighbours' combined share into three equal panes (the other panes keep their sizes, and the trio eases into place); the middle of a pane moves the tab into the group. A pane emptied by a drag or a tab close fades and collapses on the closing-split curve before the tree drops it.
+- Splits: same-axis splits join the parent row instead of nesting (saved layouts are flattened on load), closing a split collapses its share so the neighbours animate into the space, and the sash double-click equalises only its two visible neighbours.
 - v3 TypeScript frontend: Vite + TypeScript build, five skins with colour sets, six-tab settings, command palette, multi-workspace tabs with session restore, and a one-time v2 config migration. The v2 frontend (`v2.html`, IIFE modules, `style.css`) is removed.
 - Side Dock: a right-edge dock with two fixed views scoped per terminal tab. **Files** is a lazy tree rooted at the tab's folder (rename/delete via context menu, browsing position and open file remembered per tab) with an inline CodeMirror editor (lazy-loaded) that saves in place and guards unsaved buffers with Save/Discard/Cancel on Back, tab close, back-to-launcher, and titlebar exit. **Git** shows branch with ahead/behind, working-tree changes with diffs, and the recent log (read-only). Toggle with `Ctrl+Shift+B`, the new sidebar button, or the command palette; width and open state persist.
-- Background card in Appearance: None / Desktop wallpaper / Image / Colour / Gradient, with an image picker, opacity slider, and behind/above layer. The desktop type paints the current wallpaper and tracks the window position across the monitor. Values persist through the flat `bg_*` config keys.
+- Background card in Appearance: None / Desktop wallpaper / Image / Colour / Gradient, with an image picker, opacity slider, an align-to-monitor toggle, and behind/above layer. Alignment paints at monitor size and shifts with the window, so the background reads as a fullscreen wallpaper; it is on by default for Desktop and optional for Image and Gradient. Values persist through the flat `bg_*` config keys.
+- Settings → Appearance: named custom gradients — add, edit, and delete linear (0–360°) or centered radial gradients with 2–6 colors, each with a 0–100% position slider; saving applies the gradient immediately.
 - Balanced Acrylic and Aero transparency so the configured background reads through the work area.
 - Sliding segment indicator in Settings → History for tracking and retention.
+- Settings → Agent: the default is chosen from card rows — the four built-ins (Claude Code, Codex, OpenCode, Cursor) plus custom agents. Custom cards edit inline (name + command) and delete; an Add card creates a draft and opens its editor. The picker toggle now controls the `+` menu — on gives the Agent row a submenu, off makes it launch the default directly.
+- Secondary commands return under Settings → Agent: card rows with a Before/Parallel segmented mode and a Hidden toggle (off opens a console window, on runs headless), applied on every agent launch; parallel and hidden processes are scoped to the launching session and stop with it. Add creates a row in place instead of a separate form.
+- Settings → Terminal: the default shell is a platform-aware toggle — cmd/PowerShell on Windows, System/zsh/bash on macOS, System/bash/zsh/sh on Linux — and new tabs launch the selected shell.
+- Settings → History: range toggle for Week, Month, 3M, Year, Lifetime, with adaptive buckets (daily, weekly, monthly, yearly) and a stacked chart by the top five tools plus Other.
+- Settings → Shortcuts: rebuilt as a filterable, grouped list with an explicit capture state, per-row reset and default label, conflict marking on the offending row, Backspace-to-default, and a confirmed Reset all.
+- Sidebar motion: folders FLIP the rows below into their new slots, revealed children fade in, rows have an instant press state, and Files ↔ Git fades up on switch.
+- Menu motion: the workspace menu and the new-tab menu scale and fade in from their trigger and fade out on dismiss, the Agent submenu grows from its row, and the chip and submenu chevrons rotate with their open state.
+- Sidebar files: extension-aware file marks from Devicon, with Mono / Color / Off in the new Settings → Sidebar tab, plus dedicated icons for package and lock files, Cargo, tsconfig, git files, README, Dockerfile, and common generic types. Color mode has a saturation slider, and a Folder icons switch can drop the folder glyph and leave only the disclosure arrow.
+- Sidebar files: git-ignored files and folders dim (faint label, reduced icon opacity), detected with one batched read-only `git check-ignore` per directory and cached with the tree.
+- Settings → Workspace: a Save workspace state master toggle (tabs, splits, and surfaces together), a 1–50 cached-workspace limit (default 20), and Off / Dynamic 5 min / On keep-loaded modes.
+- Workspace lifecycle: inactive workspaces unload their DOM and PTYs under Off/Dynamic and remount from their saved layout; dirty editors or running agents prompt Save / Discard / Cancel first. The saved pool is LRU-trimmed past the cache limit, the active workspace counts, and the menu lists cached/unloaded workspaces for quick switching.
+- Workspace menu: custom command buttons configured in Settings → Workspace, run hidden in the active workspace root; failures surface as a toast.
+- Right-click menus: the webview menu is suppressed and replaced by context menus for file rows, git changes and history, tabs, group bars, terminal/agent panes, editor/diff panes, text fields, the sidebar, and the titlebar. File rename/delete and git stage/unstage are included; renames retarget open editor tabs and close terminals inside the folder first, while deletes close affected tabs after confirmation.
+
+### Changed
+- Settings → Shortcuts: the per-row reset now sits to the left of the keybinding.
+
+### Removed
+- Settings → Appearance: removed the Tab close buttons and Confirm before closing a split toggles. Tab close actions stay on hover/active, and closing a split with open tabs still confirms.
+- Settings → Terminal: removed the Restore terminal sessions toggle; the Workspace tab's Save workspace state now covers terminal, agent, and file tabs together.
 
 ### Fixed
+- Sidebar files: the first expansion of a folder now loads its children before rebuilding the tree, so the sidebar no longer flashes blank while the directory read is in flight.
+- Sidebar files: the folder chevron now rotates when a folder opens or closes; the tree rebuild previously replaced the row already in its final state, so the arrow snapped.
+- Glass skin: the workspace menu now sits above the app's frost layer, so its backdrop blur covers the sidebar and the menu stays legible instead of rendering almost fully transparent.
+- Background: Above now paints every split pane instead of only the focused one, and uses a fixed-attachment paint so an image or gradient reads continuously across splits; Desktop supports the Above/Behind layer choice.
+- File editor: syntax colours now use the app's `--syntax-*` accent ladder instead of CodeMirror's light default theme, so comments, strings, keywords, and line numbers stay readable on dark panes; the diff viewer shares the same palette.
+- Sidebar: the active file row follows the active tab and clears when the file tab closes or a non-file tab is activated, instead of keeping a stale highlight.
+- Git view: one `git status --porcelain -b` scan and a virtualised change list keep repositories with thousands of changes responsive; refresh keeps the current scroll position.
+- Preview tabs: opening a second unmodified file replaces the preview in the same slot without playing the new-tab animation.
+- File editor: text selection now uses the app's accent tint instead of CodeMirror's light-theme lavender, so selected code keeps its contrast.
+- Settings → About: the "Open GitHub" button no longer renders with a browser anchor underline.
+- History: every terminal and agent tab records its own session and all active sessions are archived on exit, so the usage chart includes plain shells and no longer loses tabs that were open at close.
 - Panels, editors, and action buttons now respect the `hidden` attribute; component display rules no longer force hidden elements visible (the colour editor and its Delete action now appear only when editing).
 - Linux/Wayland: launching no longer crashes with `Gdk-Message: Error 71 (Protocol error) dispatching to Wayland display` on compositors that enforce the Wayland explicit-sync protocol (WebKit #280210, tauri#10702). Monoloth sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` for its own process on Wayland sessions, unless the variable is already set; setting it to `0` keeps the accelerated DMABUF rendering path.
 

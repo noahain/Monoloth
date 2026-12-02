@@ -173,6 +173,21 @@ impl HistoryManager {
         self.session_end_by_prefix("main-tab-");
     }
 
+    pub fn session_end_all(&self) {
+        let mut inner = self.inner.lock();
+        if inner.active_sessions.is_empty() {
+            return;
+        }
+        let keys: Vec<String> = inner.active_sessions.keys().cloned().collect();
+        for key in keys {
+            if let Some(active) = inner.active_sessions.remove(&key) {
+                self.archive_active(&mut inner, active);
+            }
+        }
+        self.purge_inner(&mut inner);
+        save_json(&self.path, &inner.data);
+    }
+
     fn archive_active(&self, inner: &mut HistoryInner, active: ActiveSession) {
         inner.data.sessions.push(SessionEntry {
             profile: active.profile,
@@ -494,6 +509,22 @@ mod tests {
             .filter(|s| s.directory == "/dir-panel-tab-1" && s.end_time.is_some())
             .collect();
         assert!(panel_ended.is_empty(), "panel-tab-* sessions should NOT be ended by session_end_all_main_tabs");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn session_end_all_archives_every_active_session() {
+        let (mgr, dir) = test_mgr();
+        mgr.session_start_with_id("t1", "p", "claude", "/dir-t1");
+        mgr.session_start_with_id("t2", "p", "cmd", "/dir-t2");
+        mgr.session_start_with_id("panel", "p", "cmd", "/dir-panel");
+
+        mgr.session_end_all();
+
+        let data = mgr.get_data();
+        assert_eq!(data.sessions.len(), 3);
+        assert!(data.sessions.iter().all(|session| session.end_time.is_some()));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

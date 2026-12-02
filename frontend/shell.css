@@ -30,10 +30,6 @@
     user-select: none;
 }
 
-.app.is-collapsed .sidebar__acts {
-    display: none;
-}
-
 /* the collapse button detaches from the sidebar and rides in the
    first group's tab bar once the sidebar is gone */
 .collapse-slot {
@@ -92,25 +88,31 @@
 
 .ws {
     position: relative;
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     min-width: 0;
-}
-
-.ws-chip {
     max-width: var(--w-chip-max);
 }
 
 .ws-menu {
-    position: absolute;
-    top: calc(100% + var(--space-xs));
-    left: 0;
+    position: fixed;
     z-index: var(--z-modal);
     width: var(--w-menu);
+    max-height: 70vh;
+    overflow-y: auto;
     padding: var(--space-xs);
     border: 1px solid var(--menu-line);
     border-radius: var(--radius-sm);
     background: var(--menu-bg);
     box-shadow: var(--surface-shadow);
+}
+
+.ws-chip__chev {
+    transform: rotate(90deg);
+    transition: transform var(--dur) var(--ease-out);
+}
+
+.ws-chip[aria-expanded="true"] .ws-chip__chev {
+    transform: rotate(-90deg);
 }
 
 .ws-menu__group {
@@ -144,14 +146,72 @@
     color: var(--fg-strong);
 }
 
+.ws-menu__item:active {
+    background: var(--fill-active);
+}
+
 .ws-menu__item.is-current {
     color: var(--fg-strong);
+}
+
+.ws-menu__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--icon-sm);
+    height: var(--icon-sm);
+    flex: 0 0 auto;
+}
+
+.ws-menu__label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ws-menu__shortcut {
+    margin-left: auto;
+    padding-left: var(--space-sm);
+    font-family: var(--font-mono);
+    font-size: var(--fs-2xs);
+    color: var(--fg-faint);
+}
+
+.ws-menu__item.is-danger {
+    color: var(--accent-red);
+}
+
+.ws-menu__item.is-danger:hover {
+    background: var(--tint-red);
+    color: var(--accent-red);
+}
+
+.ws-menu__item:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.ws-menu__item:disabled:hover {
+    background: transparent;
+    color: var(--fg-body);
+}
+
+.context-menu {
+    width: var(--w-menu-sm);
+    padding: var(--space-xs);
+}
+
+.context-menu:focus {
+    outline: none;
 }
 
 .ws-menu__path {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    padding: 0 var(--space-sm);
     font-family: var(--font-mono);
     font-size: var(--fs-2xs);
     color: var(--fg-faint);
@@ -168,6 +228,14 @@
     align-items: center;
     margin-left: auto;
     color: var(--fg-faint);
+}
+
+.ws-menu__trail .i {
+    transition: transform var(--dur) var(--ease-out);
+}
+
+.ws-menu__item[aria-expanded="true"] .ws-menu__trail .i {
+    transform: rotate(90deg);
 }
 
 .agent-menu__row {
@@ -231,12 +299,13 @@
 .ws-menu.is-leaving,
 .new-menu.is-leaving {
     opacity: 0;
-    transform: translateY(-2px) scale(0.98);
+    transform: translateY(-4px) scale(0.96);
 }
 
 .ws-menu.is-leaving,
 .new-menu.is-leaving {
     transition-duration: var(--dur-exit);
+    pointer-events: none;
 }
 
 /* -------------------------------------------------------------
@@ -255,9 +324,9 @@
 }
 
 .work.is-collapsed .sidebar {
-    opacity: 0;
+    margin-left: calc(-1 * var(--w-sidebar));
     visibility: hidden;
-    transition: opacity var(--dur-fast) var(--ease), visibility 0s linear var(--dur-layout);
+    transition: margin-left var(--dur-layout) var(--ease-in-out), visibility 0s linear var(--dur-layout);
 }
 
 /* -------------------------------------------------------------
@@ -269,11 +338,57 @@
     z-index: var(--z-chrome);
     display: grid;
     grid-template-rows: var(--h-titlebar) 1fr auto;
+    width: var(--w-sidebar);
     min-width: 0;
     min-height: 0;
     overflow: visible;
     background: var(--sidebar-bg);
-    transition: opacity var(--dur-fast) var(--ease), visibility 0s linear 0s;
+    transition: margin-left var(--dur-layout) var(--ease-in-out), width var(--dur-layout) var(--ease-in-out), visibility 0s linear 0s;
+}
+
+.sidebar__resizer {
+    position: absolute;
+    top: 0;
+    right: calc(var(--w-sash) / -2);
+    bottom: 0;
+    z-index: var(--z-chrome);
+    width: var(--w-sash);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: col-resize;
+}
+
+.sidebar__resizer::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    background: transparent;
+}
+
+.sidebar__resizer:hover::after,
+.sidebar__resizer:focus-visible::after {
+    background: var(--line-strong);
+}
+
+.sidebar__resizer:focus-visible {
+    outline: none;
+}
+
+.work.is-collapsed .sidebar__resizer {
+    pointer-events: none;
+}
+
+.work.is-resizing {
+    transition: none;
+    user-select: none;
+}
+
+.work.is-resizing .sidebar {
+    transition: none;
 }
 
 .sidebar__acts {
@@ -295,6 +410,19 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
+    animation: sidebar-view-in var(--dur) var(--ease-out);
+}
+
+@keyframes sidebar-view-in {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
 }
 
 .sidebar__foot {
@@ -321,6 +449,7 @@
 .split {
     display: flex;
     flex: 1 1 0;
+    position: relative;
     gap: var(--space-xs);
     min-width: 0;
     min-height: 0;
@@ -343,12 +472,28 @@
 }
 
 .group__bar {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-xs);
     height: var(--h-titlebar);
     padding: 0 var(--space-xs);
     min-width: 0;
+    transition: padding-left var(--dur-layout) var(--ease-in-out);
+}
+
+/* the detached collapse slot is out of flow; the bar's padding animates
+   the tab strip into place instead of letting it jump */
+.group__bar > .collapse-slot {
+    position: absolute;
+    top: 50%;
+    left: var(--space-xs);
+    z-index: 2;
+    transform: translateY(-50%);
+}
+
+.group__bar.has-collapse-slot {
+    padding-left: calc(var(--space-xs) * 3 + var(--h-control) + 1px);
 }
 
 /* the group under the app trail reserves space for the window controls */
@@ -392,9 +537,38 @@
    drop targets
    ------------------------------------------------------------- */
 
-.is-drop {
-    box-shadow: inset 0 0 0 1px var(--accent);
+/* the pane half (or the whole pane, for a move) that will receive the tab */
+.pane-drop {
+    position: absolute;
+    z-index: var(--z-sticky);
     border-radius: var(--radius-sm);
+    background: var(--tint-accent);
+    pointer-events: none;
+}
+
+.pane-drop[data-zone="left"] {
+    inset: 0 50% 0 0;
+}
+
+.pane-drop[data-zone="right"] {
+    inset: 0 0 0 50%;
+}
+
+.pane-drop[data-zone="top"] {
+    inset: 0 0 50% 0;
+}
+
+.pane-drop[data-zone="bottom"] {
+    inset: 50% 0 0 0;
+}
+
+/* dropping on a sash inserts a pane there; the tint covers its future share */
+.split-drop {
+    position: absolute;
+    z-index: var(--z-sticky);
+    border-radius: var(--radius-sm);
+    background: var(--tint-accent);
+    pointer-events: none;
 }
 
 /* -------------------------------------------------------------
@@ -542,7 +716,7 @@
     width: var(--w-gutter);
     flex: 0 0 auto;
     text-align: right;
-    color: var(--fg-disabled);
+    color: var(--fg-muted);
     user-select: none;
 }
 
@@ -636,23 +810,23 @@
 }
 
 .tok-kw {
-    color: var(--accent-purple);
+    color: var(--syntax-keyword);
 }
 
 .tok-fn {
-    color: var(--accent-blue);
+    color: var(--syntax-function);
 }
 
 .tok-str {
-    color: var(--accent-green);
+    color: var(--syntax-string);
 }
 
 .tok-num {
-    color: var(--accent-warning);
+    color: var(--syntax-number);
 }
 
 .tok-cmt {
-    color: var(--fg-faint);
+    color: var(--syntax-comment);
 }
 
 /* -------------------------------------------------------------
@@ -733,6 +907,10 @@
 
 .git__section {
     padding: var(--space-sm) 0 var(--space-xs);
+}
+
+.git__list {
+    position: relative;
 }
 
 .git__head {
@@ -926,7 +1104,7 @@
     bottom: 0;
     left: 50%;
     width: 1px;
-    background: var(--line-faint);
+    background: transparent;
 }
 
 .sash:hover::after,
@@ -952,9 +1130,6 @@
     height: 1px;
 }
 
-.tabs__overflow {
-    flex: 0 0 auto;
-}
 
 .workspace-host {
     display: flex;
@@ -982,6 +1157,14 @@
     background-color: transparent;
 }
 
+.surface .xterm .xterm-viewport::-webkit-scrollbar {
+    width: 5px;
+}
+
+.surface .xterm .xterm-scrollable-element > .scrollbar.vertical {
+    width: 5px !important;
+}
+
 .surface .CodeMirror {
     height: 100%;
     background: transparent;
@@ -996,15 +1179,93 @@
 }
 
 .surface .CodeMirror-linenumber {
-    color: var(--fg-faint);
+    color: var(--fg-muted);
 }
 
 .surface .CodeMirror-cursor {
     border-left-color: var(--fg-strong);
 }
 
-.surface .CodeMirror-selected {
-    background: color-mix(in srgb, var(--accent) 28%, transparent);
+/* CodeMirror injects its stylesheet after ours; the three-class selector
+   beats its .CodeMirror-focused .CodeMirror-selected light-theme lavender. */
+.surface .CodeMirror .CodeMirror-selected {
+    background: color-mix(in srgb, var(--accent-text) 32%, transparent);
+}
+
+/* CodeMirror ships a light-background default theme (#708 keyword, #a11
+   string, #a50 comment); map every token to the app's readable ladder. */
+.surface .CodeMirror .cm-keyword {
+    color: var(--syntax-keyword);
+}
+
+.surface .CodeMirror .cm-number,
+.surface .CodeMirror .cm-atom,
+.surface .CodeMirror .cm-attribute {
+    color: var(--syntax-number);
+}
+
+.surface .CodeMirror .cm-def,
+.surface .CodeMirror .cm-variable-2,
+.surface .CodeMirror .cm-link,
+.surface .CodeMirror .cm-url {
+    color: var(--syntax-function);
+}
+
+.surface .CodeMirror .cm-variable-3,
+.surface .CodeMirror .cm-type,
+.surface .CodeMirror .cm-builtin {
+    color: var(--syntax-type);
+}
+
+.surface .CodeMirror .cm-string,
+.surface .CodeMirror .cm-string-2 {
+    color: var(--syntax-string);
+}
+
+.surface .CodeMirror .cm-tag,
+.surface .CodeMirror .cm-error,
+.surface .CodeMirror .cm-invalidchar,
+.surface .CodeMirror .CodeMirror-nonmatchingbracket {
+    color: var(--syntax-tag);
+}
+
+.surface .CodeMirror .cm-comment,
+.surface .CodeMirror .cm-meta,
+.surface .CodeMirror .cm-qualifier,
+.surface .CodeMirror .cm-operator,
+.surface .CodeMirror .cm-punctuation,
+.surface .CodeMirror .cm-bracket,
+.surface .CodeMirror .cm-formatting,
+.surface .CodeMirror .cm-hr {
+    color: var(--syntax-comment);
+}
+
+.surface .CodeMirror .cm-header,
+.surface .CodeMirror .cm-strong {
+    color: var(--fg-strong);
+    font-weight: var(--fw-semibold);
+}
+
+.surface .CodeMirror .cm-quote {
+    color: var(--syntax-string);
+    font-style: italic;
+}
+
+.surface .CodeMirror .cm-em {
+    font-style: italic;
+}
+
+.surface .CodeMirror .cm-strikethrough {
+    text-decoration: line-through;
+}
+
+.surface .CodeMirror .cm-link {
+    text-decoration: underline;
+}
+
+.surface .CodeMirror .CodeMirror-matchingbracket {
+    color: var(--syntax-string);
+    outline: 1px solid var(--line-default);
 }
 
 .split__pane {
@@ -1012,6 +1273,21 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
+    transition: flex-grow var(--dur-layout) var(--ease-in-out);
+}
+
+.split.is-resizing .split__pane {
+    transition: none;
+}
+
+.split__pane.is-closing {
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.split__pane.is-closing > .group {
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease-out);
 }
 
 .split__pane > .group,
@@ -1038,7 +1314,7 @@
     position: relative;
 }
 
-.group__host.has-bg-above::before {
+body[data-bg-layer="above"] .group__host::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -1047,21 +1323,52 @@
     opacity: var(--bg-opacity, 1);
     background-image: var(--bg-paint, none);
     background-color: var(--bg-color, transparent);
-    background-size: cover;
-    background-position: center;
+    background-size: var(--bg-size, cover);
+    background-position: var(--bg-position, center);
+    background-attachment: fixed;
     background-repeat: no-repeat;
     mix-blend-mode: lighten;
 }
 
+/* the filter is a collapsing grid row so opening it slides the tree down */
 .sidebar__filter {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+        grid-template-rows var(--dur) var(--ease-in-out),
+        opacity var(--dur-fast) var(--ease),
+        visibility 0s linear var(--dur);
+}
+
+.sidebar__filter.is-open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    transition:
+        grid-template-rows var(--dur-layout) var(--ease-out),
+        opacity var(--dur-fast) var(--ease),
+        visibility 0s;
+}
+
+.sidebar__filter__inner {
+    min-height: 0;
+    overflow: hidden;
+    padding: 0 var(--space-sm);
+    box-shadow: inset 0 -1px 0 transparent;
+    transition:
+        padding var(--dur) var(--ease-in-out),
+        box-shadow var(--dur-fast) var(--ease);
+}
+
+.sidebar__filter.is-open .sidebar__filter__inner {
     padding: var(--space-xs) var(--space-sm);
-    border-bottom: 1px solid var(--line-faint);
+    box-shadow: inset 0 -1px 0 var(--line-faint);
+    transition-duration: var(--dur-layout), var(--dur-fast);
+    transition-timing-function: var(--ease-out), var(--ease);
 }
 
 .sidebar__filter .field {
     width: 100%;
-}
-
-.tab-close-hidden .tab__action {
-    display: none;
 }

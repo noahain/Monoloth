@@ -4,7 +4,8 @@ use std::time::{Duration, Instant};
 
 const ALLOWED: &[&str] = &[
     "status", "log", "diff", "show", "rev-parse",
-    "add", "commit", "push", "init",
+    "check-ignore",
+    "add", "restore", "commit", "push", "init",
 ];
 const STDOUT_CAP: u64 = 1_048_576;
 const STDERR_CAP: u64 = 65_536;
@@ -115,6 +116,54 @@ mod tests {
         let out = run_git(dir.to_string_lossy().into(), vec!["status".into()]).unwrap();
         assert_eq!(out.code, 0);
         assert!(out.stdout.contains("On branch") || out.stdout.contains("No commits"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn accepts_check_ignore() {
+        let dir = temp_repo("ignore");
+        std::fs::write(dir.join(".gitignore"), "ignored.txt\n").unwrap();
+        let out = run_git(
+            dir.to_string_lossy().into(),
+            vec!["check-ignore".into(), "--".into(), "ignored.txt".into()],
+        )
+        .unwrap();
+        assert_eq!(out.code, 0);
+        assert!(out.stdout.contains("ignored.txt"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn accepts_restore_staged() {
+        let dir = temp_repo("restore");
+        let root = dir.to_string_lossy().into_owned();
+        std::fs::write(dir.join("a.txt"), "one").unwrap();
+        run_git(root.clone(), vec!["add".into(), "--".into(), "a.txt".into()]).unwrap();
+
+        let committed = std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "commit",
+                "-qm",
+                "init",
+            ])
+            .current_dir(&dir)
+            .status()
+            .unwrap();
+        assert!(committed.success());
+
+        std::fs::write(dir.join("a.txt"), "two").unwrap();
+        run_git(root.clone(), vec!["add".into(), "--".into(), "a.txt".into()]).unwrap();
+
+        let out = run_git(
+            root,
+            vec!["restore".into(), "--staged".into(), "--".into(), "a.txt".into()],
+        )
+        .unwrap();
+        assert_eq!(out.code, 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

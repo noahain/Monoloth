@@ -30,4 +30,11 @@ describe('sidebar git parsing', () => {
       { x: 'R', y: ' ', path: 'new.ts' }
     ]);
   });
+
+  it('ignores the branch header when status runs with -b', () => {
+    expect(parsePorcelain('## beta...origin/beta [ahead 1]\n M src/a.ts\n?? src/b.ts\n')).toEqual([
+      { x: ' ', y: 'M', path: 'src/a.ts' },
+      { x: '?', y: '?', path: 'src/b.ts' }
+    ]);
+  });
 });

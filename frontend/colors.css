@@ -15,6 +15,12 @@
     --c-fg-faint: color-mix(in srgb, var(--c-ink) 32%, transparent);
     --c-fg-disabled: color-mix(in srgb, var(--c-ink) 20%, transparent);
 
+    --file-react: #61dafb;
+    --file-rust: #ce7a4f;
+    --file-sass: #cd6799;
+    --file-md: #519aba;
+    --file-json: #f4c542;
+
     --c-fill-subtle: color-mix(in srgb, var(--c-ink) 3%, transparent);
     --c-fill: color-mix(in srgb, var(--c-ink) 5%, transparent);
     --c-fill-hover: color-mix(in srgb, var(--c-ink) 8%, transparent);
@@ -91,4 +97,195 @@
     --c-accent-blue-pressed: #6a7f99;
     --c-accent-cyan: #7fa3a3;
     --c-accent-purple: var(--c-accent);
+}
+
+/* -------------------------------------------------------------
+   built-in sets
+   Each set re-declares every raw value, so these blocks stay below
+   the Graphite default and win the cascade. The text ladder, fills,
+   lines, and accent states derive from the raw colours.
+   ------------------------------------------------------------- */
+
+/* Claude — warm charcoal with a clay accent. */
+[data-colors="clay"] {
+    color-scheme: dark;
+
+    --c-ink: #f5f4ee;
+
+    --c-canvas: #262624;
+    --c-pane: #2b2b28;
+    --c-raised: #30302e;
+    --c-overlay: #3a3a36;
+    --c-sunken: #1f1f1d;
+
+    --c-accent: #d97757;
+    --c-accent-green: #8fae8b;
+    --c-accent-red: #d67a6b;
+    --c-accent-warning: #d6a55f;
+    --c-accent-blue: #86a2bd;
+
+    --c-accent-contrast: #141414;
+    --c-shadow-color: rgb(0 0 0 / 0.50);
+    --c-backdrop: rgb(0 0 0 / 0.58);
+}
+
+/* Apple — Xcode dark greys with system blue. */
+[data-colors="cupertino"] {
+    color-scheme: dark;
+
+    --c-ink: #e6e6ea;
+
+    --c-canvas: #1e1e22;
+    --c-pane: #232327;
+    --c-raised: #2a2a2f;
+    --c-overlay: #323237;
+    --c-sunken: #161619;
+
+    --c-accent: #0a84ff;
+    --c-accent-green: #30d158;
+    --c-accent-red: #ff453a;
+    --c-accent-warning: #ff9f0a;
+    --c-accent-blue: #64d2ff;
+
+    --c-accent-contrast: #141414;
+    --c-shadow-color: rgb(0 0 0 / 0.50);
+    --c-backdrop: rgb(0 0 0 / 0.58);
+}
+
+/* Dragon — near-black sumi inks, muted autumn marks. */
+[data-colors="dragon"] {
+    color-scheme: dark;
+
+    --c-ink: #c5c9c5;
+
+    --c-canvas: #181616;
+    --c-pane: #1d1c19;
+    --c-raised: #282727;
+    --c-overlay: #393836;
+    --c-sunken: #0d0c0c;
+
+    --c-accent: #8ba4b0;
+    --c-accent-green: #87a987;
+    --c-accent-red: #c4746e;
+    --c-accent-warning: #c4b28a;
+    --c-accent-blue: #7fb4ca;
+
+    --c-accent-contrast: #141414;
+    --c-shadow-color: rgb(0 0 0 / 0.50);
+    --c-backdrop: rgb(0 0 0 / 0.58);
+}
+
+/* Nightfall — deep blue hour with neon marks. */
+[data-colors="nightfall"] {
+    color-scheme: dark;
+
+    --c-ink: #c0caf5;
+
+    --c-canvas: #1a1b26;
+    --c-pane: #1f2335;
+    --c-raised: #24283b;
+    --c-overlay: #292e42;
+    --c-sunken: #16161e;
+
+    --c-accent: #7aa2f7;
+    --c-accent-green: #9ece6a;
+    --c-accent-red: #f7768e;
+    --c-accent-warning: #e0af68;
+    --c-accent-blue: #7dcfff;
+
+    --c-accent-contrast: #141414;
+    --c-shadow-color: rgb(0 0 0 / 0.50);
+    --c-backdrop: rgb(0 0 0 / 0.58);
+}
+
+/* Fjord — arctic blue-grey, frost accent. */
+[data-colors="fjord"] {
+    color-scheme: dark;
+
+    --c-ink: #e5e9f0;
+
+    --c-canvas: #2e3440;
+    --c-pane: #343b47;
+    --c-raised: #3b4252;
+    --c-overlay: #434c5e;
+    --c-sunken: #242933;
+
+    --c-accent: #88c0d0;
+    --c-accent-green: #a3be8c;
+    --c-accent-red: #bf616a;
+    --c-accent-warning: #ebcb8b;
+    --c-accent-blue: #81a1c1;
+
+    --c-accent-contrast: #141414;
+    --c-shadow-color: rgb(0 0 0 / 0.50);
+    --c-backdrop: rgb(0 0 0 / 0.58);
+}
+
+/* Kiln — warm retro browns and fired orange. */
+[data-colors="kiln"] {
+    color-scheme: dark;
+
+    --c-ink: #ebdbb2;
+
+    --c-canvas: #282828;
+    --c-pane: #32302f;
+    --c-raised: #3c3836;
+    --c-overlay: #504945;
+    --c-sunken: #1d2021;
+
+    --c-accent: #fe8019;
+    --c-accent-green: #b8bb26;
+    --c-accent-red: #fb4934;
+    --c-accent-warning: #fabd2f;
+    --c-accent-blue: #83a598;
+
+    --c-accent-contrast: #141414;
+    --c-shadow-color: rgb(0 0 0 / 0.50);
+    --c-backdrop: rgb(0 0 0 / 0.58);
+}
+
+/* Harbor — deep slate and muted teal. */
+[data-colors="harbor"] {
+    color-scheme: dark;
+
+    --c-ink: #d3e0e4;
+
+    --c-canvas: #162025;
+    --c-pane: #1b272d;
+    --c-raised: #213036;
+    --c-overlay: #2a3a41;
+    --c-sunken: #10171a;
+
+    --c-accent: #6aa9ad;
+    --c-accent-green: #93b98f;
+    --c-accent-red: #c9807e;
+    --c-accent-warning: #cfa96a;
+    --c-accent-blue: #7f9fc4;
+
+    --c-accent-contrast: #141414;
+    --c-shadow-color: rgb(0 0 0 / 0.50);
+    --c-backdrop: rgb(0 0 0 / 0.58);
+}
+
+/* OLED — true black with warm cream and caramel. */
+[data-colors="espresso"] {
+    color-scheme: dark;
+
+    --c-ink: #efe4d2;
+
+    --c-canvas: #000000;
+    --c-pane: #0b0907;
+    --c-raised: #14100c;
+    --c-overlay: #1c1712;
+    --c-sunken: #000000;
+
+    --c-accent: #c99a6a;
+    --c-accent-green: #96b38a;
+    --c-accent-red: #c98276;
+    --c-accent-warning: #d9b26f;
+    --c-accent-blue: #8aa7bf;
+
+    --c-accent-contrast: #141414;
+    --c-shadow-color: rgb(0 0 0 / 0.50);
+    --c-backdrop: rgb(0 0 0 / 0.58);
 }

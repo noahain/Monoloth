@@ -11,7 +11,7 @@ function requireElement<T extends Element>(root: ParentNode, selector: string): 
 
 export function open(
   title: string,
-  body: HTMLElement,
+  body: HTMLElement | null,
   buttons: string[],
   options: DialogOptions = {}
 ): Promise<number | null> {
@@ -24,12 +24,12 @@ export function open(
     dialog.innerHTML =
       '<div class="modal__frame">' +
       '<div class="modal__head"><div class="modal__title"></div></div>' +
-      '<div class="modal__body"><div class="modal__content"></div></div>' +
+      (body ? '<div class="modal__body"><div class="modal__content"></div></div>' : '') +
       '<div class="modal__foot"></div>' +
       '</div>';
 
     requireElement<HTMLElement>(dialog, '.modal__title').textContent = title;
-    requireElement<HTMLElement>(dialog, '.modal__content').appendChild(body);
+    if (body) requireElement<HTMLElement>(dialog, '.modal__content').appendChild(body);
 
     const foot = requireElement<HTMLElement>(dialog, '.modal__foot');
     buttons.forEach((label, index) => {
@@ -68,19 +68,23 @@ export function showConfirm(title: string, message: string): Promise<boolean> {
   );
 }
 
-export function showPrompt(title: string, placeholder = ''): Promise<string | null> {
+export function showPrompt(title: string, placeholder = '', value = ''): Promise<string | null> {
   return new Promise((resolve) => {
     const field = document.createElement('input');
     field.className = 'field';
     field.placeholder = placeholder;
+    field.value = value;
 
     void open(title, field, ['OK', 'Cancel'], { defaultIndex: 0, cancelValue: null }).then((index) => {
       resolve(index === 0 ? field.value : null);
     });
-    requestAnimationFrame(() => field.focus());
+    requestAnimationFrame(() => {
+      field.focus();
+      if (value) field.select();
+    });
   });
 }
 
 export function showChoice(title: string, buttons: string[]): Promise<number> {
-  return open(title, paragraph(''), buttons).then((index) => index ?? buttons.length - 1);
+  return open(title, null, buttons).then((index) => index ?? buttons.length - 1);
 }

@@ -252,6 +252,9 @@ impl PtyManager {
             let _ = s.read_thread.take();
         }
 
+        self.kill_parallel_by_prefix(&format!("parallel-{}-", session_id));
+        self.terminate_by_prefix(&format!("hidden-{}-", session_id));
+
         if session_id == "main" {
             self.kill_all_parallel();
         }
@@ -268,6 +271,20 @@ impl PtyManager {
         let mut map = self.parallel_children.lock();
         for (_, mut child) in map.drain() {
             let _ = child.kill();
+        }
+    }
+
+    pub fn kill_parallel_by_prefix(&self, prefix: &str) {
+        let mut map = self.parallel_children.lock();
+        let keys: Vec<String> = map
+            .keys()
+            .filter(|key| key.starts_with(prefix))
+            .cloned()
+            .collect();
+        for key in keys {
+            if let Some(mut child) = map.remove(&key) {
+                let _ = child.kill();
+            }
         }
     }
 

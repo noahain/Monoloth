@@ -1,12 +1,18 @@
+import { showContextMenu } from './context-menu';
 import { showChoice } from './dialog';
 import { surfaces, type SurfaceDefinition, type SurfaceInstance, type SurfaceTab } from './surfaces';
 import { show as showToast } from './toast';
+import { workspace } from './workspace';
 
 interface XTermLike {
   write(data: string): void;
   writeln(data: string): void;
   focus(): void;
   dispose(): void;
+  getSelection(): string;
+  selectAll(): void;
+  clear(): void;
+  paste(data: string): void;
 }
 
 interface TerminalRefs {
@@ -22,6 +28,7 @@ interface TerminalViewOptions {
   scrollback?: number;
   theme: Record<string, string>;
   startLabel: string;
+  contextMenuHandler?(event: MouseEvent): void;
   startPty(cols: number, rows: number): Promise<unknown>;
   onTermCreated(refs: TerminalRefs): void;
   onPtyResult(result: { success?: boolean }): void;
@@ -59,8 +66,8 @@ function preferredShell(): Promise<string> {
 function shellFor(tab: SurfaceTab): Promise<string | null> {
   if (tab.type !== 'terminal') return Promise.resolve(null);
   if (tab.shell) return Promise.resolve(tab.shell);
-  const configured = window.__monolithTerminalSettings?.shell;
-  if (configured) return Promise.resolve(configured);
+  const settings = window.__monolithTerminalSettings;
+  if (settings) return Promise.resolve(settings.shell ?? '');
   return preferredShell();
 }
 
@@ -108,6 +115,91 @@ function resolveCwd(tab: SurfaceTab): Promise<string> {
     if (info.exists) return cwd;
     return fallback;
   }).catch(() => fallback);
+}
+
+interface TerminalMenuContext {
+  tab: SurfaceTab;
+  root: HTMLElement;
+  term(): XTermLike | null;
+  reload(): void;
+}
+
+function openTerminalMenu(event: MouseEvent, context: TerminalMenuContext): void {
+  const selection = context.term()?.getSelection() ?? '';
+  const groups = workspace.activeGroups();
+  const groupId = context.root.closest<HTMLElement>('.group')?.dataset.group ?? '';
+
+  const split = (dir: 'row' | 'column'): void => {
+    const currentGroups = workspace.activeGroups();
+    const currentGroupId = context.root.closest<HTMLElement>('.group')?.dataset.group;
+    if (!currentGroups || !currentGroupId) return;
+    currentGroups.split(currentGroupId, dir, false);
+    currentGroups.openTab(null, {
+      type: 'terminal',
+      cwd: context.tab.cwd ?? '',
+      root: context.tab.root ?? ''
+    });
+  };
+
+  const closeTab = (): void => {
+    const currentGroups = workspace.activeGroups();
+    const currentGroupId = context.root.closest<HTMLElement>('.group')?.dataset.group;
+    if (currentGroups && currentGroupId) void currentGroups.closeTab(currentGroupId, context.tab.id);
+  };
+
+  showContextMenu(event, [
+    [
+      {
+        label: 'Copy',
+        icon: 'i-copy',
+        disabled: selection.length === 0,
+        run: () => {
+          context.term()?.focus();
+          void navigator.clipboard.writeText(selection).catch(() => showToast('Could not copy'));
+        }
+      },
+      {
+        label: 'Paste',
+        run: () => {
+          void navigator.clipboard.readText()
+            .then((text) => {
+              const term = context.term();
+              term?.paste(text);
+              term?.focus();
+            })
+            .catch(() => showToast('Could not read the clipboard'));
+        }
+      },
+      {
+        label: 'Select all',
+        run: () => {
+          const term = context.term();
+          term?.selectAll();
+          term?.focus();
+        }
+      },
+      {
+        label: 'Clear',
+        run: () => {
+          const term = context.term();
+          term?.clear();
+          term?.focus();
+        }
+      }
+    ],
+    [
+      { label: 'Split right', icon: 'i-split', disabled: !groups || !groupId, run: () => split('row') },
+      { label: 'Split down', icon: 'i-split-down', disabled: !groups || !groupId, run: () => split('column') }
+    ],
+    [
+      {
+        label: context.tab.type === 'agent' ? 'Restart agent' : 'Restart terminal',
+        icon: 'i-refresh',
+        run: context.reload
+      },
+      { label: 'Close tab', icon: 'i-x', danger: true, disabled: !groups || !groupId, run: closeTab }
+    ]
+  ], { footer: context.tab.cwd ?? context.tab.root ?? '' });
 }
 
 function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
@@ -181,6 +273,12 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         scrollback: window.__monolithTerminalSettings?.scrollback ?? 2000,
         theme: terminalTheme(),
         startLabel: tab.type === 'agent' ? (tab.agent ?? 'agent') : 'shell',
+        contextMenuHandler: (event) => openTerminalMenu(event, {
+          tab,
+          root,
+          term: () => state.refs?.term ?? null,
+          reload: () => surface.reload?.()
+        }),
         startPty: (cols, rows) =>
           shellFor(tab).then((shellName) =>
             window.monolithApi.start_terminal(
@@ -190,7 +288,8 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
               shellName,
               cols,
               rows,
-              null
+              null,
+              tab.type === 'agent' ? tab.agent ?? null : null
             )
           ),
         onTermCreated: (refs) => {

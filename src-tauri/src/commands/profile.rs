@@ -40,7 +40,7 @@ pub fn rename_profile(config: State<AppConfig>, old: String, new: String) -> Res
 pub fn get_profile_appearance(config: State<AppConfig>, profile_name: String) -> Result<serde_json::Value, String> {
     let appearance_keys = [
         "theme_mode", "cta_button_style",
-        "bg_type", "bg_image", "bg_color", "bg_gradient", "bg_transparency", "bg_layer",
+        "bg_type", "bg_image", "bg_color", "bg_gradient", "bg_transparency", "bg_layer", "bg_align",
     ];
     let global = config.get_all_for_profile("Default");
     if profile_name == "Default" || !crate::config::profile_path(&profile_name).exists() {

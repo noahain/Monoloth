@@ -1,19 +1,32 @@
+import { agentChoices, defaultAgentKey, setDefaultAgent, BUILTIN_AGENTS } from './agents';
 import { refreshBackground } from './background';
 import { showConfirm } from './dialog';
+import {
+  GRADIENT_MAX_COLORS,
+  GRADIENT_MIN_COLORS,
+  defaultGradient,
+  gradientCss,
+  nextGradientPosition,
+  normalizeCustomGradients,
+  type CustomGradient
+} from './gradients';
+import { usageReport, formatDuration, type HistorySessionLike, type UsageRange } from './history';
 import { syncSegIndicator } from './seg';
 import {
   ACTIONS,
+  DEFAULTS,
+  GROUP_ORDER,
   applyOverrides,
   captureBinding,
   conflictFor,
   effectiveBindings,
   overridesSnapshot,
-  setOverride
+  setOverride,
+  type Action
 } from './shortcuts';
 import type { BackgroundConfig } from './tauri-bridge';
 import type { ColorSetSummary, ColorValues, ThemeApi } from './theme';
 import { show as showToast } from './toast';
-import { workspace } from './workspace';
 
 interface AgentConfig {
   default?: string;
@@ -33,6 +46,24 @@ interface HistoryData {
   sessions?: HistorySession[];
 }
 
+interface SecondaryCommand {
+  command: string;
+  mode: 'before' | 'parallel';
+  hidden: boolean;
+  enabled: boolean;
+}
+
+interface AgentEdit {
+  original: string | null;
+  name: string;
+  command: string;
+}
+
+interface ShellOption {
+  value: string;
+  label: string;
+}
+
 const COLOR_KEYS: Array<keyof ColorValues> = [
   'ink', 'canvas', 'pane', 'raised', 'overlay', 'sunken',
   'accent', 'green', 'red', 'warning', 'blue'
@@ -44,8 +75,40 @@ let trigger: HTMLElement | null = null;
 let editingColorId: string | null = null;
 let deleteTimer: number | null = null;
 let capturingId: string | null = null;
-let captureRow: HTMLElement | null = null;
+let shortcutConflict: string | null = null;
 let activeTab = 'appearance';
+let secondaryCommands: SecondaryCommand[] = [];
+let terminalLoaded = false;
+let agentLoaded = false;
+let shellValue = '';
+let agentEdit: AgentEdit | null = null;
+let shortcutFilter = '';
+let historyRange: UsageRange = 'month';
+let historyData: HistoryData | null = null;
+let fileIcons: 'mono' | 'color' | 'off' = 'mono';
+let iconSaturation = 100;
+let folderIcons = true;
+
+type KeepLoaded = 'off' | 'dynamic' | 'on';
+
+interface WorkspaceButton {
+  name: string;
+  command: string;
+}
+
+interface GradientEdit {
+  index: number | null;
+  name: string;
+  type: CustomGradient['type'];
+  angle: number;
+  stops: CustomGradient['stops'];
+}
+
+let workspaceSaveState = true;
+let workspaceCacheLimit = 20;
+let workspaceKeepLoaded: KeepLoaded = 'on';
+let workspaceButtons: WorkspaceButton[] = [];
+let workspaceButtonEdit: { original: string | null; name: string; command: string } | null = null;
 
 const GRADIENTS: Array<{ label: string; value: string }> = [
   { label: 'Navy tint', value: 'linear-gradient(135deg, #0a0a0a, #1a1a2e)' },
@@ -66,6 +129,9 @@ let bgColor = '#0a0a0a';
 let bgGradient = '';
 let bgTransparency = 75;
 let bgLayer: BackgroundConfig['bgLayer'] = 'behind';
+let bgAlign = false;
+let customGradients: CustomGradient[] = [];
+let gradientEdit: GradientEdit | null = null;
 
 function requireElement<T extends HTMLElement>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -237,13 +303,6 @@ function openColorEditor(set?: ColorSetSummary): void {
   setEditorColors(colors);
   updateContrast();
 
-  const panel = requireElement<HTMLElement>('[data-settings-panel="appearance"]');
-  panel.querySelectorAll<HTMLElement>(':scope > .theme-section').forEach((section) => {
-    section.hidden = true;
-  });
-  panel.querySelectorAll<HTMLElement>('.setting[id^="bg-"]').forEach((row) => {
-    row.hidden = true;
-  });
   requireElement<HTMLElement>('#color-editor').hidden = false;
   requireElement<HTMLElement>('#color-delete').hidden = !editingColorId;
   requireElement<HTMLElement>('#color-note').hidden = true;
@@ -254,10 +313,6 @@ function openColorEditor(set?: ColorSetSummary): void {
 
 function closeColorEditor(): void {
   requireElement<HTMLElement>('#color-editor').hidden = true;
-  const panel = requireElement<HTMLElement>('[data-settings-panel="appearance"]');
-  panel.querySelectorAll<HTMLElement>(':scope > .theme-section').forEach((section) => {
-    section.hidden = false;
-  });
   dialog?.classList.remove('is-editing-colors');
   syncBackgroundRows();
   editingColorId = null;
@@ -323,49 +378,6 @@ function deleteColorSet(): void {
     showToast('Color set deleted');
   }
 }
-async function loadAppearanceFlags(): Promise<void> {
-  const [ui, prefs] = await Promise.all([
-    window.monolithApi.get_config('ui'),
-    window.monolithApi.get_config('confirm_dialog_prefs')
-  ]);
-
-  const uiRecord: Record<string, unknown> = isRecord(ui) ? ui : {};
-  const prefRecord: Record<string, unknown> = isRecord(prefs) ? prefs : {};
-  const tabClose = uiRecord.tabCloseButtons !== false;
-  const confirmSplit = prefRecord.confirmSplitClose !== false;
-
-  requireElement<HTMLInputElement>('#setting-tab-close').checked = tabClose;
-  requireElement<HTMLInputElement>('#setting-confirm-split').checked = confirmSplit;
-  document.body.classList.toggle('tab-close-hidden', !tabClose);
-  window.__monolithGuardPrefs = {
-    confirmDirtyClose: prefRecord.confirmDirtyClose !== false,
-    confirmSplitClose: confirmSplit,
-    confirmAgentClose: prefRecord.confirmAgentClose !== false
-  };
-  workspace.setConfirmSplitClose(confirmSplit);
-}
-
-async function saveTabClose(enabled: boolean): Promise<void> {
-  document.body.classList.toggle('tab-close-hidden', !enabled);
-  const ui = await window.monolithApi.get_config('ui');
-  const record: Record<string, unknown> = isRecord(ui) ? ui : {};
-  await window.monolithApi.set_config('ui', { ...record, tabCloseButtons: enabled });
-  window.dispatchEvent(new CustomEvent('monolith:uichange'));
-}
-
-async function saveConfirmSplit(enabled: boolean): Promise<void> {
-  const prefs = await window.monolithApi.get_config('confirm_dialog_prefs');
-  const record: Record<string, unknown> = isRecord(prefs) ? prefs : {};
-  const next: Record<string, unknown> = { ...record, confirmSplitClose: enabled };
-  await window.monolithApi.set_config('confirm_dialog_prefs', next);
-  window.__monolithGuardPrefs = {
-    confirmDirtyClose: next.confirmDirtyClose !== false,
-    confirmSplitClose: enabled,
-    confirmAgentClose: next.confirmAgentClose !== false
-  };
-  workspace.setConfirmSplitClose(enabled);
-}
-
 function isBgType(value: string | undefined): value is BackgroundConfig['type'] {
   return value === 'none' || value === 'desktop' || value === 'image' || value === 'color' || value === 'gradient';
 }
@@ -392,13 +404,17 @@ function syncBackgroundRows(): void {
     return;
   }
 
-  const interactive = bgType !== 'none';
+  const hasPaint = bgType === 'desktop' || bgType === 'image' || bgType === 'color' || bgType === 'gradient';
+  const canAlign = bgType === 'desktop' || bgType === 'image' || bgType === 'gradient';
   requireElement<HTMLElement>('#bg-desktop-row').toggleAttribute('hidden', bgType !== 'desktop');
   requireElement<HTMLElement>('#bg-image-row').toggleAttribute('hidden', bgType !== 'image');
   requireElement<HTMLElement>('#bg-color-row').toggleAttribute('hidden', bgType !== 'color');
   requireElement<HTMLElement>('#bg-gradient-row').toggleAttribute('hidden', bgType !== 'gradient');
-  requireElement<HTMLElement>('#bg-opacity-row').toggleAttribute('hidden', !interactive);
-  requireElement<HTMLElement>('#bg-layer-row').toggleAttribute('hidden', !interactive || bgType === 'desktop');
+  requireElement<HTMLElement>('#bg-custom-gradient-row').toggleAttribute('hidden', bgType !== 'gradient');
+  requireElement<HTMLElement>('#bg-opacity-row').toggleAttribute('hidden', !hasPaint);
+  requireElement<HTMLElement>('#bg-align-row').toggleAttribute('hidden', !canAlign);
+  requireElement<HTMLElement>('#bg-layer-row').toggleAttribute('hidden', !hasPaint);
+  requireElement<HTMLInputElement>('#bg-align').checked = bgAlign;
 
   document.querySelectorAll<HTMLElement>('#bg-type button').forEach((button) => {
     button.setAttribute('aria-pressed', String(button.dataset.bgType === bgType));
@@ -410,20 +426,28 @@ function syncBackgroundRows(): void {
     button.setAttribute('aria-pressed', String(button.dataset.bgLayer === bgLayer));
   });
 
+  syncCustomGradientSelection();
   syncSegIndicator(document.getElementById('bg-type'));
   syncSegIndicator(document.getElementById('bg-layer'));
 }
 
 async function loadBackground(): Promise<void> {
-  const config = await window.monolithApi.get_background_config();
+  const [config, rawGradients] = await Promise.all([
+    window.monolithApi.get_background_config(),
+    window.monolithApi.get_config('bg_custom_gradients')
+  ]);
   bgType = config.type;
   bgImage = config.image;
   bgColor = config.color;
   bgGradient = config.gradient;
   bgTransparency = config.transparency;
-  bgLayer = config.type === 'desktop' ? 'behind' : config.bgLayer;
+  bgLayer = config.bgLayer;
+  bgAlign = config.align;
+  customGradients = normalizeCustomGradients(rawGradients);
+  gradientEdit = null;
 
   renderGradients();
+  renderCustomGradients();
   requireElement<HTMLInputElement>('#bg-color').value = bgColor;
   requireElement<HTMLElement>('#bg-color-hex').textContent = bgColor;
   requireElement<HTMLInputElement>('#bg-opacity').value = String(bgTransparency);
@@ -440,7 +464,8 @@ async function persistBackground(): Promise<void> {
       bg_color: bgColor,
       bg_gradient: bgGradient,
       bg_transparency: bgTransparency,
-      bg_layer: bgLayer
+      bg_layer: bgLayer,
+      bg_align: bgAlign
     });
     refreshBackground();
   } catch {
@@ -458,32 +483,617 @@ async function pickBackgroundImage(): Promise<void> {
   void persistBackground();
 }
 
+function gradientEditNote(message: string): void {
+  const noteEl = document.querySelector<HTMLElement>('#custom-gradient-list .custom-agent__note');
+  if (!noteEl) return;
+  noteEl.textContent = message;
+  noteEl.hidden = !message;
+}
+
+function updateGradientPreview(): void {
+  const edit = gradientEdit;
+  if (!edit) return;
+  const preview = document.querySelector<HTMLElement>('#custom-gradient-list .gradient-editor__preview');
+  if (preview) preview.style.backgroundImage = gradientCss(edit);
+}
+
+function syncCustomGradientSelection(): void {
+  const list = document.getElementById('custom-gradient-list');
+  if (!list) return;
+
+  list.querySelectorAll<HTMLElement>('[data-gradient-index]').forEach((card) => {
+    const gradient = customGradients[Number(card.dataset.gradientIndex)];
+    const active = gradient !== undefined && bgType === 'gradient' && gradientCss(gradient) === bgGradient;
+    card.classList.toggle('is-default', active);
+    card.querySelector<HTMLElement>('.agent-choice__pick')?.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function gradientEditor(): HTMLElement {
+  const edit = gradientEdit;
+  if (!edit) return document.createElement('div');
+
+  const card = document.createElement('div');
+  card.className = 'agent-choice agent-choice--editing';
+  const form = document.createElement('div');
+  form.className = 'agent-edit';
+
+  const title = document.createElement('span');
+  title.className = 'gradient-editor__title';
+  title.textContent = edit.index === null
+    ? 'New custom gradient'
+    : `Edit ${edit.name.trim() || 'custom gradient'}`;
+
+  const name = document.createElement('input');
+  name.className = 'field gradient-editor__name';
+  name.value = edit.name;
+  name.placeholder = 'Name';
+  name.setAttribute('aria-label', 'Gradient name');
+  name.autocomplete = 'off';
+  name.spellcheck = false;
+  name.addEventListener('input', () => {
+    if (gradientEdit) gradientEdit.name = name.value;
+  });
+  name.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    void commitCustomGradient();
+  });
+
+  const preview = document.createElement('div');
+  preview.className = 'gradient-editor__preview';
+  preview.style.backgroundImage = gradientCss(edit);
+
+  const angleRow = document.createElement('div');
+  angleRow.className = 'gradient-editor__row';
+  angleRow.hidden = edit.type === 'radial';
+  const angleLabel = document.createElement('span');
+  angleLabel.className = 'gradient-editor__label';
+  angleLabel.textContent = 'Angle';
+  const angleSlider = document.createElement('div');
+  angleSlider.className = 'bg-slider';
+  const angle = document.createElement('input');
+  angle.type = 'range';
+  angle.min = '0';
+  angle.max = '360';
+  angle.step = '1';
+  angle.value = String(edit.angle);
+  angle.setAttribute('aria-label', 'Gradient angle');
+  const angleValue = document.createElement('span');
+  angleValue.className = 'bg-slider__value';
+  angleValue.textContent = `${edit.angle}°`;
+  angle.addEventListener('input', () => {
+    if (!gradientEdit) return;
+    gradientEdit.angle = Number(angle.value) || 0;
+    angleValue.textContent = `${gradientEdit.angle}°`;
+    updateGradientPreview();
+  });
+  angleSlider.append(angle, angleValue);
+  angleRow.append(angleLabel, angleSlider);
+
+  const typeControl = document.createElement('div');
+  typeControl.className = 'seg gradient-editor__type';
+  typeControl.setAttribute('aria-label', 'Gradient type');
+  for (const value of ['linear', 'radial'] as const) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.gradientType = value;
+    button.setAttribute('aria-pressed', String(edit.type === value));
+    button.textContent = value === 'linear' ? 'Linear' : 'Radial';
+    typeControl.appendChild(button);
+  }
+  typeControl.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-gradient-type]');
+    if (!button || !gradientEdit) return;
+    const value = button.dataset.gradientType === 'radial' ? 'radial' : 'linear';
+    gradientEdit.type = value;
+    angleRow.hidden = value === 'radial';
+    typeControl.querySelectorAll<HTMLElement>('button').forEach((item) => {
+      item.setAttribute('aria-pressed', String(item.dataset.gradientType === value));
+    });
+    syncSegIndicator(typeControl);
+    updateGradientPreview();
+  });
+
+  const stops = document.createElement('div');
+  stops.className = 'gradient-stops';
+  edit.stops.forEach((stop, index) => {
+    const row = document.createElement('div');
+    row.className = 'gradient-stop';
+
+    const picker = document.createElement('input');
+    picker.type = 'color';
+    picker.value = stop.color;
+    picker.setAttribute('aria-label', `Color ${index + 1}`);
+
+    const code = document.createElement('span');
+    code.className = 'gradient-stop__value';
+    code.textContent = stop.color;
+
+    picker.addEventListener('input', () => {
+      if (!gradientEdit) return;
+      const current = gradientEdit.stops[index];
+      if (!current) return;
+      current.color = picker.value;
+      code.textContent = picker.value;
+      updateGradientPreview();
+    });
+
+    const position = document.createElement('input');
+    position.type = 'range';
+    position.className = 'gradient-stop__position';
+    position.min = '0';
+    position.max = '100';
+    position.step = '1';
+    position.value = String(stop.position);
+    position.setAttribute('aria-label', `Color ${index + 1} position`);
+
+    const positionValue = document.createElement('span');
+    positionValue.className = 'gradient-stop__position-value';
+    positionValue.textContent = `${stop.position}%`;
+
+    position.addEventListener('input', () => {
+      if (!gradientEdit) return;
+      const current = gradientEdit.stops[index];
+      if (!current) return;
+      current.position = Number(position.value) || 0;
+      positionValue.textContent = `${current.position}%`;
+      updateGradientPreview();
+    });
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'icon-btn gradient-stop__remove';
+    remove.setAttribute('aria-label', `Remove color ${index + 1}`);
+    remove.setAttribute('data-tip', 'Remove color');
+    remove.textContent = '×';
+    remove.disabled = edit.stops.length <= GRADIENT_MIN_COLORS;
+    remove.addEventListener('click', () => {
+      if (!gradientEdit || gradientEdit.stops.length <= GRADIENT_MIN_COLORS) return;
+      gradientEdit.stops.splice(index, 1);
+      renderCustomGradients();
+    });
+
+    row.append(picker, code, position, positionValue, remove);
+    stops.appendChild(row);
+  });
+
+  const addColor = document.createElement('button');
+  addColor.type = 'button';
+  addColor.className = 'btn btn--quiet gradient-editor__add';
+  addColor.append(actionIcon('i-plus'), Object.assign(document.createElement('span'), {
+    textContent: 'Add color'
+  }));
+  addColor.disabled = edit.stops.length >= GRADIENT_MAX_COLORS;
+  addColor.addEventListener('click', () => {
+    if (!gradientEdit || gradientEdit.stops.length >= GRADIENT_MAX_COLORS) return;
+    gradientEdit.stops.push({
+      color: '#667eea',
+      position: nextGradientPosition(gradientEdit.stops)
+    });
+    renderCustomGradients();
+  });
+
+  const hint = document.createElement('span');
+  hint.className = 'gradient-editor__hint';
+  hint.textContent = `${GRADIENT_MIN_COLORS}–${GRADIENT_MAX_COLORS} colors, positions 0–100%.`;
+
+  const actions = document.createElement('div');
+  actions.className = 'agent-edit__actions';
+  const noteEl = document.createElement('span');
+  noteEl.className = 'custom-agent__note';
+  noteEl.hidden = true;
+
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'btn';
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', () => {
+    gradientEdit = null;
+    renderCustomGradients();
+  });
+
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'btn btn--primary';
+  save.textContent = 'Save';
+  save.addEventListener('click', () => { void commitCustomGradient(); });
+
+  actions.append(noteEl, cancel, save);
+
+  if (edit.index !== null) {
+    const index = edit.index;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'btn btn--danger';
+    remove.textContent = 'Delete';
+    remove.addEventListener('click', () => { void deleteCustomGradient(index); });
+    actions.insertBefore(remove, cancel);
+  }
+
+  form.append(title, name, preview, typeControl, angleRow, stops, addColor, hint, actions);
+  card.appendChild(form);
+
+  window.requestAnimationFrame(() => syncSegIndicator(typeControl));
+  return card;
+}
+
+function gradientCard(gradient: CustomGradient, index: number): HTMLElement {
+  const card = document.createElement('div');
+  card.className = 'agent-choice';
+  card.dataset.gradientIndex = String(index);
+
+  const pick = document.createElement('button');
+  pick.type = 'button';
+  pick.className = 'agent-choice__pick';
+  pick.setAttribute('aria-pressed', 'false');
+  pick.setAttribute('aria-label', `Apply ${gradient.name}`);
+
+  const swatch = document.createElement('span');
+  swatch.className = 'gradient-swatch';
+  swatch.style.backgroundImage = gradientCss(gradient);
+  swatch.setAttribute('aria-hidden', 'true');
+
+  const text = document.createElement('span');
+  text.className = 'agent-choice__text';
+  const name = document.createElement('span');
+  name.className = 'agent-choice__name';
+  name.textContent = gradient.name;
+  const meta = document.createElement('span');
+  meta.className = 'agent-choice__cmd';
+  meta.textContent = gradient.type === 'radial'
+    ? `Radial · ${gradient.stops.length} colors`
+    : `Linear ${gradient.angle}° · ${gradient.stops.length} colors`;
+  text.append(name, meta);
+
+  const check = actionIcon('i-check');
+  check.classList.add('agent-choice__check');
+  pick.append(swatch, text, check);
+  pick.addEventListener('click', () => { void applyCustomGradient(index); });
+
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.className = 'icon-btn agent-choice__action';
+  edit.setAttribute('aria-label', `Edit ${gradient.name}`);
+  edit.setAttribute('data-tip', 'Edit');
+  edit.appendChild(actionIcon('i-pencil'));
+  edit.addEventListener('click', () => {
+    gradientEdit = {
+      index,
+      name: gradient.name,
+      type: gradient.type,
+      angle: gradient.angle,
+      stops: gradient.stops.map((stop) => ({ ...stop }))
+    };
+    renderCustomGradients();
+  });
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'icon-btn agent-choice__action agent-choice__remove';
+  remove.setAttribute('aria-label', `Delete ${gradient.name}`);
+  remove.setAttribute('data-tip', 'Delete');
+  remove.textContent = '×';
+  remove.addEventListener('click', () => { void deleteCustomGradient(index); });
+
+  card.append(pick, edit, remove);
+  return card;
+}
+
+function renderCustomGradients(): void {
+  const list = document.getElementById('custom-gradient-list');
+  if (!list) return;
+  list.textContent = '';
+
+  customGradients.forEach((gradient, index) => {
+    if (gradientEdit?.index === index) {
+      list.appendChild(gradientEditor());
+      return;
+    }
+    list.appendChild(gradientCard(gradient, index));
+  });
+
+  if (gradientEdit?.index === null) list.appendChild(gradientEditor());
+
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'agent-choice agent-choice--add';
+  add.append(actionIcon('i-plus'), Object.assign(document.createElement('span'), {
+    textContent: 'Add custom gradient'
+  }));
+  add.addEventListener('click', () => {
+    if (gradientEdit) return;
+    gradientEdit = { index: null, ...defaultGradient() };
+    renderCustomGradients();
+  });
+  list.appendChild(add);
+
+  if (gradientEdit) {
+    window.requestAnimationFrame(() => {
+      list.querySelector<HTMLInputElement>('.gradient-editor__name')?.focus();
+    });
+  }
+
+  syncCustomGradientSelection();
+}
+
+async function applyCustomGradient(index: number): Promise<void> {
+  const gradient = customGradients[index];
+  if (!gradient) return;
+  bgType = 'gradient';
+  bgGradient = gradientCss(gradient);
+  syncBackgroundRows();
+  await persistBackground();
+}
+
+async function commitCustomGradient(): Promise<void> {
+  const edit = gradientEdit;
+  if (!edit) return;
+
+  const name = edit.name.trim();
+  if (!name) {
+    gradientEditNote('Name is required');
+    return;
+  }
+  if (customGradients.some((gradient, index) =>
+    index !== edit.index && gradient.name.toLowerCase() === name.toLowerCase())) {
+    gradientEditNote('That gradient name already exists');
+    return;
+  }
+
+  edit.name = name;
+  const [gradient] = normalizeCustomGradients([edit]);
+  if (!gradient) {
+    gradientEditNote(`Add at least ${GRADIENT_MIN_COLORS} colors`);
+    return;
+  }
+
+  if (edit.index === null) customGradients.push(gradient);
+  else customGradients[edit.index] = gradient;
+
+  await window.monolithApi.set_config('bg_custom_gradients', customGradients);
+  gradientEdit = null;
+  bgType = 'gradient';
+  bgGradient = gradientCss(gradient);
+  renderCustomGradients();
+  syncBackgroundRows();
+  await persistBackground();
+}
+
+async function deleteCustomGradient(index: number): Promise<void> {
+  const gradient = customGradients[index];
+  if (!gradient) return;
+  const wasActive = bgType === 'gradient' && gradientCss(gradient) === bgGradient;
+
+  customGradients.splice(index, 1);
+  gradientEdit = null;
+  await window.monolithApi.set_config('bg_custom_gradients', customGradients);
+
+  if (wasActive) {
+    bgGradient = GRADIENTS[0]?.value ?? '';
+    bgType = 'gradient';
+  }
+
+  renderCustomGradients();
+  syncBackgroundRows();
+  if (wasActive) await persistBackground();
+}
+
+async function resolveShell(config: Record<string, unknown>): Promise<string> {
+  const configured = typeof config.shell === 'string' ? config.shell.trim() : '';
+  if (configured) return configured;
+  if (!navigator.userAgent.includes('Windows')) return '';
+  const legacy = await window.monolithApi.get_config('panelShell');
+  return typeof legacy === 'string' && legacy.trim() ? legacy.trim() : 'cmd';
+}
+
 async function loadTerminal(): Promise<void> {
   const raw = await window.monolithApi.get_config('terminal');
   const config: Record<string, unknown> = isRecord(raw) ? raw : {};
-  const shell = typeof config.shell === 'string' ? config.shell : '';
-  const restore = config.restore !== false;
+  shellValue = await resolveShell(config);
   const scrollback = typeof config.scrollback === 'number' ? config.scrollback : 5000;
   const fontSize = typeof config.fontSize === 'number' ? config.fontSize : 12;
 
-  requireElement<HTMLInputElement>('#settings-shell').value = shell;
-  requireElement<HTMLInputElement>('#settings-restore').checked = restore;
+  secondaryCommands = normalizeSecondary(config.secondaryCommands);
+  historyRange = typeof config.historyRange === 'string' && isUsageRange(config.historyRange)
+    ? config.historyRange
+    : 'month';
+  renderShellToggle();
   requireElement<HTMLInputElement>('#settings-scrollback').value = String(scrollback);
   requireElement<HTMLInputElement>('#settings-fontsize').value = String(fontSize);
-  window.__monolithTerminalSettings = { shell, scrollback, fontSize, restore };
+  window.__monolithTerminalSettings = { shell: shellValue, scrollback, fontSize };
+  renderSecondaryCommands();
+  terminalLoaded = true;
+}
+
+function shellOptions(): ShellOption[] {
+  const agent = navigator.userAgent;
+  if (agent.includes('Windows')) {
+    return [
+      { value: 'cmd', label: 'cmd' },
+      { value: 'powershell', label: 'PowerShell' }
+    ];
+  }
+  if (/Mac|iPhone|iPad/.test(agent)) {
+    return [
+      { value: '', label: 'System' },
+      { value: 'zsh', label: 'zsh' },
+      { value: 'bash', label: 'bash' }
+    ];
+  }
+  return [
+    { value: '', label: 'System' },
+    { value: 'bash', label: 'bash' },
+    { value: 'zsh', label: 'zsh' },
+    { value: 'sh', label: 'sh' }
+  ];
+}
+
+function shellLabel(value: string): string {
+  const parts = value.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] ?? value;
+}
+
+function renderShellToggle(): void {
+  const container = requireElement<HTMLElement>('#settings-shell');
+  const options = shellOptions();
+  const current = shellValue || (navigator.userAgent.includes('Windows') ? 'cmd' : '');
+  if (!options.some((option) => option.value === current)) {
+    options.push({ value: current, label: shellLabel(current) });
+  }
+
+  container.textContent = '';
+  for (const option of options) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.shell = option.value;
+    button.setAttribute('aria-pressed', String(option.value === current));
+    button.textContent = option.label;
+    container.appendChild(button);
+  }
+  syncSegIndicator(container, true);
 }
 
 async function saveTerminal(): Promise<void> {
-  const shell = requireElement<HTMLInputElement>('#settings-shell').value.trim();
-  const restore = requireElement<HTMLInputElement>('#settings-restore').checked;
+  if (!terminalLoaded) return;
+  const shell = shellValue;
   const scrollback = Math.min(50000, Math.max(500, Number(requireElement<HTMLInputElement>('#settings-scrollback').value) || 5000));
   const fontSize = Math.min(32, Math.max(8, Number(requireElement<HTMLInputElement>('#settings-fontsize').value) || 12));
   const existing = await window.monolithApi.get_config('terminal');
   const record: Record<string, unknown> = isRecord(existing) ? existing : {};
-  const config = { ...record, shell, restore, scrollback, fontSize };
+  const config = { ...record, shell, scrollback, fontSize, secondaryCommands, historyRange };
 
   await window.monolithApi.set_config('terminal', config);
-  window.__monolithTerminalSettings = { shell, scrollback, fontSize, restore };
+  window.__monolithTerminalSettings = { shell, scrollback, fontSize };
+}
+
+function normalizeSecondary(raw: unknown): SecondaryCommand[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    if (!isRecord(entry)) return [];
+    const mode: SecondaryCommand['mode'] = entry.mode === 'before' ? 'before' : 'parallel';
+    return [{
+      command: typeof entry.command === 'string' ? entry.command : '',
+      mode,
+      hidden: entry.hidden === true || entry.mode === 'hidden',
+      enabled: entry.enabled !== false
+    }];
+  });
+}
+
+async function saveSecondaryCommands(): Promise<void> {
+  if (!terminalLoaded) return;
+  const existing = await window.monolithApi.get_config('terminal');
+  const record: Record<string, unknown> = isRecord(existing) ? existing : {};
+  await window.monolithApi.set_config('terminal', { ...record, secondaryCommands });
+}
+
+function renderSecondaryCommands(): void {
+  const list = requireElement<HTMLElement>('#secondary-list');
+  list.textContent = '';
+  if (secondaryCommands.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'custom-agent__empty';
+    empty.textContent = 'No secondary commands.';
+    list.appendChild(empty);
+    return;
+  }
+
+  for (const entry of secondaryCommands) {
+    const row = document.createElement('div');
+    row.className = 'secondary-row';
+
+    const head = document.createElement('div');
+    head.className = 'secondary-row__head';
+
+    const command = document.createElement('input');
+    command.className = 'field';
+    command.value = entry.command;
+    command.placeholder = 'Command to run…';
+    command.setAttribute('aria-label', 'Secondary command');
+    command.autocomplete = 'off';
+    command.spellcheck = false;
+    command.addEventListener('change', () => {
+      entry.command = command.value.trim();
+      void saveSecondaryCommands();
+    });
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'icon-btn secondary-row__remove';
+    remove.setAttribute('aria-label', 'Remove secondary command');
+    remove.setAttribute('data-tip', 'Remove command');
+    remove.textContent = '×';
+    remove.addEventListener('click', () => {
+      secondaryCommands = secondaryCommands.filter((item) => item !== entry);
+      renderSecondaryCommands();
+      void saveSecondaryCommands();
+    });
+    head.append(command, remove);
+
+    const meta = document.createElement('div');
+    meta.className = 'secondary-row__meta';
+
+    const mode = document.createElement('div');
+    mode.className = 'seg';
+    mode.setAttribute('aria-label', 'Run mode');
+    for (const value of ['before', 'parallel'] as const) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.mode = value;
+      button.setAttribute('aria-pressed', String(entry.mode === value));
+      button.textContent = value === 'before' ? 'Before' : 'Parallel';
+      mode.appendChild(button);
+    }
+
+    const hiddenWrap = document.createElement('span');
+    hiddenWrap.className = 'secondary-row__hidden';
+    const hiddenText = document.createElement('span');
+    hiddenText.textContent = 'Hidden';
+    const hiddenSwitch = document.createElement('label');
+    hiddenSwitch.className = 'switch';
+    hiddenSwitch.title = 'On runs headless; off opens a console window.';
+    const hidden = document.createElement('input');
+    hidden.type = 'checkbox';
+    hidden.checked = entry.hidden;
+    hidden.disabled = entry.mode === 'before';
+    hidden.setAttribute('aria-label', 'Run hidden');
+    const track = document.createElement('span');
+    track.className = 'switch__track';
+    hiddenSwitch.append(hidden, track);
+    hiddenWrap.append(hiddenText, hiddenSwitch);
+    hiddenWrap.classList.toggle('is-disabled', entry.mode === 'before');
+
+    mode.addEventListener('click', (event) => {
+      const button = (event.target as HTMLElement).closest<HTMLElement>('[data-mode]');
+      if (!button) return;
+      entry.mode = button.dataset.mode === 'before' ? 'before' : 'parallel';
+      mode.querySelectorAll<HTMLElement>('button').forEach((item) => {
+        item.setAttribute('aria-pressed', String(item.dataset.mode === entry.mode));
+      });
+      hidden.disabled = entry.mode === 'before';
+      hiddenWrap.classList.toggle('is-disabled', entry.mode === 'before');
+      syncSegIndicator(mode);
+      void saveSecondaryCommands();
+    });
+    hidden.addEventListener('change', () => {
+      entry.hidden = hidden.checked;
+      void saveSecondaryCommands();
+    });
+
+    meta.append(mode, hiddenWrap);
+    row.append(head, meta);
+    list.appendChild(row);
+    window.requestAnimationFrame(() => syncSegIndicator(mode));
+  }
+}
+
+function addSecondaryCommand(): void {
+  if (!terminalLoaded) return;
+  secondaryCommands.push({ command: '', mode: 'before', hidden: false, enabled: true });
+  renderSecondaryCommands();
+  const inputs = requireElement<HTMLElement>('#secondary-list').querySelectorAll<HTMLInputElement>('input.field');
+  inputs[inputs.length - 1]?.focus();
 }
 
 async function loadAgent(): Promise<void> {
@@ -491,99 +1101,621 @@ async function loadAgent(): Promise<void> {
   const config: AgentConfig = isRecord(raw) ? (raw as AgentConfig) : {};
   const agents = Array.isArray(config.custom)
     ? config.custom.filter((entry): entry is { name: string; command: string } =>
-        isRecord(entry) && typeof entry.name === 'string' && typeof entry.command === 'string')
+        isRecord(entry)
+        && typeof entry.name === 'string'
+        && entry.name.trim().length > 0
+        && typeof entry.command === 'string'
+        && entry.command.trim().length > 0)
     : [];
 
   const pickOnNewTab = config.pickOnNewTab === true;
-  requireElement<HTMLInputElement>('#settings-agent').value = config.default ?? 'opencode';
   requireElement<HTMLInputElement>('#setting-agent-picker').checked = pickOnNewTab;
   window.__monolithAgentSettings = {
     default: config.default ?? 'opencode',
     custom: agents,
     pickOnNewTab
   };
-  renderCustomAgents(agents);
+  renderAgentChoices();
+  agentLoaded = true;
 }
 
-function renderCustomAgents(agents: Array<{ name: string; command: string }>): void {
-  const list = requireElement<HTMLElement>('#custom-agent-list');
+function agentChoiceIcon(choice: { icon: string; mark: boolean }): SVGSVGElement {
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  icon.setAttribute('class', choice.mark ? 'i i--sm i--mark' : 'i i--sm');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#${choice.icon}`);
+  icon.appendChild(use);
+  return icon;
+}
+
+function actionIcon(id: string): SVGSVGElement {
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  icon.setAttribute('class', 'i i--sm');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#${id}`);
+  icon.appendChild(use);
+  return icon;
+}
+
+function agentCard(
+  choice: { id: string; label: string; command: string; icon: string; mark: boolean },
+  current: string,
+  editable: boolean
+): HTMLElement {
+  const card = document.createElement('div');
+  card.className = 'agent-choice' + (choice.id === current ? ' is-default' : '');
+  card.dataset.agent = choice.id;
+
+  const pick = document.createElement('button');
+  pick.type = 'button';
+  pick.className = 'agent-choice__pick';
+  pick.setAttribute('aria-pressed', String(choice.id === current));
+  pick.setAttribute('aria-label', `Use ${choice.label} as default`);
+
+  const text = document.createElement('span');
+  text.className = 'agent-choice__text';
+  const name = document.createElement('span');
+  name.className = 'agent-choice__name';
+  name.textContent = choice.label;
+  const command = document.createElement('span');
+  command.className = 'agent-choice__cmd';
+  command.textContent = choice.command;
+  text.append(name, command);
+
+  const check = actionIcon('i-check');
+  check.classList.add('agent-choice__check');
+  pick.append(agentChoiceIcon(choice), text, check);
+  pick.addEventListener('click', () => {
+    void setDefaultAgent(choice.id).then(renderAgentChoices);
+  });
+  card.appendChild(pick);
+
+  if (editable) {
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'icon-btn agent-choice__action';
+    edit.setAttribute('aria-label', `Edit ${choice.label}`);
+    edit.setAttribute('data-tip', 'Edit');
+    edit.appendChild(actionIcon('i-pencil'));
+    edit.addEventListener('click', () => {
+      agentEdit = { original: choice.id, name: choice.label, command: choice.command };
+      renderAgentChoices();
+    });
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'icon-btn agent-choice__action agent-choice__remove';
+    remove.setAttribute('aria-label', `Delete ${choice.label}`);
+    remove.setAttribute('data-tip', 'Delete');
+    remove.textContent = '×';
+    remove.addEventListener('click', () => { void deleteAgent(choice.id); });
+
+    card.append(edit, remove);
+  }
+
+  return card;
+}
+
+function agentEditor(): HTMLElement {
+  const edit = agentEdit;
+  const card = document.createElement('div');
+  card.className = 'agent-choice agent-choice--editing';
+  const form = document.createElement('div');
+  form.className = 'agent-edit';
+
+  const row = document.createElement('div');
+  row.className = 'agent-edit__row';
+
+  const name = document.createElement('input');
+  name.className = 'field';
+  name.value = edit?.name ?? '';
+  name.placeholder = 'Name';
+  name.setAttribute('aria-label', 'Agent name');
+  name.autocomplete = 'off';
+  name.spellcheck = false;
+
+  const command = document.createElement('input');
+  command.className = 'field';
+  command.value = edit?.command ?? '';
+  command.placeholder = 'Command';
+  command.setAttribute('aria-label', 'Agent command');
+  command.autocomplete = 'off';
+  command.spellcheck = false;
+
+  row.append(name, command);
+
+  const actions = document.createElement('div');
+  actions.className = 'agent-edit__actions';
+  const noteEl = document.createElement('span');
+  noteEl.className = 'custom-agent__note';
+  noteEl.hidden = true;
+
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'btn';
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', () => {
+    agentEdit = null;
+    renderAgentChoices();
+  });
+
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'btn btn--primary';
+  save.textContent = 'Save';
+  save.addEventListener('click', () => {
+    void commitAgentEdit(name.value, command.value);
+  });
+
+  actions.append(noteEl, cancel, save);
+
+  if (edit?.original) {
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'btn btn--danger';
+    remove.textContent = 'Delete';
+    remove.addEventListener('click', () => { void deleteAgent(edit.original as string); });
+    actions.insertBefore(remove, cancel);
+  }
+
+  const enter = (event: KeyboardEvent): void => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    void commitAgentEdit(name.value, command.value);
+  };
+  name.addEventListener('input', () => {
+    if (agentEdit) agentEdit.name = name.value;
+  });
+  command.addEventListener('input', () => {
+    if (agentEdit) agentEdit.command = command.value;
+  });
+  name.addEventListener('keydown', enter);
+  command.addEventListener('keydown', enter);
+
+  form.append(row, actions);
+  card.appendChild(form);
+  return card;
+}
+
+function renderAgentChoices(): void {
+  const list = requireElement<HTMLElement>('#agent-choices');
   list.textContent = '';
-  if (agents.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'custom-agent__empty';
-    empty.textContent = 'No custom agents.';
-    list.appendChild(empty);
+  const current = defaultAgentKey();
+  const custom = window.__monolithAgentSettings?.custom ?? [];
+  const choices = agentChoices();
+  if (!choices.some((choice) => choice.id === current)) {
+    choices.push({
+      id: current,
+      label: current,
+      command: current,
+      icon: 'i-agents',
+      mark: false,
+      builtin: false
+    });
+  }
+
+  for (const choice of choices) {
+    if (agentEdit?.original === choice.id) {
+      list.appendChild(agentEditor());
+      continue;
+    }
+    const editable = custom.some((entry) => entry.name === choice.id);
+    list.appendChild(agentCard(choice, current, editable));
+  }
+
+  if (agentEdit?.original === null) list.appendChild(agentEditor());
+
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'agent-choice agent-choice--add';
+  add.append(actionIcon('i-plus'), Object.assign(document.createElement('span'), {
+    textContent: 'Add custom agent'
+  }));
+  add.addEventListener('click', () => {
+    if (agentEdit) return;
+    agentEdit = { original: null, name: '', command: '' };
+    renderAgentChoices();
+  });
+  list.appendChild(add);
+
+  if (agentEdit) {
+    window.requestAnimationFrame(() => {
+      list.querySelector<HTMLInputElement>('.agent-choice--editing .field')?.focus();
+    });
+  }
+}
+
+async function saveAgents(
+  custom: Array<{ name: string; command: string }>,
+  defaultKey = defaultAgentKey()
+): Promise<void> {
+  const next = {
+    default: defaultKey,
+    custom,
+    pickOnNewTab: requireElement<HTMLInputElement>('#setting-agent-picker').checked
+  };
+  await window.monolithApi.set_config('agent', next);
+  window.__monolithAgentSettings = next;
+  window.dispatchEvent(new CustomEvent('monolith:agentschange'));
+}
+
+async function deleteAgent(name: string): Promise<void> {
+  const custom = (window.__monolithAgentSettings?.custom ?? []).filter((entry) => entry.name !== name);
+  await saveAgents(custom, defaultAgentKey() === name ? 'opencode' : defaultAgentKey());
+  agentEdit = null;
+  await loadAgent();
+}
+
+function agentEditNote(message: string): void {
+  const noteEl = document.querySelector<HTMLElement>('.agent-choice--editing .custom-agent__note');
+  if (!noteEl) return;
+  noteEl.textContent = message;
+  noteEl.hidden = !message;
+}
+
+async function commitAgentEdit(nameValue: string, commandValue: string): Promise<void> {
+  const edit = agentEdit;
+  if (!edit) return;
+
+  const name = nameValue.trim();
+  const command = commandValue.trim();
+  if (!name || !command) {
+    agentEditNote('Name and command are required');
     return;
   }
 
-  for (const agent of agents) {
-    const row = document.createElement('div');
-    row.className = 'custom-agent__item';
-    const name = document.createElement('span');
-    name.className = 'custom-agent__name';
-    name.textContent = agent.name;
-    const command = document.createElement('span');
-    command.className = 'custom-agent__cmd';
-    command.textContent = agent.command;
-    const remove = document.createElement('button');
-    remove.className = 'icon-btn';
-    remove.setAttribute('aria-label', `Remove ${agent.name}`);
-    remove.textContent = '×';
-    remove.addEventListener('click', () => {
-      const next = agents.filter((entry) => entry !== agent);
-      void window.monolithApi.set_config('agent', {
-        default: requireElement<HTMLInputElement>('#settings-agent').value.trim() || 'opencode',
-        custom: next,
-        pickOnNewTab: requireElement<HTMLInputElement>('#setting-agent-picker').checked
-      }).then(() => loadAgent());
-    });
-    row.append(name, command, remove);
-    list.appendChild(row);
+  const custom = window.__monolithAgentSettings?.custom ?? [];
+  if (BUILTIN_AGENTS.some((choice) => choice.id.toLowerCase() === name.toLowerCase())) {
+    agentEditNote('That name is reserved for a built-in agent');
+    return;
   }
+  if (custom.some((entry) => entry.name.toLowerCase() === name.toLowerCase() && entry.name !== edit.original)) {
+    agentEditNote('That agent name already exists');
+    return;
+  }
+
+  const next = edit.original
+    ? custom.map((entry) => entry.name === edit.original ? { name, command } : entry)
+    : [...custom, { name, command }];
+  const nextDefault = edit.original && defaultAgentKey() === edit.original && name !== edit.original
+    ? name
+    : defaultAgentKey();
+
+  await saveAgents(next, nextDefault);
+  agentEdit = null;
+  await loadAgent();
 }
 
 async function saveAgent(): Promise<void> {
-  const agents = window.__monolithAgentSettings?.custom ?? [];
+  if (!agentLoaded) return;
   const next = {
-    default: requireElement<HTMLInputElement>('#settings-agent').value.trim() || 'opencode',
-    custom: agents,
+    default: defaultAgentKey(),
+    custom: window.__monolithAgentSettings?.custom ?? [],
     pickOnNewTab: requireElement<HTMLInputElement>('#setting-agent-picker').checked
   };
   await window.monolithApi.set_config('agent', next);
   window.__monolithAgentSettings = next;
 }
+function isFileIconStyle(value: unknown): value is 'mono' | 'color' | 'off' {
+  return value === 'mono' || value === 'color' || value === 'off';
+}
 
-function addCustomAgent(): void {
-  const name = requireElement<HTMLInputElement>('#custom-agent-name').value.trim();
-  const command = requireElement<HTMLInputElement>('#custom-agent-command').value.trim();
-  const noteEl = requireElement<HTMLElement>('#custom-agent-note');
+function clampSaturation(value: number): number {
+  return Math.min(100, Math.max(0, Math.round(value)));
+}
 
-  if (!name || !command) {
-    note(noteEl, 'Name and command are required');
-    return;
-  }
+function syncFileIcons(): void {
+  document.querySelectorAll<HTMLElement>('#file-icons button').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.fileIcons === fileIcons));
+  });
+  requireElement<HTMLElement>('#file-icon-saturation-row').toggleAttribute('hidden', fileIcons !== 'color');
+  requireElement<HTMLInputElement>('#file-icon-saturation').value = String(iconSaturation);
+  requireElement<HTMLElement>('#file-icon-saturation-value').textContent = `${iconSaturation}%`;
+  requireElement<HTMLInputElement>('#folder-icons').checked = folderIcons;
+  syncSegIndicator(document.getElementById('file-icons'));
+}
 
-  const agents = window.__monolithAgentSettings?.custom ?? [];
-  if (agents.some((entry) => entry.name.toLowerCase() === name.toLowerCase())) {
-    note(noteEl, 'That agent name already exists');
-    return;
-  }
+async function loadSidebar(): Promise<void> {
+  const raw = await window.monolithApi.get_config('sidebar');
+  const config: Record<string, unknown> = isRecord(raw) ? raw : {};
+  fileIcons = isFileIconStyle(config.fileIcons) ? config.fileIcons : 'mono';
+  iconSaturation = typeof config.iconSaturation === 'number' ? clampSaturation(config.iconSaturation) : 100;
+  folderIcons = config.folderIcons !== false;
+  window.__monolithSidebarSettings = { fileIcons, iconSaturation, folderIcons };
+  document.documentElement.style.setProperty('--file-icon-saturation', String(iconSaturation / 100));
+  syncFileIcons();
+}
 
-  const next = [...agents, { name, command }];
-  void window.monolithApi.set_config('agent', {
-    default: requireElement<HTMLInputElement>('#settings-agent').value.trim() || 'opencode',
-    custom: next,
-    pickOnNewTab: requireElement<HTMLInputElement>('#setting-agent-picker').checked
-  }).then(() => {
-    requireElement<HTMLInputElement>('#custom-agent-name').value = '';
-    requireElement<HTMLInputElement>('#custom-agent-command').value = '';
-    noteEl.hidden = true;
-    return loadAgent();
+async function saveSidebar(): Promise<void> {
+  const raw = await window.monolithApi.get_config('sidebar');
+  const config: Record<string, unknown> = isRecord(raw) ? raw : {};
+  await window.monolithApi.set_config('sidebar', { ...config, fileIcons, iconSaturation, folderIcons });
+  window.__monolithSidebarSettings = { fileIcons, iconSaturation, folderIcons };
+  window.dispatchEvent(new CustomEvent('monolith:sidebarchange'));
+}
+
+function isKeepLoaded(value: unknown): value is KeepLoaded {
+  return value === 'off' || value === 'dynamic' || value === 'on';
+}
+
+function clampCacheLimit(value: number): number {
+  return Math.min(50, Math.max(1, Math.round(value)));
+}
+
+function normalizeWorkspaceButtons(raw: unknown): WorkspaceButton[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    if (!isRecord(entry)) return [];
+    const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+    const command = typeof entry.command === 'string' ? entry.command.trim() : '';
+    return name && command ? [{ name, command }] : [];
   });
 }
-function kbd(binding: string): HTMLElement {
+
+function syncWorkspaceSettings(): void {
+  requireElement<HTMLInputElement>('#workspace-save-state').checked = workspaceSaveState;
+  requireElement<HTMLInputElement>('#workspace-cache-limit').value = String(workspaceCacheLimit);
+  document.querySelectorAll<HTMLElement>('#workspace-load button').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.keepLoaded === workspaceKeepLoaded));
+  });
+  syncSegIndicator(document.getElementById('workspace-load'));
+}
+
+async function loadWorkspaceSettings(): Promise<void> {
+  const raw = await window.monolithApi.get_config('workspace');
+  const config: Record<string, unknown> = isRecord(raw) ? raw : {};
+  workspaceSaveState = config.saveState !== false;
+  workspaceCacheLimit = typeof config.cacheLimit === 'number' && Number.isFinite(config.cacheLimit)
+    ? clampCacheLimit(config.cacheLimit)
+    : 20;
+  workspaceKeepLoaded = isKeepLoaded(config.keepLoaded) ? config.keepLoaded : 'on';
+  workspaceButtons = normalizeWorkspaceButtons(config.customButtons);
+  window.__monolithWorkspaceSettings = {
+    saveState: workspaceSaveState,
+    cacheLimit: workspaceCacheLimit,
+    keepLoaded: workspaceKeepLoaded,
+    customButtons: workspaceButtons.map((button) => ({ ...button }))
+  };
+  workspaceButtonEdit = null;
+  syncWorkspaceSettings();
+  renderWorkspaceButtons();
+}
+
+async function saveWorkspaceSettings(): Promise<void> {
+  const raw = await window.monolithApi.get_config('workspace');
+  const config: Record<string, unknown> = isRecord(raw) ? raw : {};
+  const customButtons = workspaceButtons.map((button) => ({ ...button }));
+  await window.monolithApi.set_config('workspace', {
+    ...config,
+    saveState: workspaceSaveState,
+    cacheLimit: workspaceCacheLimit,
+    keepLoaded: workspaceKeepLoaded,
+    customButtons
+  });
+  const previous = window.__monolithWorkspaceSettings;
+  window.__monolithWorkspaceSettings = {
+    saveState: workspaceSaveState,
+    cacheLimit: workspaceCacheLimit,
+    keepLoaded: workspaceKeepLoaded,
+    customButtons
+  };
+  const keepLoadedChanged = previous?.keepLoaded !== workspaceKeepLoaded;
+  const cacheLimitChanged = previous?.cacheLimit !== workspaceCacheLimit;
+  const saveStateChanged = previous?.saveState !== workspaceSaveState;
+  if (saveStateChanged || keepLoadedChanged || cacheLimitChanged) {
+    window.dispatchEvent(new CustomEvent('monolith:workspacesettings', {
+      detail: { keepLoadedChanged, cacheLimitChanged }
+    }));
+  }
+  if (saveStateChanged) {
+    window.dispatchEvent(new CustomEvent('monolith:workspacechange'));
+  }
+}
+
+function workspaceButtonNote(message: string): void {
+  const noteEl = document.querySelector<HTMLElement>('#workspace-buttons .agent-choice--editing .custom-agent__note');
+  if (!noteEl) return;
+  noteEl.textContent = message;
+  noteEl.hidden = !message;
+}
+
+function workspaceButtonCard(button: WorkspaceButton): HTMLElement {
+  const card = document.createElement('div');
+  card.className = 'agent-choice';
+
+  const pick = document.createElement('button');
+  pick.type = 'button';
+  pick.className = 'agent-choice__pick';
+  pick.setAttribute('aria-label', `Edit ${button.name}`);
+
+  const text = document.createElement('span');
+  text.className = 'agent-choice__text';
+  const name = document.createElement('span');
+  name.className = 'agent-choice__name';
+  name.textContent = button.name;
+  const command = document.createElement('span');
+  command.className = 'agent-choice__cmd';
+  command.textContent = button.command;
+  text.append(name, command);
+
+  pick.append(actionIcon('i-command'), text);
+  pick.addEventListener('click', () => {
+    workspaceButtonEdit = { original: button.name, name: button.name, command: button.command };
+    renderWorkspaceButtons();
+  });
+  card.appendChild(pick);
+
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.className = 'icon-btn agent-choice__action';
+  edit.setAttribute('aria-label', `Edit ${button.name}`);
+  edit.setAttribute('data-tip', 'Edit');
+  edit.appendChild(actionIcon('i-pencil'));
+  edit.addEventListener('click', () => {
+    workspaceButtonEdit = { original: button.name, name: button.name, command: button.command };
+    renderWorkspaceButtons();
+  });
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'icon-btn agent-choice__action agent-choice__remove';
+  remove.setAttribute('aria-label', `Delete ${button.name}`);
+  remove.setAttribute('data-tip', 'Delete');
+  remove.textContent = '×';
+  remove.addEventListener('click', () => { void deleteWorkspaceButton(button.name); });
+
+  card.append(edit, remove);
+  return card;
+}
+
+function workspaceButtonEditor(): HTMLElement {
+  const edit = workspaceButtonEdit;
+  const card = document.createElement('div');
+  card.className = 'agent-choice agent-choice--editing';
+  const form = document.createElement('div');
+  form.className = 'agent-edit';
+
+  const row = document.createElement('div');
+  row.className = 'agent-edit__row';
+
+  const name = document.createElement('input');
+  name.className = 'field';
+  name.value = edit?.name ?? '';
+  name.placeholder = 'Name';
+  name.setAttribute('aria-label', 'Button name');
+  name.autocomplete = 'off';
+  name.spellcheck = false;
+
+  const command = document.createElement('input');
+  command.className = 'field';
+  command.value = edit?.command ?? '';
+  command.placeholder = 'Command';
+  command.setAttribute('aria-label', 'Button command');
+  command.autocomplete = 'off';
+  command.spellcheck = false;
+
+  row.append(name, command);
+
+  const actions = document.createElement('div');
+  actions.className = 'agent-edit__actions';
+  const noteEl = document.createElement('span');
+  noteEl.className = 'custom-agent__note';
+  noteEl.hidden = true;
+
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'btn';
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', () => {
+    workspaceButtonEdit = null;
+    renderWorkspaceButtons();
+  });
+
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'btn btn--primary';
+  save.textContent = 'Save';
+  save.addEventListener('click', () => { void commitWorkspaceButton(name.value, command.value); });
+
+  actions.append(noteEl, cancel, save);
+
+  if (edit?.original) {
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'btn btn--danger';
+    remove.textContent = 'Delete';
+    remove.addEventListener('click', () => { void deleteWorkspaceButton(edit.original as string); });
+    actions.insertBefore(remove, cancel);
+  }
+
+  const enter = (event: KeyboardEvent): void => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    void commitWorkspaceButton(name.value, command.value);
+  };
+  name.addEventListener('input', () => {
+    if (workspaceButtonEdit) workspaceButtonEdit.name = name.value;
+  });
+  command.addEventListener('input', () => {
+    if (workspaceButtonEdit) workspaceButtonEdit.command = command.value;
+  });
+  name.addEventListener('keydown', enter);
+  command.addEventListener('keydown', enter);
+
+  form.append(row, actions);
+  card.appendChild(form);
+  return card;
+}
+
+function renderWorkspaceButtons(): void {
+  const list = document.getElementById('workspace-buttons');
+  if (!list) return;
+  list.textContent = '';
+
+  for (const button of workspaceButtons) {
+    if (workspaceButtonEdit?.original === button.name) {
+      list.appendChild(workspaceButtonEditor());
+      continue;
+    }
+    list.appendChild(workspaceButtonCard(button));
+  }
+
+  if (workspaceButtonEdit?.original === null) list.appendChild(workspaceButtonEditor());
+
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'agent-choice agent-choice--add';
+  add.append(actionIcon('i-plus'), Object.assign(document.createElement('span'), {
+    textContent: 'Add custom button'
+  }));
+  add.addEventListener('click', () => {
+    if (workspaceButtonEdit) return;
+    workspaceButtonEdit = { original: null, name: '', command: '' };
+    renderWorkspaceButtons();
+  });
+  list.appendChild(add);
+
+  if (workspaceButtonEdit) {
+    window.requestAnimationFrame(() => {
+      list.querySelector<HTMLInputElement>('.agent-choice--editing .field')?.focus();
+    });
+  }
+}
+
+async function commitWorkspaceButton(nameValue: string, commandValue: string): Promise<void> {
+  const edit = workspaceButtonEdit;
+  if (!edit) return;
+
+  const name = nameValue.trim();
+  const command = commandValue.trim();
+  if (!name || !command) {
+    workspaceButtonNote('Name and command are required');
+    return;
+  }
+  if (workspaceButtons.some((button) =>
+    button.name.toLowerCase() === name.toLowerCase() && button.name !== edit.original)) {
+    workspaceButtonNote('That button name already exists');
+    return;
+  }
+
+  workspaceButtons = edit.original
+    ? workspaceButtons.map((button) => button.name === edit.original ? { name, command } : button)
+    : [...workspaceButtons, { name, command }];
+  workspaceButtonEdit = null;
+  renderWorkspaceButtons();
+  await saveWorkspaceSettings();
+}
+
+async function deleteWorkspaceButton(name: string): Promise<void> {
+  workspaceButtons = workspaceButtons.filter((button) => button.name !== name);
+  workspaceButtonEdit = null;
+  renderWorkspaceButtons();
+  await saveWorkspaceSettings();
+}
+
+function kbd(bindingText: string): HTMLElement {
   const wrap = document.createElement('span');
-  for (const token of binding.split('+').filter(Boolean)) {
+  for (const token of bindingText.split('+').filter(Boolean)) {
     const chip = document.createElement('span');
     chip.className = 'kbd';
     chip.textContent = token;
@@ -592,48 +1724,126 @@ function kbd(binding: string): HTMLElement {
   return wrap;
 }
 
+function shortcutRow(action: Action & { effective: string }): HTMLElement {
+  const custom = action.effective !== DEFAULTS[action.id];
+  const row = document.createElement('div');
+  row.className = 'shortcut-row' + (custom ? ' is-custom' : '');
+  row.dataset.action = action.id;
+  row.dataset.search = `${action.label} ${DEFAULTS[action.id] ?? ''} ${action.effective}`.toLowerCase();
+  if (capturingId === action.id) row.classList.add('is-capturing');
+  if (shortcutConflict === action.id) row.classList.add('is-conflict');
+
+  const text = document.createElement('div');
+  text.className = 'shortcut-row__text';
+  const label = document.createElement('span');
+  label.className = 'shortcut-row__label';
+  label.textContent = action.label;
+  text.appendChild(label);
+  if (custom) {
+    const fallback = document.createElement('span');
+    fallback.className = 'shortcut-row__default';
+    fallback.textContent = `Default ${DEFAULTS[action.id] ?? ''}`;
+    text.appendChild(fallback);
+  }
+
+  const binding = document.createElement('button');
+  binding.type = 'button';
+  binding.className = 'shortcut-row__binding';
+  binding.setAttribute('aria-label', `Change ${action.label}`);
+  binding.setAttribute('data-tip', 'Change shortcut');
+  if (capturingId === action.id) {
+    binding.classList.add('is-capturing');
+    binding.textContent = 'Press keys…';
+  } else {
+    binding.appendChild(kbd(action.effective));
+  }
+  binding.addEventListener('click', () => beginCapture(action.id, action.label));
+
+  row.appendChild(text);
+
+  if (custom) {
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'icon-btn shortcut-row__reset';
+    reset.setAttribute('aria-label', `Reset ${action.label} to default`);
+    reset.setAttribute('data-tip', 'Reset to default');
+    reset.appendChild(actionIcon('i-refresh'));
+    reset.addEventListener('click', () => { void resetShortcut(action.id); });
+    row.appendChild(reset);
+  }
+
+  row.appendChild(binding);
+
+  return row;
+}
+
 function renderShortcuts(): void {
   const list = requireElement<HTMLElement>('#shortcuts-list');
   list.textContent = '';
   const bindings = effectiveBindings();
 
-  for (const action of bindings) {
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'setting setting--button';
-    row.dataset.action = action.id;
+  for (const group of GROUP_ORDER) {
+    const actions = bindings.filter((action) => action.group === group);
+    if (actions.length === 0) continue;
 
-    const label = document.createElement('span');
-    label.className = 'setting__label';
-    label.textContent = action.label;
-    row.appendChild(label);
-    row.appendChild(kbd(action.effective));
-
-    row.addEventListener('click', () => beginCapture(action.id, action.label, row));
-    list.appendChild(row);
+    const section = document.createElement('div');
+    section.className = 'shortcut-group';
+    section.dataset.group = group;
+    const title = document.createElement('span');
+    title.className = 'shortcut-group__title';
+    title.textContent = group;
+    section.appendChild(title);
+    for (const action of actions) section.appendChild(shortcutRow(action));
+    list.appendChild(section);
   }
+
+  applyShortcutFilter();
 }
 
-function beginCapture(id: string, label: string, row: HTMLElement): void {
+function applyShortcutFilter(): void {
+  const list = document.getElementById('shortcuts-list');
+  if (!list) return;
+
+  list.querySelectorAll<HTMLElement>('.shortcut-row').forEach((row) => {
+    const search = row.dataset.search ?? '';
+    row.hidden = Boolean(shortcutFilter) && !search.includes(shortcutFilter);
+  });
+  list.querySelectorAll<HTMLElement>('.shortcut-group').forEach((group) => {
+    group.hidden = !group.querySelector('.shortcut-row:not([hidden])');
+  });
+  const empty = document.getElementById('shortcut-empty');
+  if (empty) empty.hidden = list.querySelector('.shortcut-row:not([hidden])') !== null;
+}
+
+function beginCapture(id: string, label: string): void {
   if (capturingId) endCapture();
   capturingId = id;
-  captureRow = row;
-  row.classList.add('is-capturing');
+  shortcutConflict = null;
+  renderShortcuts();
   const noteEl = requireElement<HTMLElement>('#shortcut-note');
-  note(noteEl, `Press keys for “${label}”, or Esc to cancel`, false);
+  note(noteEl, `Press keys for “${label}”. Esc cancels · Backspace restores the default.`, false);
   document.addEventListener('keydown', onCapture, true);
+  window.requestAnimationFrame(() => {
+    document
+      .querySelector<HTMLElement>(`.shortcut-row[data-action="${id}"] .shortcut-row__binding`)
+      ?.focus();
+  });
 }
 
 function endCapture(): void {
-  capturingId = null;
-  captureRow?.classList.remove('is-capturing');
-  captureRow = null;
   document.removeEventListener('keydown', onCapture, true);
+  capturingId = null;
+  shortcutConflict = null;
+  renderShortcuts();
   requireElement<HTMLElement>('#shortcut-note').hidden = true;
 }
 
 function onCapture(event: KeyboardEvent): void {
   if (!capturingId) return;
+  if ((event.target as HTMLElement).id === 'shortcut-filter') {
+    endCapture();
+    return;
+  }
   event.preventDefault();
   event.stopPropagation();
 
@@ -642,30 +1852,68 @@ function onCapture(event: KeyboardEvent): void {
     return;
   }
 
-  const keys = captureBinding(event);
-  if (!keys) return;
-
-  const conflict = conflictFor(keys, capturingId);
-  if (conflict) {
-    const action = ACTIONS.find((entry) => entry.id === conflict);
-    note(requireElement<HTMLElement>('#shortcut-note'), `Already used by ${action?.label ?? conflict}`);
+  const id = capturingId;
+  if (event.key === 'Backspace' || event.key === 'Delete') {
+    setOverride(id, null);
+    void saveOverrides();
+    endCapture();
+    note(requireElement<HTMLElement>('#shortcut-note'), 'Restored the default binding', false);
     return;
   }
 
-  setOverride(capturingId, keys);
+  const keys = captureBinding(event);
+  if (!keys) return;
+
+  if (!(event.ctrlKey || event.altKey || event.metaKey) && !/^F\d{1,2}$/.test(event.key)) {
+    note(
+      requireElement<HTMLElement>('#shortcut-note'),
+      'Hold Ctrl, Alt, or Cmd — or use a function key'
+    );
+    return;
+  }
+
+  const conflict = conflictFor(keys, id);
+  if (conflict) {
+    const action = ACTIONS.find((entry) => entry.id === conflict);
+    shortcutConflict = conflict;
+    renderShortcuts();
+    note(
+      requireElement<HTMLElement>('#shortcut-note'),
+      `Already used by ${action?.label ?? conflict}`
+    );
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>(`.shortcut-row[data-action="${id}"] .shortcut-row__binding`)
+        ?.focus();
+    });
+    return;
+  }
+
+  setOverride(id, keys);
   void saveOverrides();
   endCapture();
-  renderShortcuts();
+  note(requireElement<HTMLElement>('#shortcut-note'), `Binding set to ${keys}`, false);
 }
 
 async function saveOverrides(): Promise<void> {
   await window.monolithApi.set_config('shortcut_overrides', overridesSnapshot());
 }
 
+async function resetShortcut(id: string): Promise<void> {
+  endCapture();
+  setOverride(id, null);
+  await saveOverrides();
+  renderShortcuts();
+  note(requireElement<HTMLElement>('#shortcut-note'), 'Restored the default binding', false);
+}
+
 async function resetShortcuts(): Promise<void> {
+  endCapture();
+  if (!(await showConfirm('Reset shortcuts', 'Restore every shortcut to its default?'))) return;
   applyOverrides({});
   await window.monolithApi.set_config('shortcut_overrides', {});
   renderShortcuts();
+  note(requireElement<HTMLElement>('#shortcut-note'), 'All shortcuts reset', false);
 }
 
 function renderHistory(data: HistoryData): void {
@@ -681,46 +1929,84 @@ function renderHistory(data: HistoryData): void {
 
   syncSegIndicator(document.getElementById('history-toggle'));
   syncSegIndicator(document.getElementById('history-retention'));
+  document.querySelectorAll<HTMLElement>('#history-range button').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.range === historyRange));
+  });
+  syncSegIndicator(document.getElementById('history-range'));
 
-  const ranking = requireElement<HTMLElement>('#history-ranking');
-  ranking.textContent = '';
+  const chart = requireElement<HTMLElement>('#history-chart');
+  const legend = requireElement<HTMLElement>('#history-legend');
+  const total = requireElement<HTMLElement>('#history-total');
+  chart.textContent = '';
+  legend.textContent = '';
+
   const sessions = Array.isArray(data.sessions) ? data.sessions : [];
-  if (sessions.length === 0) {
+  const report = usageReport(sessions as HistorySessionLike[], historyRange);
+  total.textContent = formatDuration(report.minutes);
+
+  requireElement<HTMLElement>('#history-period').textContent = report.period;
+
+  const first = report.buckets[0];
+  const last = report.buckets[report.buckets.length - 1];
+  requireElement<HTMLElement>('#history-start').textContent = first?.label ?? '';
+  requireElement<HTMLElement>('#history-end').textContent = last?.label ?? '';
+  chart.setAttribute(
+    'aria-label',
+    `${formatDuration(report.minutes)} tracked across ${report.period}`
+  );
+
+  if (report.minutes <= 0) {
     const empty = document.createElement('div');
     empty.className = 'custom-agent__empty';
     empty.textContent = 'No history data yet. Start a session to begin tracking.';
-    ranking.appendChild(empty);
+    legend.appendChild(empty);
     return;
   }
 
-  const totals = new Map<string, number>();
-  for (const session of sessions) {
-    const command = session.command || 'shell';
-    const start = session.start_time ? Date.parse(session.start_time) : NaN;
-    const end = session.end_time ? Date.parse(session.end_time) : Date.now();
-    if (!Number.isFinite(start)) continue;
-    const minutes = Math.max(0, (end - start) / 60000);
-    totals.set(command, (totals.get(command) ?? 0) + minutes);
+  const peak = Math.max(...report.buckets.map((bucket) => bucket.minutes), 1);
+  for (const bucket of report.buckets) {
+    const column = document.createElement('div');
+    column.className = 'usage__col';
+    column.title = `${bucket.label} · ${formatDuration(bucket.minutes)}`;
+    for (const segment of bucket.segments) {
+      const index = Math.max(0, report.tools.findIndex((entry) => entry.tool === segment.tool));
+      const bar = document.createElement('span');
+      bar.className = `usage__seg usage__tone--${index}`;
+      bar.style.height = `${(segment.minutes / peak) * 100}%`;
+      column.appendChild(bar);
+    }
+    chart.appendChild(column);
   }
 
-  const ordered = [...totals.entries()].sort((first, second) => second[1] - first[1]).slice(0, 8);
-  for (const [command, minutes] of ordered) {
+  for (const [index, tool] of report.tools.entries()) {
     const row = document.createElement('div');
-    row.className = 'commit';
-    const label = document.createElement('span');
-    label.className = 'commit__msg';
-    label.textContent = command;
+    row.className = 'usage__tool';
+    const swatch = document.createElement('span');
+    swatch.className = `usage__swatch usage__tone--${index}`;
+    const name = document.createElement('span');
+    name.className = 'usage__tool-name';
+    name.textContent = tool.tool;
     const value = document.createElement('span');
-    value.className = 'commit__meta';
-    value.textContent = `${Math.round(minutes)} min`;
-    row.append(label, value);
-    ranking.appendChild(row);
+    value.className = 'usage__tool-value';
+    value.textContent = formatDuration(tool.minutes);
+    row.append(swatch, name, value);
+    legend.appendChild(row);
   }
 }
 
 async function loadHistory(): Promise<void> {
   const result = await window.monolithApi.get_history_data();
-  if (result.success && isRecord(result.data)) renderHistory(result.data as HistoryData);
+  if (!result.success || !isRecord(result.data)) return;
+  historyData = result.data as HistoryData;
+  renderHistory(historyData);
+}
+
+function isUsageRange(value: string | undefined): value is UsageRange {
+  return value === 'week'
+    || value === 'month'
+    || value === 'quarter'
+    || value === 'year'
+    || value === 'lifetime';
 }
 
 async function setHistoryEnabled(enabled: boolean): Promise<void> {
@@ -749,6 +2035,7 @@ function checkForUpdates(): void {
 }
 
 function showTab(tab: string): void {
+  if (capturingId && tab !== 'shortcuts') endCapture();
   activeTab = tab;
   document.querySelectorAll<HTMLElement>('[data-settings-tab]').forEach((button) => {
     button.classList.toggle('is-active', button.dataset.settingsTab === tab);
@@ -757,13 +2044,32 @@ function showTab(tab: string): void {
     panel.hidden = panel.dataset.settingsPanel !== tab;
   });
 
-  if (tab === 'history') void loadHistory();
+  if (tab === 'history') {
+    void loadHistory();
+    requestAnimationFrame(() => syncSegIndicator(document.getElementById('history-range'), true));
+  }
   if (tab === 'about') void loadAbout();
+  if (tab === 'terminal') {
+    requestAnimationFrame(() => syncSegIndicator(document.getElementById('settings-shell'), true));
+  }
+  if (tab === 'agent') {
+    requestAnimationFrame(() => {
+      document.querySelectorAll<HTMLElement>('#secondary-list .seg').forEach((seg) => {
+        syncSegIndicator(seg, true);
+      });
+    });
+  }
   if (tab === 'appearance') {
     requestAnimationFrame(() => {
       syncSegIndicator(document.getElementById('bg-type'));
       syncSegIndicator(document.getElementById('bg-layer'));
     });
+  }
+  if (tab === 'sidebar') {
+    requestAnimationFrame(() => syncSegIndicator(document.getElementById('file-icons'), true));
+  }
+  if (tab === 'workspace') {
+    requestAnimationFrame(() => syncSegIndicator(document.getElementById('workspace-load'), true));
   }
 }
 
@@ -774,12 +2080,10 @@ export async function bootstrapSettings(): Promise<void> {
   const record: Record<string, unknown> = isRecord(prefs) ? prefs : {};
   window.__monolithGuardPrefs = {
     confirmDirtyClose: record.confirmDirtyClose !== false,
-    confirmSplitClose: record.confirmSplitClose !== false,
     confirmAgentClose: record.confirmAgentClose !== false
   };
-  workspace.setConfirmSplitClose(window.__monolithGuardPrefs.confirmSplitClose !== false);
 
-  await Promise.all([loadTerminal(), loadAgent()]);
+  await Promise.all([loadTerminal(), loadAgent(), loadSidebar(), loadWorkspaceSettings()]);
 }
 
 function init(): void {
@@ -823,7 +2127,6 @@ function init(): void {
     if (!button || !isBgType(button.dataset.bgType)) return;
     bgType = button.dataset.bgType;
     if (bgType === 'desktop') {
-      bgLayer = 'behind';
       bgTransparency = 100;
       requireElement<HTMLInputElement>('#bg-opacity').value = '100';
       requireElement<HTMLElement>('#bg-opacity-value').textContent = '100%';
@@ -869,6 +2172,11 @@ function init(): void {
     void persistBackground();
   });
 
+  requireElement<HTMLInputElement>('#bg-align').addEventListener('change', (event) => {
+    bgAlign = (event.target as HTMLInputElement).checked;
+    void persistBackground();
+  });
+
   document.getElementById('bg-layer')?.addEventListener('click', (event) => {
     const button = (event.target as HTMLElement).closest<HTMLElement>('[data-bg-layer]');
     const layer = button?.dataset.bgLayer;
@@ -878,21 +2186,73 @@ function init(): void {
     void persistBackground();
   });
 
-  requireElement<HTMLInputElement>('#setting-tab-close').addEventListener('change', (event) => {
-    void saveTabClose((event.target as HTMLInputElement).checked);
-  });
-  requireElement<HTMLInputElement>('#setting-confirm-split').addEventListener('change', (event) => {
-    void saveConfirmSplit((event.target as HTMLInputElement).checked);
-  });
-
-  for (const id of ['#settings-shell', '#settings-restore', '#settings-scrollback', '#settings-fontsize']) {
+  for (const id of ['#settings-scrollback', '#settings-fontsize']) {
     document.querySelector(id)?.addEventListener('change', () => { void saveTerminal(); });
   }
 
-  requireElement<HTMLInputElement>('#settings-agent').addEventListener('change', () => { void saveAgent(); });
+  document.getElementById('settings-shell')?.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-shell]');
+    if (!button) return;
+    shellValue = button.dataset.shell ?? '';
+    renderShellToggle();
+    void saveTerminal();
+  });
+
   requireElement<HTMLInputElement>('#setting-agent-picker').addEventListener('change', () => { void saveAgent(); });
-  document.getElementById('custom-agent-add')?.addEventListener('click', addCustomAgent);
+  document.getElementById('file-icons')?.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-file-icons]');
+    if (!isFileIconStyle(button?.dataset.fileIcons)) return;
+    fileIcons = button.dataset.fileIcons;
+    syncFileIcons();
+    void saveSidebar();
+  });
+
+  const saturation = requireElement<HTMLInputElement>('#file-icon-saturation');
+  saturation.addEventListener('input', () => {
+    iconSaturation = clampSaturation(Number(saturation.value) || 0);
+    requireElement<HTMLElement>('#file-icon-saturation-value').textContent = `${iconSaturation}%`;
+    document.documentElement.style.setProperty('--file-icon-saturation', String(iconSaturation / 100));
+  });
+  saturation.addEventListener('change', () => { void saveSidebar(); });
+
+  requireElement<HTMLInputElement>('#folder-icons').addEventListener('change', (event) => {
+    folderIcons = (event.target as HTMLInputElement).checked;
+    void saveSidebar();
+  });
+
+  requireElement<HTMLInputElement>('#workspace-save-state').addEventListener('change', (event) => {
+    workspaceSaveState = (event.target as HTMLInputElement).checked;
+    void saveWorkspaceSettings();
+  });
+
+  const cacheLimit = requireElement<HTMLInputElement>('#workspace-cache-limit');
+  cacheLimit.addEventListener('change', () => {
+    workspaceCacheLimit = clampCacheLimit(Number(cacheLimit.value) || 20);
+    cacheLimit.value = String(workspaceCacheLimit);
+    void saveWorkspaceSettings();
+  });
+
+  document.getElementById('workspace-load')?.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-keep-loaded]');
+    if (!isKeepLoaded(button?.dataset.keepLoaded)) return;
+    workspaceKeepLoaded = button.dataset.keepLoaded;
+    syncWorkspaceSettings();
+    void saveWorkspaceSettings();
+  });
+
+  document.getElementById('secondary-command-add')?.addEventListener('click', addSecondaryCommand);
   document.getElementById('shortcuts-reset')?.addEventListener('click', () => { void resetShortcuts(); });
+  requireElement<HTMLInputElement>('#shortcut-filter').addEventListener('input', (event) => {
+    shortcutFilter = (event.target as HTMLInputElement).value.trim().toLowerCase();
+    applyShortcutFilter();
+  });
+  requireElement<HTMLInputElement>('#shortcut-filter').addEventListener('focus', () => {
+    if (capturingId) endCapture();
+  });
+
+  window.addEventListener('monolith:agentschange', () => {
+    if (dialog?.open && !agentEdit) renderAgentChoices();
+  });
 
   document.querySelectorAll<HTMLElement>('#history-toggle button').forEach((button) => {
     button.addEventListener('click', () => { void setHistoryEnabled(button.dataset.enabled === 'true'); });
@@ -902,11 +2262,27 @@ function init(): void {
       if (button.dataset.retention) void setHistoryRetention(button.dataset.retention);
     });
   });
+  document.querySelectorAll<HTMLElement>('#history-range button').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (!isUsageRange(button.dataset.range)) return;
+      historyRange = button.dataset.range;
+      document.querySelectorAll<HTMLElement>('#history-range button').forEach((item) => {
+        item.setAttribute('aria-pressed', String(item.dataset.range === historyRange));
+      });
+      syncSegIndicator(document.getElementById('history-range'));
+      void saveTerminal();
+      if (historyData) renderHistory(historyData);
+      else void loadHistory();
+    });
+  });
   document.getElementById('history-clear')?.addEventListener('click', () => { void clearHistory(); });
   document.getElementById('check-update-btn')?.addEventListener('click', checkForUpdates);
 
   shell.addEventListener('close', () => {
     if (!requireElement<HTMLElement>('#color-editor').hidden) cancelColorEditor();
+    agentEdit = null;
+    workspaceButtonEdit = null;
+    gradientEdit = null;
     endCapture();
     trigger?.focus();
   });
@@ -922,13 +2298,36 @@ function open(): void {
   renderSkins();
   renderColorSets();
   scanTips();
-  void loadAppearanceFlags();
   void loadBackground();
   void loadTerminal();
   void loadAgent();
+  void loadSidebar();
+  void loadWorkspaceSettings();
   renderShortcuts();
 
   dialog?.showModal();
+  window.requestAnimationFrame(() => {
+    if (activeTab === 'terminal') {
+      syncSegIndicator(document.getElementById('settings-shell'), true);
+    }
+    if (activeTab === 'agent') {
+      document.querySelectorAll<HTMLElement>('#secondary-list .seg').forEach((seg) => {
+        syncSegIndicator(seg, true);
+      });
+    }
+    if (activeTab === 'history') {
+      syncSegIndicator(document.getElementById('history-range'), true);
+    }
+  });
+}
+
+function openAt(tab: string): void {
+  if (dialog?.open) {
+    showTab(tab);
+    return;
+  }
+  activeTab = tab;
+  open();
 }
 
 function close(): void {
@@ -938,6 +2337,7 @@ function close(): void {
 export const settings = {
   init,
   open,
+  openAt,
   close,
   isOpen: () => Boolean(dialog?.open)
 };
