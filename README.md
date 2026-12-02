@@ -2,9 +2,9 @@
   <img src="assets/banner.png" alt="Monoloth" width="60%" />
   <br />
 
-  <p><strong>Agent-agnostic desktop shell for CLI coding tools</strong></p>
+  <p><strong>An Agentic Development Environment (ADE) for CLI coding agents</strong></p>
 
-  <p>Run OpenCode, Claude Code, and other CLI agents in a real desktop window instead of a bare terminal.</p>
+  <p>Run Claude Code, Codex, OpenCode, and Cursor beside terminals, files, git, and split workspaces — all in one native window.</p>
 
   <p>
     <img src="https://img.shields.io/badge/version-3.0.0-blue" alt="version" />
