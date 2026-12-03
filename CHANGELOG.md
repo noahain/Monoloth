@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.4] - 2026-12-03
+
+### Added
+- Sidebar: file tree refreshes and the New File/New Folder actions animate. Rows below a change slide to their new positions, and the new row fades and rises into place. Motion uses transform and opacity and respects reduced motion.
+
+### Fixed
+- Sidebar: directories now render folders first and then files in case-insensitive natural name order, so new files appear in position instead of at the bottom.
+
 ## [3.0.3] - 2026-12-03
 
 ### Added
