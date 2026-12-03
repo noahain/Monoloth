@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-03
+
+### Added
+- Settings: scrollbar visibility toggles. Settings → Sidebar adds Hide sidebar scrollbar (Files and Git views) and Hide file scrollbar (file tabs and diffs); Settings → Terminal adds Hide terminal scrollbar (terminal and agent tabs). All three default to visible, persist per profile, and apply immediately.
+
+### Fixed
+- Clipboard: Paste works again in terminal and agent tabs and in text fields. Tauri denies `navigator.clipboard.readText()`, so right-click Paste failed everywhere and terminal Ctrl+V did nothing. Clipboard reads now go through a `read_clipboard` command backed by the Tauri clipboard plugin, and Ctrl+V, Ctrl+Shift+V, Cmd+V, and Shift+Insert paste explicitly in terminal surfaces.
+
+### Removed
+- Startup: the one-time "Theme moved to skins and colour sets" toast no longer appears. The v2 → v3 migration still runs.
+
 ## [3.0.0] - 2026-12-02
 
 ### Added

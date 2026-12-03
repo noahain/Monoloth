@@ -7,7 +7,7 @@
   <p>Your agent CLIs, terminals, files, git, and split panes in one window.</p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-3.0.0-blue" alt="version" />
+    <img src="https://img.shields.io/badge/version-3.0.1-blue" alt="version" />
     <img src="https://img.shields.io/badge/license-MIT-green" alt="license" />
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="platform" />
     <img src="https://img.shields.io/badge/rust-1.77.2-orange" alt="rust" />
@@ -198,9 +198,9 @@ Global keys (shared across all profiles) include window state, recent directorie
 #### Settings Tabs
 
 - **Appearance**: skins, nine built-in colour sets plus custom sets, background type, custom gradients
-- **Sidebar**: file icon style (Mono/Color/Off), saturation, folder icons
+- **Sidebar**: file icon style (Mono/Color/Off), saturation, folder icons, scrollbar visibility for the sidebar and file tabs
 - **Workspace**: save workspace state, cached-workspace limit, keep-loaded mode, custom command buttons
-- **Terminal**: shell, scrollback, font size
+- **Terminal**: shell, scrollback, font size, scrollbar visibility
 - **Agent**: default agent cards, custom agents, secondary commands, picker behavior
 - **Shortcuts**: filterable rebindable shortcut list
 - **History**: tracking toggle, retention, ranges, and the usage chart
