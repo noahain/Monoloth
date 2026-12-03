@@ -90,6 +90,9 @@ let historyData: HistoryData | null = null;
 let fileIcons: 'mono' | 'color' | 'off' = 'mono';
 let iconSaturation = 100;
 let folderIcons = true;
+let sidebarScrollbarHidden = false;
+let fileScrollbarHidden = false;
+let terminalScrollbarHidden = false;
 
 type KeepLoaded = 'off' | 'dynamic' | 'on';
 
@@ -865,6 +868,7 @@ async function loadTerminal(): Promise<void> {
   shellValue = await resolveShell(config);
   const scrollback = typeof config.scrollback === 'number' ? config.scrollback : 5000;
   const fontSize = typeof config.fontSize === 'number' ? config.fontSize : 12;
+  terminalScrollbarHidden = config.scrollbarHidden === true;
 
   secondaryCommands = normalizeSecondary(config.secondaryCommands);
   historyRange = typeof config.historyRange === 'string' && isUsageRange(config.historyRange)
@@ -873,9 +877,11 @@ async function loadTerminal(): Promise<void> {
   renderShellToggle();
   requireElement<HTMLInputElement>('#settings-scrollback').value = String(scrollback);
   requireElement<HTMLInputElement>('#settings-fontsize').value = String(fontSize);
+  requireElement<HTMLInputElement>('#terminal-scrollbar-hidden').checked = terminalScrollbarHidden;
   window.__monolithTerminalSettings = { shell: shellValue, scrollback, fontSize };
   renderSecondaryCommands();
   terminalLoaded = true;
+  applyScrollbarSettings();
 }
 
 function shellOptions(): ShellOption[] {
@@ -933,10 +939,11 @@ async function saveTerminal(): Promise<void> {
   const fontSize = Math.min(32, Math.max(8, Number(requireElement<HTMLInputElement>('#settings-fontsize').value) || 12));
   const existing = await window.monolithApi.get_config('terminal');
   const record: Record<string, unknown> = isRecord(existing) ? existing : {};
-  const config = { ...record, shell, scrollback, fontSize, secondaryCommands, historyRange };
+  const config = { ...record, shell, scrollback, fontSize, secondaryCommands, historyRange, scrollbarHidden: terminalScrollbarHidden };
 
   await window.monolithApi.set_config('terminal', config);
   window.__monolithTerminalSettings = { shell, scrollback, fontSize };
+  applyScrollbarSettings();
 }
 
 function normalizeSecondary(raw: unknown): SecondaryCommand[] {
@@ -1380,6 +1387,18 @@ function clampSaturation(value: number): number {
   return Math.min(100, Math.max(0, Math.round(value)));
 }
 
+function applyScrollbarSettings(): void {
+  const root = document.documentElement;
+  root.classList.toggle('hide-sidebar-scrollbar', sidebarScrollbarHidden);
+  root.classList.toggle('hide-file-scrollbar', fileScrollbarHidden);
+  root.classList.toggle('hide-terminal-scrollbar', terminalScrollbarHidden);
+}
+
+function syncScrollbarSettings(): void {
+  requireElement<HTMLInputElement>('#sidebar-scrollbar-hidden').checked = sidebarScrollbarHidden;
+  requireElement<HTMLInputElement>('#file-scrollbar-hidden').checked = fileScrollbarHidden;
+}
+
 function syncFileIcons(): void {
   document.querySelectorAll<HTMLElement>('#file-icons button').forEach((button) => {
     button.setAttribute('aria-pressed', String(button.dataset.fileIcons === fileIcons));
@@ -1397,16 +1416,28 @@ async function loadSidebar(): Promise<void> {
   fileIcons = isFileIconStyle(config.fileIcons) ? config.fileIcons : 'mono';
   iconSaturation = typeof config.iconSaturation === 'number' ? clampSaturation(config.iconSaturation) : 100;
   folderIcons = config.folderIcons !== false;
+  sidebarScrollbarHidden = config.scrollbarHidden === true;
+  fileScrollbarHidden = config.fileScrollbarHidden === true;
   window.__monolithSidebarSettings = { fileIcons, iconSaturation, folderIcons };
   document.documentElement.style.setProperty('--file-icon-saturation', String(iconSaturation / 100));
   syncFileIcons();
+  syncScrollbarSettings();
+  applyScrollbarSettings();
 }
 
 async function saveSidebar(): Promise<void> {
   const raw = await window.monolithApi.get_config('sidebar');
   const config: Record<string, unknown> = isRecord(raw) ? raw : {};
-  await window.monolithApi.set_config('sidebar', { ...config, fileIcons, iconSaturation, folderIcons });
+  await window.monolithApi.set_config('sidebar', {
+    ...config,
+    fileIcons,
+    iconSaturation,
+    folderIcons,
+    scrollbarHidden: sidebarScrollbarHidden,
+    fileScrollbarHidden
+  });
   window.__monolithSidebarSettings = { fileIcons, iconSaturation, folderIcons };
+  applyScrollbarSettings();
   window.dispatchEvent(new CustomEvent('monolith:sidebarchange'));
 }
 
@@ -2090,6 +2121,12 @@ function init(): void {
     document.querySelector(id)?.addEventListener('change', () => { void saveTerminal(); });
   }
 
+  requireElement<HTMLInputElement>('#terminal-scrollbar-hidden').addEventListener('change', (event) => {
+    terminalScrollbarHidden = (event.target as HTMLInputElement).checked;
+    applyScrollbarSettings();
+    void saveTerminal();
+  });
+
   document.getElementById('settings-shell')?.addEventListener('click', (event) => {
     const button = (event.target as HTMLElement).closest<HTMLElement>('[data-shell]');
     if (!button) return;
@@ -2117,6 +2154,18 @@ function init(): void {
 
   requireElement<HTMLInputElement>('#folder-icons').addEventListener('change', (event) => {
     folderIcons = (event.target as HTMLInputElement).checked;
+    void saveSidebar();
+  });
+
+  requireElement<HTMLInputElement>('#sidebar-scrollbar-hidden').addEventListener('change', (event) => {
+    sidebarScrollbarHidden = (event.target as HTMLInputElement).checked;
+    applyScrollbarSettings();
+    void saveSidebar();
+  });
+
+  requireElement<HTMLInputElement>('#file-scrollbar-hidden').addEventListener('change', (event) => {
+    fileScrollbarHidden = (event.target as HTMLInputElement).checked;
+    applyScrollbarSettings();
     void saveSidebar();
   });
 

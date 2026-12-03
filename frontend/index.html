@@ -540,7 +540,7 @@
                     <section data-settings-panel="sidebar" hidden>
                         <div class="setting">
                             <div class="setting__text">
-                                <span class="setting__label">File icons</span>
+                                <span class="setting__label">File icon style</span>
                                 <span class="setting__hint">Language marks in monochrome or brand colours, or the plain file icon.</span>
                             </div>
                             <div class="seg" id="file-icons">
@@ -565,6 +565,20 @@
                                 <span class="setting__hint">Show the folder glyph beside the disclosure arrow.</span>
                             </div>
                             <label class="switch"><input type="checkbox" id="folder-icons" aria-label="Show folder icons" checked><span class="switch__track"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Hide sidebar scrollbar</span>
+                                <span class="setting__hint">Removes the scrollbar from the Files and Git views.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" id="sidebar-scrollbar-hidden" aria-label="Hide sidebar scrollbar"><span class="switch__track"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Hide file scrollbar</span>
+                                <span class="setting__hint">Removes the scrollbar from file tabs and diffs.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" id="file-scrollbar-hidden" aria-label="Hide file scrollbar"><span class="switch__track"></span></label>
                         </div>
                     </section>
                     <section data-settings-panel="workspace" hidden>
@@ -613,6 +627,10 @@
                         <div class="setting">
                             <div class="setting__text"><span class="setting__label">Font size</span><span class="setting__hint">Applies to new terminals.</span></div>
                             <input class="field field--compact" id="settings-fontsize" name="fontsize" type="number" min="8" max="32" step="1" aria-label="Terminal font size">
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text"><span class="setting__label">Hide terminal scrollbar</span><span class="setting__hint">Removes the scrollbar from terminal and agent tabs.</span></div>
+                            <label class="switch"><input type="checkbox" id="terminal-scrollbar-hidden" aria-label="Hide terminal scrollbar"><span class="switch__track"></span></label>
                         </div>
                     </section>
                     <section data-settings-panel="agent" hidden>

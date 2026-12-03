@@ -606,6 +606,41 @@
     background: transparent;
 }
 
+:root.hide-sidebar-scrollbar .sidebar__view {
+    scrollbar-width: none;
+}
+
+:root.hide-sidebar-scrollbar .sidebar__view::-webkit-scrollbar {
+    display: none;
+}
+
+:root.hide-terminal-scrollbar .surface .xterm .xterm-viewport {
+    scrollbar-width: none;
+}
+
+:root.hide-terminal-scrollbar .surface .xterm .xterm-viewport::-webkit-scrollbar {
+    display: none;
+}
+
+:root.hide-terminal-scrollbar .surface .xterm .xterm-scrollable-element > .scrollbar.vertical {
+    display: none !important;
+}
+
+:root.hide-file-scrollbar .surface .CodeMirror-vscrollbar,
+:root.hide-file-scrollbar .surface .CodeMirror-hscrollbar,
+:root.hide-file-scrollbar .surface .CodeMirror-scrollbar-filler,
+:root.hide-file-scrollbar .surface .CodeMirror-gutter-filler {
+    display: none !important;
+}
+
+:root.hide-file-scrollbar .surface .code {
+    scrollbar-width: none;
+}
+
+:root.hide-file-scrollbar .surface .code::-webkit-scrollbar {
+    display: none;
+}
+
 /* -------------------------------------------------------------
    terminal
    ------------------------------------------------------------- */
