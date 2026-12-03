@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.2] - 2026-12-03
+
+### Added
+- Sidebar: the file tree refreshes itself when files are added, removed, or renamed on disk. The active workspace's visible tree (root plus expanded folders) is watched, so agent and external edits appear without pressing Refresh; the Git view also refreshes when it is open. Collapsed folders and build output are not watched.
+
 ## [3.0.1] - 2026-12-03
 
 ### Added
