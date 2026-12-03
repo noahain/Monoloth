@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.3] - 2026-12-03
+
+### Added
+- Settings → Agent: an opt-in WebGL rendering switch for terminal and agent tabs, off by default. New PTY tabs use the GPU renderer when enabled; the terminal falls back to the DOM renderer if the WebGL context is lost.
+- Workspace menu: workspaces that are loaded and inactive get an unload button on the right.
+- New tab menu: clicking Agent launches the current default agent; its chevron opens the agent picker.
+
+### Fixed
+- Agent tabs: every PTY start now uses a unique session ID, so remounting a workspace cannot race an old termination and leave the tab unresponsive. A terminal only takes focus when its surface is visible.
+- Sidebar: file tree refreshes build the new rows off-screen and swap them in one paint, so filesystem changes no longer blank or flicker the tree. The Git view watches the whole workspace while it is open and refreshes its status on changes outside expanded folders.
+
 ## [3.0.2] - 2026-12-03
 
 ### Added

@@ -7,7 +7,7 @@
   <p>Your agent CLIs, terminals, files, git, and split panes in one window.</p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-3.0.2-blue" alt="version" />
+    <img src="https://img.shields.io/badge/version-3.0.3-blue" alt="version" />
     <img src="https://img.shields.io/badge/license-MIT-green" alt="license" />
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="platform" />
     <img src="https://img.shields.io/badge/rust-1.77.2-orange" alt="rust" />
@@ -78,16 +78,16 @@ npm run tauri build
 ### Usage
 
 1. Open a project folder from the workspace chip at the top of the sidebar.
-2. Click `+` in a tab strip to open an Agent tab, a terminal, or a split.
+2. Click `+` in a tab strip to open an Agent tab, a terminal, or a split. Clicking Agent launches the default; its chevron opens the picker.
 3. Drag a tab onto a pane edge to split, or right-click any surface for its menu.
 4. Press `Ctrl+P` for the command palette, `Ctrl+\` to split right, and `Ctrl+Alt+T` to open a terminal beside the current tab.
 
 ### Features
 
-- **Workspaces**: open several project roots, each with its own tabs, splits, active surface, and restore state; inactive workspaces can unload and remount.
+- **Workspaces**: open several project roots, each with its own tabs, splits, active surface, and restore state; inactive workspaces can unload and remount, and the workspace menu unloads a loaded one on demand.
 - **Agent tabs and terminals**: run Claude Code, Codex, OpenCode, Cursor, or a custom agent in its own PTY surface, with per-launch before/parallel/hidden commands.
 - **Split panes and drag layout**: drag a tab onto a pane edge to split, onto a sash to create a third pane, or between strips to move it; the layout survives a restart.
-- **Files and git in the sidebar**: a lazy project tree that opens files as editor tabs, plus git status, diffs, stage/unstage, commit, push, and history. The tree refreshes when files change on disk.
+- **Files and git in the sidebar**: a lazy project tree that opens files as editor tabs, plus git status, diffs, stage/unstage, commit, push, and history. The tree and Git status refresh when files change on disk.
 - **Nine colour sets and five skins**: Graphite, Claude, Apple, Dragon, Nightfall, Fjord, Kiln, Harbor, and OLED; Solid, Transparent, Acrylic, Glass, and Aero; backgrounds, gradients, and wallpapers.
 - **Right-click menus and a command palette**: every surface has a context menu, and `Ctrl+P` searches files and actions.
 - **Rebindable shortcuts and usage history**: a filterable shortcut editor and adaptive usage charts.
@@ -98,7 +98,7 @@ Monoloth runs each terminal session in its own PTY (pseudoterminal) managed by `
 
 Every tab is a surface: a terminal, an agent PTY, a file editor, or a diff. The workspace model keeps each surface's state, tab order, split sizes, and active group, then restores them on relaunch.
 
-The sidebar watches the visible tree, the workspace root plus each expanded folder, and reloads it when entries change. Files created by an agent or another editor appear without a manual refresh.
+The sidebar watches the visible tree, the workspace root plus each expanded folder, and reloads it when entries change. The Git view watches the whole workspace and refreshes its status. Files created by an agent or another editor appear without a manual refresh.
 
 The frontend is a TypeScript application built by Vite. `frontend/src/app.ts` is the only module entry; it wires the typed `window.monolithApi` bridge, the workspace, sidebar, and settings modules, and the PTY and filesystem listeners. `npm run tauri dev` starts Vite and the Tauri window together.
 
@@ -197,6 +197,7 @@ The Settings dialog edits most of it. The app also writes window state, the last
 | `terminal.scrollback` | `5000` | Lines kept per terminal |
 | `terminal.fontSize` | `12` | Font size for new terminals |
 | `agent.default` | `opencode` | Agent launched by a new agent tab when you skip the picker |
+| `agent.webgl` | `false` | Use WebGL rendering for new terminal and agent tabs |
 | `sidebar.fileIcons` | `mono` | `mono`, `color`, or `off` |
 | `workspace.saveState` | `true` | Restore tabs, splits, and surfaces on launch |
 | `bg_type` | `none` | `none`, `desktop`, `image`, `color`, or `gradient` |
@@ -207,7 +208,7 @@ The Settings dialog edits most of it. The app also writes window state, the last
 - **Sidebar**: file icon style (Mono/Color/Off), saturation, folder icons, scrollbar visibility for the sidebar and file tabs
 - **Workspace**: save workspace state, cached-workspace limit, keep-loaded mode, custom command buttons
 - **Terminal**: shell, scrollback, font size, scrollbar visibility
-- **Agent**: default agent cards, custom agents, secondary commands, picker behavior
+- **Agent**: default agent cards, custom agents, secondary commands, picker behavior, WebGL rendering
 - **Shortcuts**: filterable rebindable shortcut list
 - **History**: tracking toggle, retention, ranges, and the usage chart
 - **About**: version, update check, and the GitHub link
