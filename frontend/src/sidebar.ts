@@ -326,7 +326,10 @@ async function loadDir(entry: Workspace, dir: string): Promise<DirEntry[]> {
 
   const result = await window.monolithApi.list_directory(dir);
   if (!result.success) throw new Error(result.error ?? 'Cannot read directory');
-  const entries = (result.entries ?? []) as DirEntry[];
+  const entries = ((result.entries ?? []) as DirEntry[]).sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+    return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  });
   const ignored = await ignoredNames(entry, dir, entries.map((item) => item.name));
   const decorated = entries.map((item) => ignored.has(item.name) ? { ...item, ignored: true } : item);
   treeCache.set(key, decorated);
@@ -416,7 +419,7 @@ async function appendDir(
   }
 }
 
-async function renderFiles(): Promise<void> {
+async function renderFiles(animate = false): Promise<void> {
   const container = document.getElementById('view-files');
   const entry = current();
   if (!container || !entry) return;
@@ -424,6 +427,7 @@ async function renderFiles(): Promise<void> {
   const token = ++renderToken;
   const state = stateFor(entry);
   const fragment = document.createDocumentFragment();
+  const tops = animate && treeSignature.workspaceId === entry.id ? captureRowTops() : null;
   const signature = [
     `${entry.id}\u0000${entry.root}\u0000${fileIconStyle}\u0000${iconSaturation}\u0000${folderIcons}\u0000${filter}`
   ];
@@ -477,6 +481,7 @@ async function renderFiles(): Promise<void> {
   treeSignature = { workspaceId: entry.id, value };
   container.replaceChildren(fragment);
   container.scrollTop = state.scrollTop;
+  if (tops) animateRows(tops);
   syncWatch(entry);
 }
 
@@ -492,6 +497,7 @@ function captureRowTops(): Map<string, number> {
 /* rows below the folder slide to their new slots; revealed children fade in,
    so the tree grows instead of jumping a row at a time */
 function animateRows(tops: Map<string, number>): void {
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
   const container = document.getElementById('view-files');
   if (!container) return;
 
@@ -523,7 +529,7 @@ function animateRows(tops: Map<string, number>): void {
   void container.offsetWidth;
 
   for (const element of moving) {
-    element.style.transition = 'transform var(--dur) var(--ease-out)';
+    element.style.transition = 'transform var(--dur) var(--ease-in-out)';
     element.style.transform = 'none';
   }
   for (const element of entering) {
@@ -630,7 +636,7 @@ function createFile(entry: Workspace, dir: string): void {
     const path = joinPath(dir, name);
     return window.monolithApi.write_text_file(path, '').then(() => {
       treeCache.delete(cacheKey(entry.id, dir));
-      void renderFiles();
+      void renderFiles(true);
       openFile(path, true);
     });
   }).catch((error: unknown) => showToast(String(error)));
@@ -641,7 +647,7 @@ function createFolder(entry: Workspace, dir: string): void {
     if (!name) return;
     return window.monolithApi.create_directory(joinPath(dir, name)).then(() => {
       treeCache.delete(cacheKey(entry.id, dir));
-      void renderFiles();
+      void renderFiles(true);
     });
   }).catch((error: unknown) => showToast(String(error)));
 }
@@ -702,7 +708,7 @@ function onFsChange(): void {
     if (!entry) return;
     clearTree(entry);
     if (stateFor(entry).view === 'git') refreshGit();
-    else void renderFiles();
+    else void renderFiles(true);
   }, 250);
 }
 
