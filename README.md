@@ -11,7 +11,7 @@
     <img src="https://img.shields.io/badge/license-MIT-green" alt="license" />
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="platform" />
     <img src="https://img.shields.io/badge/rust-1.77.2-orange" alt="rust" />
-    <img src="https://img.shields.io/badge/tauri-2.11.1-purple" alt="tauri" />
+    <img src="https://img.shields.io/badge/tauri-2.12.5-purple" alt="tauri" />
   </p>
 </div>
 
@@ -78,27 +78,29 @@ npm run tauri build
 ### Usage
 
 1. Open a project folder from the workspace chip at the top of the sidebar.
-2. Click `+` in a tab strip and choose Terminal or Agent.
+2. Click `+` in a tab strip to open an Agent tab, a terminal, or a split.
 3. Drag a tab onto a pane edge to split, or right-click any surface for its menu.
-4. Press `Ctrl+P` for the command palette and `Ctrl+J` to toggle the CMD panel.
+4. Press `Ctrl+P` for the command palette, `Ctrl+\` to split right, and `Ctrl+Alt+T` to open a terminal beside the current tab.
 
 ### Features
 
 - **Workspaces**: open several project roots, each with its own tabs, splits, active surface, and restore state; inactive workspaces can unload and remount.
-- **Agent tabs and terminals**: run Claude Code, Codex, OpenCode, Cursor, or a custom agent in its own PTY surface, with a secondary CMD panel and per-launch before/parallel/hidden commands.
+- **Agent tabs and terminals**: run Claude Code, Codex, OpenCode, Cursor, or a custom agent in its own PTY surface, with per-launch before/parallel/hidden commands.
 - **Split panes and drag layout**: drag a tab onto a pane edge to split, onto a sash to create a third pane, or between strips to move it; the layout survives a restart.
-- **Files and git in the sidebar**: a lazy project tree with an inline CodeMirror editor, plus git status, diffs, stage/unstage, commit, push, and history.
+- **Files and git in the sidebar**: a lazy project tree that opens files as editor tabs, plus git status, diffs, stage/unstage, commit, push, and history. The tree refreshes when files change on disk.
 - **Nine colour sets and five skins**: Graphite, Claude, Apple, Dragon, Nightfall, Fjord, Kiln, Harbor, and OLED; Solid, Transparent, Acrylic, Glass, and Aero; backgrounds, gradients, and wallpapers.
 - **Right-click menus and a command palette**: every surface has a context menu, and `Ctrl+P` searches files and actions.
 - **Rebindable shortcuts and usage history**: a filterable shortcut editor and adaptive usage charts.
 
 ### How it works
 
-Monoloth runs each terminal session in its own PTY (pseudoterminal) managed by `portable-pty`. Each PTY maps to a tab-scoped xterm.js instance with WebGL rendering. Session generation tokens prevent output from terminated sessions from writing to the wrong tab.
+Monoloth runs each terminal session in its own PTY (pseudoterminal) managed by `portable-pty`. Each PTY maps to a tab-scoped xterm.js instance. Session generation tokens prevent output from terminated sessions from writing to the wrong tab.
 
 Every tab is a surface: a terminal, an agent PTY, a file editor, or a diff. The workspace model keeps each surface's state, tab order, split sizes, and active group, then restores them on relaunch.
 
-The v3 frontend is a TypeScript application built by Vite. `frontend/src/app.ts` is the only module entry; it wires the typed `window.monolithApi` bridge, the workspace/sidebar/settings modules, and the PTY listener. `npm run tauri dev` starts Vite and the Tauri window together.
+The sidebar watches the visible tree, the workspace root plus each expanded folder, and reloads it when entries change. Files created by an agent or another editor appear without a manual refresh.
+
+The frontend is a TypeScript application built by Vite. `frontend/src/app.ts` is the only module entry; it wires the typed `window.monolithApi` bridge, the workspace, sidebar, and settings modules, and the PTY and filesystem listeners. `npm run tauri dev` starts Vite and the Tauri window together.
 
 ### Prerequisites
 
@@ -122,19 +124,22 @@ Monoloth/
 │   │   ├── main.rs             # Entry point
 │   │   ├── lib.rs              # Tauri setup, window events, update commands
 │   │   ├── commands/           # IPC command handlers
-│   │   │   ├── config.rs       # Profile and background configuration
+│   │   │   ├── clipboard.rs    # Clipboard reads for paste
+│   │   │   ├── config.rs       # Configuration store and background settings
 │   │   │   ├── fs.rs           # File system operations and previews
+│   │   │   ├── git.rs          # Git command execution
 │   │   │   ├── history.rs      # Session history queries
 │   │   │   ├── image.rs        # Image reading and brightness analysis
 │   │   │   ├── mod.rs          # Shared path/shell utilities
-│   │   │   ├── profile.rs      # Profile CRUD operations
+│   │   │   ├── profile.rs      # Profile storage for the v2 migration
 │   │   │   ├── shell.rs        # Background and external terminal execution
 │   │   │   ├── terminal.rs     # PTY session management and command resolution
 │   │   │   ├── version.rs      # Version and Windows PTY info
+│   │   │   ├── watcher.rs      # Sidebar file watcher
 │   │   │   └── window.rs       # Window controls
-│   │   ├── config.rs           # AppConfig — profile-aware config store
-│   │   ├── history.rs          # HistoryManager — session tracking
-│   │   └── pty.rs              # PtyManager — PTY lifecycle
+│   │   ├── config.rs           # AppConfig, the config store
+│   │   ├── history.rs          # HistoryManager, session tracking
+│   │   └── pty.rs              # PtyManager, PTY lifecycle
 │   ├── Cargo.toml
 │   └── tauri.conf.json
 ├── frontend/
@@ -143,13 +148,14 @@ Monoloth/
 │   │   ├── app.ts              # Boot chain and keydown owner
 │   │   ├── workspace.ts        # Workspace lifecycle and session
 │   │   ├── groups.ts           # Split tree, tab strips, and drag
+│   │   ├── surfaces.ts         # Surface registry
 │   │   ├── sidebar.ts          # Files/Git views and workspace menu
 │   │   ├── settings.ts         # Settings dialog
 │   │   ├── theme.ts            # Skins and colour sets
 │   │   ├── terminal.ts         # PTY surfaces
 │   │   ├── context-menu.ts     # Shared right-click menu system
 │   │   └── icons.ts            # Shared SVG icon helper
-│   ├── lib/                    # Vendored xterm, CodeMirror, classic scripts
+│   ├── lib/                    # Vendored xterm, CodeMirror, and classic pre-module scripts
 │   ├── tokens.css              # Semantic token aliases
 │   ├── colors.css              # Built-in palettes
 │   ├── components.css          # Component styles
@@ -171,7 +177,7 @@ Monoloth/
 
 ### Configuration
 
-The application stores settings in `config.json` and saves user profiles in a `profiles/` folder, both under the platform's standard config location:
+Monoloth stores settings in `config.json` under the platform config directory:
 
 | Platform | Location |
 | -------- | -------- |
@@ -179,21 +185,21 @@ The application stores settings in `config.json` and saves user profiles in a `p
 | macOS | `~/Library/Application Support/Monoloth/` |
 | Linux | `~/.config/Monoloth/` |
 
-Global keys (shared across all profiles) include window state, recent directories, sidebar layout, tab bar position, and panel configuration. Theme, background, startup command, and shortcuts are per-profile overridable.
+The Settings dialog edits most of it. The app also writes window state, the last directory, recent directories, and the saved session. Theme, sidebar, terminal, agent, workspace, and shortcut settings each have their own object; background settings use the flat `bg_*` keys.
 
 #### Key Configuration Options
 
 | Parameter | Default | Description |
 | --------- | ------- | ----------- |
-| `startup_command` | `opencode` | CLI command for a new main terminal tab |
-| `theme.skin` | `solid` | solid, transparent, acrylic, glass, or aero |
-| `theme.color` | `graphite` | Built-in set id (`graphite`, `clay`, `cupertino`, `dragon`, `nightfall`, `fjord`, `kiln`, `harbor`, `espresso`) or a custom set id |
-| `bg_type` | `none` | none, desktop, image, color, or gradient |
-| `active_profile` | `Default` | Currently active settings profile |
-| `use_custom_titlebar` | `true` | Use custom titlebar instead of native decorations |
-| `tabBarPosition` | `standard` | standard, titlebar, or hidden |
-| `panelShell` | (platform default) | Shell used for the CMD panel |
-| `cmdPanelOpen` | `false` | Whether the CMD panel is open on launch |
+| `theme.skin` | `solid` | `solid`, `transparent`, `acrylic`, `glass`, or `aero` |
+| `theme.color` | `graphite` | Built-in set id: `graphite`, `clay` (Claude), `cupertino` (Apple), `dragon`, `nightfall`, `fjord`, `kiln`, `harbor`, `espresso` (OLED), or a custom set id |
+| `terminal.shell` | platform default | Shell for new terminal tabs: `cmd` or PowerShell on Windows; the login shell on macOS and Linux |
+| `terminal.scrollback` | `5000` | Lines kept per terminal |
+| `terminal.fontSize` | `12` | Font size for new terminals |
+| `agent.default` | `opencode` | Agent launched by a new agent tab when you skip the picker |
+| `sidebar.fileIcons` | `mono` | `mono`, `color`, or `off` |
+| `workspace.saveState` | `true` | Restore tabs, splits, and surfaces on launch |
+| `bg_type` | `none` | `none`, `desktop`, `image`, `color`, or `gradient` |
 
 #### Settings Tabs
 
@@ -208,7 +214,7 @@ Global keys (shared across all profiles) include window state, recent directorie
 
 ### Tech Stack
 
-Rust 1.77.2 • Tauri 2.11.1 • portable-pty • xterm.js • WebGL • TypeScript • Vite • CodeMirror • HTML5 • CSS3 • rfd • image • serde_json
+Rust 1.77.2 • Tauri 2.12.5 • portable-pty • xterm.js • TypeScript • Vite • CodeMirror • notify • HTML5 • CSS3 • rfd • image • serde_json
 
 ### Troubleshooting
 
@@ -237,12 +243,12 @@ verifies that signature before installing.
 
 As an ADE for CLI agents, Monoloth spawns terminal sessions and runs the
 command you configure, and it reads the project directory you choose. Settings
-and profiles stay local in your platform's config directory. For the full
+stay local in your platform's config directory. For the full
 picture and how to report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ### Credits
 
-xterm.js, CodeMirror, Devicon, Tauri 2, portable-pty, Vite, TypeScript, rfd, and the image crate.
+xterm.js, CodeMirror, Devicon, Tauri 2, portable-pty, notify, arboard, Vite, TypeScript, rfd, and the image crate.
 
 ### License
 
