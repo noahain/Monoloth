@@ -298,6 +298,7 @@ pub fn run() {
         .manage(app_config)
         .manage(history_manager)
         .manage(pty_manager)
+        .manage(commands::TreeWatcher::new())
         .manage(CancelDownloadState::default())
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
@@ -317,6 +318,7 @@ pub fn run() {
             commands::read_text_file,
             commands::write_text_file,
             commands::read_clipboard,
+            commands::watch_tree,
             commands::create_directory,
             commands::backup_config,
             commands::start_terminal,

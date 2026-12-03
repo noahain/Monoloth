@@ -439,6 +439,8 @@ async function renderFiles(): Promise<void> {
     });
     card.append(title, path, locate);
     container.appendChild(card);
+    watchedKey = '';
+    void setWatch([])?.catch(() => {});
     return;
   }
 
@@ -451,7 +453,10 @@ async function renderFiles(): Promise<void> {
     container.appendChild(line);
   }
 
-  if (token === renderToken) container.scrollTop = state.scrollTop;
+  if (token === renderToken) {
+    container.scrollTop = state.scrollTop;
+    syncWatch(entry);
+  }
 }
 
 function captureRowTops(): Map<string, number> {
@@ -637,6 +642,37 @@ function clearTree(entry: Workspace): void {
 function refreshTree(entry: Workspace): void {
   clearTree(entry);
   void renderFiles();
+}
+
+let watchedKey = '';
+
+function setWatch(paths: string[]): Promise<unknown> | null {
+  if (typeof window.monolithApi.watch_tree !== 'function') return null;
+  return window.monolithApi.watch_tree(paths);
+}
+
+function syncWatch(entry: Workspace): void {
+  const paths = [entry.root, ...stateFor(entry).expanded];
+  const key = paths.join('\u0000');
+  if (key === watchedKey) return;
+  watchedKey = key;
+  void setWatch(paths)?.catch(() => {
+    watchedKey = '';
+  });
+}
+
+let fsRefreshTimer: number | null = null;
+
+function onFsChange(): void {
+  if (fsRefreshTimer !== null) window.clearTimeout(fsRefreshTimer);
+  fsRefreshTimer = window.setTimeout(() => {
+    fsRefreshTimer = null;
+    const entry = current();
+    if (!entry) return;
+    clearTree(entry);
+    if (stateFor(entry).view === 'git') refreshGit();
+    else void renderFiles();
+  }, 250);
 }
 
 function rewriteViewPaths(entry: Workspace, from: string, to: string): void {
@@ -1488,6 +1524,7 @@ function init(): void {
   document.getElementById('git-push-btn')?.addEventListener('click', push);
 
   window.addEventListener('monolith:workspaceactivate', syncWorkspace);
+  window.addEventListener('monolith:fschange', onFsChange);
   window.addEventListener('monolith:workspacechange', () => {
     if (isContextMenuOpen()) closeContextMenu(false);
     syncActiveFile();

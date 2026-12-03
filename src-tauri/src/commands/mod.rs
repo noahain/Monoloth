@@ -11,6 +11,7 @@ mod profile;
 mod shell;
 mod terminal;
 mod version;
+mod watcher;
 mod window;
 
 pub use clipboard::*;
@@ -23,6 +24,7 @@ pub use profile::*;
 pub use shell::*;
 pub use terminal::*;
 pub use version::*;
+pub use watcher::*;
 pub use window::*;
 
 pub(super) fn expand_env_vars(path: &str) -> String {

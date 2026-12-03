@@ -106,6 +106,7 @@ export interface MonolithApi {
   read_text_file(path: string, maxBytes?: number): Promise<ApiResult<TextFile>>;
   write_text_file(path: string, content: string): Promise<ApiResult>;
   read_clipboard(): Promise<string>;
+  watch_tree(paths: string[]): Promise<ApiResult>;
   run_git(cwd: string, args: string[]): Promise<ApiResult<GitResult>>;
   create_directory(path: string): Promise<ApiResult>;
   delete_path(path: string): Promise<ApiResult>;
@@ -288,6 +289,10 @@ const api: MonolithApi = {
 
   read_clipboard() {
     return invoke<string>('read_clipboard');
+  },
+
+  watch_tree(paths) {
+    return callApi('watch_tree', { paths });
   },
 
   run_git(cwd, args) {
@@ -481,10 +486,17 @@ function attachPtyListener(listen: TauriListen): void {
   }).catch((error: unknown) => console.error('Failed to set up PTY listener:', error));
 }
 
-function setupPtyListener(): void {
+function attachFsListener(listen: TauriListen): void {
+  void listen('fs-change', () => {
+    window.dispatchEvent(new CustomEvent('monolith:fschange'));
+  }).catch((error: unknown) => console.error('Failed to set up filesystem listener:', error));
+}
+
+function setupListeners(): void {
   const listen = getListen();
   if (listen) {
     attachPtyListener(listen);
+    attachFsListener(listen);
     return;
   }
 
@@ -493,9 +505,10 @@ function setupPtyListener(): void {
     if (!ready) return;
     window.clearInterval(timer);
     attachPtyListener(ready);
+    attachFsListener(ready);
   }, 50);
   window.setTimeout(() => window.clearInterval(timer), 10000);
 }
 
 window.monolithApi = api;
-setupPtyListener();
+setupListeners();
