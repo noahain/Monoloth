@@ -59,6 +59,15 @@
             var fitAddon = (typeof FitAddon !== 'undefined') ? new FitAddon.FitAddon() : null;
             if (fitAddon) term.loadAddon(fitAddon);
             term.open(termDiv);
+
+            if (opts.webgl && typeof WebglAddon !== 'undefined') {
+                try {
+                    var gl = new WebglAddon.WebglAddon();
+                    gl.onContextLoss(function () { gl.dispose(); });
+                    term.loadAddon(gl);
+                } catch (e) {}
+            }
+
             fitProposeWithoutScrollbarReserve(fitAddon, term);
 
             if (opts.startLabel) {

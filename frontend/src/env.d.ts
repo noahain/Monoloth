@@ -10,6 +10,7 @@ declare global {
       default?: string;
       custom?: Array<{ name: string; command: string }>;
       pickOnNewTab?: boolean;
+      webgl?: boolean;
     };
     __monolithSidebarSettings?: {
       fileIcons?: 'mono' | 'color' | 'off';

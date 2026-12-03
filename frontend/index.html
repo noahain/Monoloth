@@ -648,6 +648,13 @@
                             </div>
                             <label class="switch"><input type="checkbox" id="setting-agent-picker"><span class="switch__track"></span></label>
                         </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">WebGL rendering</span>
+                                <span class="setting__hint">Use GPU rendering for terminal and agent tabs. Applies to new tabs; off uses the DOM renderer.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" id="setting-agent-webgl" aria-label="Use WebGL rendering"><span class="switch__track"></span></label>
+                        </div>
                         <div class="theme-section">
                             <div class="theme-section__head">
                                 <span class="theme-section__title">Secondary commands</span>
@@ -831,6 +838,7 @@ Copyright (C) Microsoft Corporation. All rights reserved.
 
     <script src="lib/xterm.js"></script>
     <script src="lib/xterm-addon-fit.js"></script>
+    <script src="lib/xterm-addon-webgl.js"></script>
     <script src="lib/terminal-view.js"></script>
     <script src="lib/dom-utils.js"></script>
     <script src="lib/plugin-updater.js"></script>

@@ -27,6 +27,7 @@ interface TerminalViewOptions {
   dir: string;
   fontSize: number;
   scrollback?: number;
+  webgl?: boolean;
   theme: Record<string, string>;
   startLabel: string;
   contextMenuHandler?(event: MouseEvent): void;
@@ -294,6 +295,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         dir: cwd,
         fontSize: window.__monolithTerminalSettings?.fontSize ?? 12,
         scrollback: window.__monolithTerminalSettings?.scrollback ?? 2000,
+        webgl: window.__monolithAgentSettings?.webgl === true,
         theme: terminalTheme(),
         startLabel: tab.type === 'agent' ? (tab.agent ?? 'agent') : 'shell',
         contextMenuHandler: (event) => openTerminalMenu(event, {

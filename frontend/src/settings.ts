@@ -34,6 +34,7 @@ interface AgentConfig {
   default?: string;
   custom?: Array<{ name: string; command: string }>;
   pickOnNewTab?: boolean;
+  webgl?: boolean;
 }
 
 interface HistorySession {
@@ -84,6 +85,7 @@ let terminalLoaded = false;
 let agentLoaded = false;
 let shellValue = '';
 let agentEdit: AgentEdit | null = null;
+let agentWebgl = false;
 let shortcutFilter = '';
 let historyRange: UsageRange = 'month';
 let historyData: HistoryData | null = null;
@@ -1088,11 +1090,14 @@ async function loadAgent(): Promise<void> {
     : [];
 
   const pickOnNewTab = config.pickOnNewTab === true;
+  agentWebgl = config.webgl === true;
   requireElement<HTMLInputElement>('#setting-agent-picker').checked = pickOnNewTab;
+  requireElement<HTMLInputElement>('#setting-agent-webgl').checked = agentWebgl;
   window.__monolithAgentSettings = {
     default: config.default ?? 'opencode',
     custom: agents,
-    pickOnNewTab
+    pickOnNewTab,
+    webgl: agentWebgl
   };
   renderAgentChoices();
   agentLoaded = true;
@@ -1322,7 +1327,8 @@ async function saveAgents(
   const next = {
     default: defaultKey,
     custom,
-    pickOnNewTab: requireElement<HTMLInputElement>('#setting-agent-picker').checked
+    pickOnNewTab: requireElement<HTMLInputElement>('#setting-agent-picker').checked,
+    webgl: agentWebgl
   };
   await window.monolithApi.set_config('agent', next);
   window.__monolithAgentSettings = next;
@@ -1374,7 +1380,8 @@ async function saveAgent(): Promise<void> {
   const next = {
     default: defaultAgentKey(),
     custom: window.__monolithAgentSettings?.custom ?? [],
-    pickOnNewTab: requireElement<HTMLInputElement>('#setting-agent-picker').checked
+    pickOnNewTab: requireElement<HTMLInputElement>('#setting-agent-picker').checked,
+    webgl: agentWebgl
   };
   await window.monolithApi.set_config('agent', next);
   window.__monolithAgentSettings = next;
@@ -2136,6 +2143,10 @@ function init(): void {
   });
 
   requireElement<HTMLInputElement>('#setting-agent-picker').addEventListener('change', () => { void saveAgent(); });
+  requireElement<HTMLInputElement>('#setting-agent-webgl').addEventListener('change', (event) => {
+    agentWebgl = (event.target as HTMLInputElement).checked;
+    void saveAgent();
+  });
   document.getElementById('file-icons')?.addEventListener('click', (event) => {
     const button = (event.target as HTMLElement).closest<HTMLElement>('[data-file-icons]');
     if (!isFileIconStyle(button?.dataset.fileIcons)) return;
