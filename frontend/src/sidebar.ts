@@ -567,7 +567,10 @@ async function toggleDir(entry: Workspace, path: string): Promise<void> {
   if (wasOpen) state.expanded.splice(index, 1);
   else state.expanded.push(path);
 
-  if (!wasOpen) await loadDir(entry, path).catch(() => {});
+  if (!wasOpen) {
+    treeCache.delete(cacheKey(entry.id, path));
+    await loadDir(entry, path).catch(() => {});
+  }
 
   const motion = { path, wasOpen };
   pendingChevron = motion;
@@ -1433,6 +1436,7 @@ function syncWorkspace(): void {
   });
   syncSideviewIndicator();
 
+  clearTree(entry);
   syncActiveFile();
   syncWatch(entry);
   void renderFiles();
@@ -1565,6 +1569,7 @@ function init(): void {
 
   window.addEventListener('monolith:workspaceactivate', syncWorkspace);
   window.addEventListener('monolith:fschange', onFsChange);
+  window.addEventListener('focus', onFsChange);
   window.addEventListener('monolith:workspacechange', () => {
     if (isContextMenuOpen()) closeContextMenu(false);
     syncActiveFile();

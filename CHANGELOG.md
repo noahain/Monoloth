@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Agent tabs: every PTY start now uses a unique session ID, so remounting a workspace cannot race an old termination and leave the tab unresponsive. A terminal only takes focus when its surface is visible.
 - Sidebar: file tree refreshes build the new rows off-screen and swap them in one paint, so filesystem changes no longer blank or flicker the tree. The Git view watches the whole workspace while it is open and refreshes its status on changes outside expanded folders.
+- Sidebar: activating a workspace clears its cached tree, expanding a folder reloads it, and the app refreshes the tree when the window regains focus, so files created while another workspace or app was active appear.
 
 ## [3.0.2] - 2026-12-03
 
