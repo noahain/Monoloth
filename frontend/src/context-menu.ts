@@ -1,3 +1,4 @@
+import { readClipboardText } from './clipboard';
 import { svgIcon } from './icons';
 import { show as showToast } from './toast';
 
@@ -359,9 +360,9 @@ function showFieldMenu(
       shortcut: 'Ctrl+V',
       disabled: locked,
       run: () => {
-        void navigator.clipboard.readText().then((text) => {
+        void readClipboardText().then((text) => {
           replaceFieldSelection(field, start, end, text);
-        }).catch(() => showToast('Could not read the clipboard'));
+        }).catch((error: unknown) => showToast(`Could not read the clipboard: ${String(error)}`));
       }
     },
     {

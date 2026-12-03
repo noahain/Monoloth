@@ -1,3 +1,4 @@
+import { readClipboardText } from './clipboard';
 import { showContextMenu, type ContextMenuItem } from './context-menu';
 import { showChoice, showConfirm } from './dialog';
 import { surfaces, type SurfaceInstance, type SurfaceTab } from './surfaces';
@@ -145,10 +146,10 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         label: 'Paste',
         shortcut: 'Ctrl+V',
         run: () => {
-          void navigator.clipboard.readText().then((text) => {
+          void readClipboardText().then((text) => {
             state.cm?.replaceSelection(text);
             state.cm?.focus();
-          }).catch(() => showToast('Could not read the clipboard'));
+          }).catch((error: unknown) => showToast(`Could not read the clipboard: ${String(error)}`));
         }
       },
       {

@@ -1,3 +1,4 @@
+import { readClipboardText } from './clipboard';
 import { showContextMenu } from './context-menu';
 import { showChoice } from './dialog';
 import { surfaces, type SurfaceDefinition, type SurfaceInstance, type SurfaceTab } from './surfaces';
@@ -29,6 +30,7 @@ interface TerminalViewOptions {
   theme: Record<string, string>;
   startLabel: string;
   contextMenuHandler?(event: MouseEvent): void;
+  customKeyHandler?(event: KeyboardEvent): boolean;
   startPty(cols: number, rows: number): Promise<unknown>;
   onTermCreated(refs: TerminalRefs): void;
   onPtyResult(result: { success?: boolean }): void;
@@ -161,13 +163,13 @@ function openTerminalMenu(event: MouseEvent, context: TerminalMenuContext): void
       {
         label: 'Paste',
         run: () => {
-          void navigator.clipboard.readText()
+          void readClipboardText()
             .then((text) => {
               const term = context.term();
               term?.paste(text);
               term?.focus();
             })
-            .catch(() => showToast('Could not read the clipboard'));
+            .catch((error: unknown) => showToast(`Could not read the clipboard: ${String(error)}`));
         }
       },
       {
@@ -254,6 +256,27 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     }
   };
 
+  function pasteFromClipboard(): void {
+    void readClipboardText()
+      .then((text) => {
+        const term = state.refs?.term;
+        term?.paste(text);
+        term?.focus();
+      })
+      .catch((error: unknown) => showToast(`Could not read the clipboard: ${String(error)}`));
+  }
+
+  function handlePasteKey(event: KeyboardEvent): boolean {
+    if (event.type !== 'keydown') return true;
+    const mod = event.ctrlKey || event.metaKey;
+    const paste = event.key.toLowerCase() === 'v' && !event.altKey;
+    const insert = event.key === 'Insert' && event.shiftKey && !mod && !event.altKey;
+    if (!((mod && paste) || insert)) return true;
+    event.preventDefault();
+    pasteFromClipboard();
+    return false;
+  }
+
   function start(): void {
     const epoch = ++state.epoch;
     void resolveCwd(tab).then((cwd) => {
@@ -279,6 +302,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
           term: () => state.refs?.term ?? null,
           reload: () => surface.reload?.()
         }),
+        customKeyHandler: handlePasteKey,
         startPty: (cols, rows) =>
           shellFor(tab).then((shellName) =>
             window.monolithApi.start_terminal(

@@ -262,6 +262,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -315,6 +316,7 @@ pub fn run() {
             commands::run_git,
             commands::read_text_file,
             commands::write_text_file,
+            commands::read_clipboard,
             commands::create_directory,
             commands::backup_config,
             commands::start_terminal,

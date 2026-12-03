@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+mod clipboard;
 mod config;
 mod fs;
 mod git;
@@ -12,6 +13,7 @@ mod terminal;
 mod version;
 mod window;
 
+pub use clipboard::*;
 pub use config::*;
 pub use fs::*;
 pub use git::*;

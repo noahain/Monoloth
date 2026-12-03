@@ -105,6 +105,7 @@ export interface MonolithApi {
   list_directory(path: string): Promise<ApiResult<{ entries: DirEntry[] }>>;
   read_text_file(path: string, maxBytes?: number): Promise<ApiResult<TextFile>>;
   write_text_file(path: string, content: string): Promise<ApiResult>;
+  read_clipboard(): Promise<string>;
   run_git(cwd: string, args: string[]): Promise<ApiResult<GitResult>>;
   create_directory(path: string): Promise<ApiResult>;
   delete_path(path: string): Promise<ApiResult>;
@@ -283,6 +284,10 @@ const api: MonolithApi = {
 
   write_text_file(path, content) {
     return callApiStrict('write_text_file', { path, content });
+  },
+
+  read_clipboard() {
+    return invoke<string>('read_clipboard');
   },
 
   run_git(cwd, args) {
