@@ -1,5 +1,4 @@
 import { DEFAULTS, canonical } from './shortcuts';
-import { show as showToast } from './toast';
 import type { ThemeState } from './theme';
 
 export interface MigrationApi {
@@ -139,6 +138,5 @@ export async function migrateTheme(savedTheme: unknown): Promise<unknown> {
     setConfig: (key, value) => window.monolithApi.set_config(key, value)
   }).catch(() => ({ theme: savedTheme, changed: false }));
 
-  if (result.changed) showToast('Theme moved to skins and colour sets');
   return result.theme;
 }
