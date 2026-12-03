@@ -1852,8 +1852,9 @@ export function createGroups(options: GroupsOptions): GroupsApi {
         if (submenu) closeTimer = window.setTimeout(() => closeSubmenu(false), 140);
       });
     }
-    agentRow.addEventListener('click', () => {
-      if (picker) {
+    agentRow.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (picker && target?.closest('.ws-menu__trail')) {
         openSubmenu(true);
         return;
       }

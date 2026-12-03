@@ -28,6 +28,7 @@ interface TerminalViewOptions {
   fontSize: number;
   scrollback?: number;
   webgl?: boolean;
+  focus?: boolean;
   theme: Record<string, string>;
   startLabel: string;
   contextMenuHandler?(event: MouseEvent): void;
@@ -56,6 +57,7 @@ interface SessionState {
 
 const sessions = new Map<string, SessionState>();
 const generations = new Map<string, number>();
+let sessionSeq = 0;
 
 let shellPreference: Promise<string> | null = null;
 
@@ -213,9 +215,8 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
   root.appendChild(terminalDiv);
   host.appendChild(root);
 
-  const sessionId = tab.sessionId ?? tab.id;
+  let sessionId = tab.sessionId ?? tab.id;
   const state: SessionState = { refs: null, disposed: false, pty: false, epoch: 0 };
-  sessions.set(sessionId, state);
 
   const surface: SurfaceInstance = {
     node: root,
@@ -289,13 +290,20 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         if (fellBack) showToast('Folder unavailable; starting at the workspace root');
       }
 
+      if (sessionId) sessions.delete(sessionId);
+      sessionId = `${tab.id}-${++sessionSeq}`;
+      tab.sessionId = sessionId;
+      sessions.set(sessionId, state);
+      const activeSessionId = sessionId;
+
       return window.MonolithTerminalView?.create({
         terminalDiv,
-        sessionId,
+        sessionId: activeSessionId,
         dir: cwd,
         fontSize: window.__monolithTerminalSettings?.fontSize ?? 12,
         scrollback: window.__monolithTerminalSettings?.scrollback ?? 2000,
         webgl: window.__monolithAgentSettings?.webgl === true,
+        focus: false,
         theme: terminalTheme(),
         startLabel: tab.type === 'agent' ? (tab.agent ?? 'agent') : 'shell',
         contextMenuHandler: (event) => openTerminalMenu(event, {
@@ -308,7 +316,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         startPty: (cols, rows) =>
           shellFor(tab).then((shellName) =>
             window.monolithApi.start_terminal(
-              sessionId,
+              activeSessionId,
               cwd,
               true,
               shellName,
@@ -320,6 +328,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
           ),
         onTermCreated: (refs) => {
           state.refs = refs;
+          if (root.isConnected && !root.hidden && root.offsetParent !== null) refs.term.focus();
         },
         onPtyResult: (result) => {
           state.pty = Boolean(result?.success);

@@ -59,6 +59,7 @@ let selectedDir = '';
 let lastWorkspaceId = '';
 let renderToken = 0;
 let rowMotionToken = 0;
+let treeSignature = { workspaceId: '', value: '' };
 let pendingChevron: { path: string; wasOpen: boolean } | null = null;
 let fileIconStyle: FileIconStyle = 'mono';
 let iconSaturation = 100;
@@ -388,11 +389,12 @@ function row(entry: Workspace, depth: number, item: DirEntry, dir: string): HTML
 }
 
 async function appendDir(
-  container: HTMLElement,
+  container: HTMLElement | DocumentFragment,
   entry: Workspace,
   dir: string,
   depth: number,
-  token: number
+  token: number,
+  signature: string[]
 ): Promise<void> {
   const entries = await loadDir(entry, dir);
   if (token !== renderToken) return;
@@ -401,10 +403,15 @@ async function appendDir(
   for (const item of entries) {
     const element = row(entry, depth, item, dir);
     if (!element) continue;
+    const full = joinPath(dir, item.name);
+    const open = item.isDir && state.expanded.includes(full);
+    signature.push(
+      `${depth}\u0000${full}\u0000${item.isDir ? (open ? 'open' : 'closed') : 'file'}\u0000${item.ignored ? 'ignored' : ''}`
+    );
     container.appendChild(element);
 
-    if (item.isDir && state.expanded.includes(joinPath(dir, item.name))) {
-      await appendDir(container, entry, joinPath(dir, item.name), depth + 1, token);
+    if (open) {
+      await appendDir(container, entry, full, depth + 1, token, signature);
     }
   }
 }
@@ -416,7 +423,10 @@ async function renderFiles(): Promise<void> {
 
   const token = ++renderToken;
   const state = stateFor(entry);
-  container.textContent = '';
+  const fragment = document.createDocumentFragment();
+  const signature = [
+    `${entry.id}\u0000${entry.root}\u0000${fileIconStyle}\u0000${iconSaturation}\u0000${folderIcons}\u0000${filter}`
+  ];
 
   if (entry.missing) {
     const card = document.createElement('div');
@@ -438,25 +448,36 @@ async function renderFiles(): Promise<void> {
       });
     });
     card.append(title, path, locate);
-    container.appendChild(card);
+    fragment.appendChild(card);
+    container.replaceChildren(fragment);
+    container.scrollTop = state.scrollTop;
+    treeSignature = { workspaceId: '', value: '' };
     watchedKey = '';
-    void setWatch([])?.catch(() => {});
+    void setWatch([], false)?.catch(() => {});
     return;
   }
 
   try {
-    await appendDir(container, entry, entry.root, 0, token);
+    await appendDir(fragment, entry, entry.root, 0, token, signature);
   } catch (error: unknown) {
     const line = document.createElement('div');
     line.className = 'row';
     line.textContent = String(error);
-    container.appendChild(line);
+    fragment.appendChild(line);
+    signature.push(`error\u0000${String(error)}`);
   }
 
-  if (token === renderToken) {
-    container.scrollTop = state.scrollTop;
+  if (token !== renderToken) return;
+
+  const value = signature.join('\n');
+  if (treeSignature.workspaceId === entry.id && treeSignature.value === value) {
     syncWatch(entry);
+    return;
   }
+  treeSignature = { workspaceId: entry.id, value };
+  container.replaceChildren(fragment);
+  container.scrollTop = state.scrollTop;
+  syncWatch(entry);
 }
 
 function captureRowTops(): Map<string, number> {
@@ -646,17 +667,24 @@ function refreshTree(entry: Workspace): void {
 
 let watchedKey = '';
 
-function setWatch(paths: string[]): Promise<unknown> | null {
+function setWatch(paths: string[], recursive: boolean): Promise<unknown> | null {
   if (typeof window.monolithApi.watch_tree !== 'function') return null;
-  return window.monolithApi.watch_tree(paths);
+  return window.monolithApi.watch_tree(paths, recursive);
 }
 
 function syncWatch(entry: Workspace): void {
-  const paths = [entry.root, ...stateFor(entry).expanded];
-  const key = paths.join('\u0000');
+  const state = stateFor(entry);
+  const recursive = state.view === 'git';
+  const paths = recursive ? [entry.root] : [entry.root, ...state.expanded];
+  const key = `${recursive ? 'r' : 'n'}\u0000${paths.join('\u0000')}`;
   if (key === watchedKey) return;
   watchedKey = key;
-  void setWatch(paths)?.catch(() => {
+  const request = setWatch(paths, recursive);
+  if (!request) {
+    watchedKey = '';
+    return;
+  }
+  void request.catch(() => {
     watchedKey = '';
   });
 }
@@ -1205,7 +1233,14 @@ function workspaceMenuGroups(entry: Workspace): ContextMenuItem[][] {
     label: baseName(item.root),
     icon: 'i-folder',
     current: item.id === entry.id,
-    run: () => workspace.activate(item.id)
+    run: () => workspace.activate(item.id),
+    action: item.mounted && item.id !== entry.id
+      ? {
+          icon: 'i-x',
+          label: `Unload ${baseName(item.root)}`,
+          run: () => workspace.unload(item.id)
+        }
+      : undefined
   }));
 
   const groups: ContextMenuItem[][] = [openGroup];
@@ -1322,8 +1357,12 @@ function setView(view: 'files' | 'git'): void {
   });
   syncSideviewIndicator();
 
-  if (view === 'git') refreshGit();
-  else void renderFiles();
+  if (view === 'git') {
+    syncWatch(entry);
+    refreshGit();
+  } else {
+    void renderFiles();
+  }
   window.dispatchEvent(new CustomEvent('monolith:uichange'));
 }
 
@@ -1395,6 +1434,7 @@ function syncWorkspace(): void {
   syncSideviewIndicator();
 
   syncActiveFile();
+  syncWatch(entry);
   void renderFiles();
   if (state.view === 'git') refreshGit();
 }

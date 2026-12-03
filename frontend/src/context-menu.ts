@@ -9,6 +9,11 @@ export interface ContextMenuItem {
   danger?: boolean;
   disabled?: boolean;
   current?: boolean;
+  action?: {
+    icon: string;
+    label: string;
+    run(): void;
+  };
   run(): void | Promise<void>;
 }
 
@@ -145,38 +150,72 @@ function presentMenu(
     section.className = 'ws-menu__group';
 
     for (const item of group) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'ws-menu__item' + (item.danger ? ' is-danger' : '') + (item.current ? ' is-current' : '');
-      button.setAttribute('role', 'menuitem');
-      button.disabled = item.disabled === true;
+      const createButton = (extraClass = ''): HTMLButtonElement => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ws-menu__item'
+          + extraClass
+          + (item.danger ? ' is-danger' : '')
+          + (item.current ? ' is-current' : '');
+        button.setAttribute('role', 'menuitem');
+        button.disabled = item.disabled === true;
 
-      const iconSlot = document.createElement('span');
-      iconSlot.className = 'ws-menu__icon';
-      iconSlot.setAttribute('aria-hidden', 'true');
-      if (item.icon) iconSlot.appendChild(svgIcon(item.icon));
-      button.appendChild(iconSlot);
+        const iconSlot = document.createElement('span');
+        iconSlot.className = 'ws-menu__icon';
+        iconSlot.setAttribute('aria-hidden', 'true');
+        if (item.icon) iconSlot.appendChild(svgIcon(item.icon));
+        button.appendChild(iconSlot);
 
-      const label = document.createElement('span');
-      label.className = 'ws-menu__label';
-      label.textContent = item.label;
-      button.appendChild(label);
+        const label = document.createElement('span');
+        label.className = 'ws-menu__label';
+        label.textContent = item.label;
+        button.appendChild(label);
 
-      if (item.shortcut) {
-        const shortcut = document.createElement('span');
-        shortcut.className = 'ws-menu__shortcut';
-        shortcut.textContent = item.shortcut;
-        button.appendChild(shortcut);
+        if (item.shortcut) {
+          const shortcut = document.createElement('span');
+          shortcut.className = 'ws-menu__shortcut';
+          shortcut.textContent = item.shortcut;
+          button.appendChild(shortcut);
+        }
+
+        button.addEventListener('click', () => {
+          closeContextMenu(false);
+          Promise.resolve()
+            .then(() => item.run())
+            .catch((error: unknown) => showToast(String(error)));
+        });
+        return button;
+      };
+
+      if (!item.action) {
+        section.appendChild(createButton());
+        continue;
       }
 
-      button.addEventListener('click', () => {
+      const row = document.createElement('div');
+      row.className = 'ws-menu__row';
+      const main = createButton(' ws-menu__item--main');
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.className = 'ws-menu__item ws-menu__item--action';
+      action.setAttribute('role', 'menuitem');
+      action.setAttribute('aria-label', item.action.label);
+      action.setAttribute('data-tip', item.action.label);
+      action.title = item.action.label;
+      const actionIcon = document.createElement('span');
+      actionIcon.className = 'ws-menu__icon';
+      actionIcon.setAttribute('aria-hidden', 'true');
+      actionIcon.appendChild(svgIcon(item.action.icon));
+      action.appendChild(actionIcon);
+      action.addEventListener('click', (event) => {
+        event.stopPropagation();
         closeContextMenu(false);
         Promise.resolve()
-          .then(() => item.run())
+          .then(() => item.action?.run())
           .catch((error: unknown) => showToast(String(error)));
       });
-
-      section.appendChild(button);
+      row.append(main, action);
+      section.appendChild(row);
     }
 
     menu.appendChild(section);

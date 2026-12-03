@@ -106,7 +106,7 @@ export interface MonolithApi {
   read_text_file(path: string, maxBytes?: number): Promise<ApiResult<TextFile>>;
   write_text_file(path: string, content: string): Promise<ApiResult>;
   read_clipboard(): Promise<string>;
-  watch_tree(paths: string[]): Promise<ApiResult>;
+  watch_tree(paths: string[], recursive: boolean): Promise<ApiResult>;
   run_git(cwd: string, args: string[]): Promise<ApiResult<GitResult>>;
   create_directory(path: string): Promise<ApiResult>;
   delete_path(path: string): Promise<ApiResult>;
@@ -291,8 +291,8 @@ const api: MonolithApi = {
     return invoke<string>('read_clipboard');
   },
 
-  watch_tree(paths) {
-    return callApi('watch_tree', { paths });
+  watch_tree(paths, recursive) {
+    return callApi('watch_tree', { paths, recursive });
   },
 
   run_git(cwd, args) {

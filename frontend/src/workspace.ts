@@ -48,6 +48,7 @@ export interface WorkspaceApi {
   close(id: string): Promise<boolean>;
   relocate(id: string, newRoot: string): Promise<boolean>;
   activate(id: string): void;
+  unload(id: string): void;
   list(): Workspace[];
   active(): Workspace | null;
   activeRoot(): string;
@@ -237,6 +238,12 @@ async function maybeUnload(workspace: Workspace): Promise<void> {
   if (!(await unloadGuard(workspace))) return;
   if (workspace.id === activeId || !workspace.mounted) return;
   unload(workspace);
+}
+
+function unloadById(id: string): void {
+  const workspace = list.find((entry) => entry.id === id);
+  if (!workspace || workspace.id === activeId || !workspace.mounted) return;
+  queuePolicy(() => maybeUnload(workspace));
 }
 
 function unload(workspace: Workspace): void {
@@ -548,6 +555,7 @@ export const workspace: WorkspaceApi = {
   close,
   relocate,
   activate,
+  unload: unloadById,
   list: () => list.slice(),
   active: () => list.find((workspace) => workspace.id === activeId) ?? null,
   activeRoot: () => list.find((workspace) => workspace.id === activeId)?.root ?? '',
