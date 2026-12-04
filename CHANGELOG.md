@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.6] - 2026-12-05
+
+### Added
+- Sidebar: drag a file or folder row onto another folder to move it. Dropping on a file row uses that file's folder; dropping on the empty tree area uses the workspace root. Folders with running terminals ask before those tabs close, and filename collisions auto-rename.
+- Sidebar: drag files or folders in from Explorer or Finder. Settings → Sidebar chooses whether external drops copy the originals or move them; collisions auto-rename and folders are copied recursively.
+
+### Fixed
+- File tabs: the Markdown/SVG Preview button now uses the app's button component and floating-surface tokens, so it matches every theme and skin.
+
 ## [3.0.5] - 2026-12-04
 
 ### Added

@@ -790,24 +790,18 @@
     position: absolute;
     top: var(--space-sm);
     right: var(--space-md);
-    z-index: 2;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-xs);
-    height: calc(var(--space-xl) + var(--space-xs));
-    padding: 0 var(--space-sm);
-    border: 1px solid var(--line-faint);
-    border-radius: var(--radius-sm);
-    background: var(--surface-sunken);
-    color: var(--fg-body);
-    font: inherit;
-    font-size: var(--fs-2xs);
-    cursor: pointer;
+    z-index: var(--z-sticky);
+    background: var(--menu-bg);
+    border-color: var(--menu-line);
+    box-shadow: var(--surface-shadow);
+    -webkit-backdrop-filter: var(--skin-overlay-backdrop);
+    backdrop-filter: var(--skin-overlay-backdrop);
 }
 
 .editor__preview-btn:hover {
-    background: var(--fill-hover);
-    color: var(--fg-strong);
+    background: var(--surface-raised);
+    border-color: var(--line-emphasis);
+    color: var(--fg);
 }
 
 .markdown {

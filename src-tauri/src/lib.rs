@@ -313,6 +313,8 @@ pub fn run() {
             commands::get_path_info,
             commands::get_file_preview,
             commands::rename_path,
+            commands::move_path,
+            commands::import_paths,
             commands::delete_path,
             commands::run_git,
             commands::read_text_file,

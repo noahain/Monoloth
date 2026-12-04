@@ -818,6 +818,50 @@ body.is-tab-dragging .tab {
     color: var(--fg-strong);
 }
 
+.row.is-drop-target {
+    background: var(--tint-accent);
+    color: var(--fg-strong);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+#view-files.is-drop-root {
+    outline: 1px dashed var(--accent);
+    outline-offset: calc(var(--space-xs) * -1);
+    border-radius: var(--radius-sm);
+}
+
+body.is-file-dragging,
+body.is-file-dragging .row {
+    cursor: grabbing;
+}
+
+.file-ghost {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: var(--z-tooltip);
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    max-width: 18rem;
+    padding: var(--space-xs) var(--space-sm);
+    border: 1px solid var(--menu-line);
+    border-radius: var(--radius-sm);
+    background: var(--menu-bg);
+    box-shadow: var(--surface-shadow);
+    color: var(--fg-body);
+    font-family: var(--font-sans);
+    font-size: var(--fs-sm);
+    pointer-events: none;
+    opacity: 0.92;
+}
+
+.file-ghost__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .file-icon--color {
     filter: saturate(var(--file-icon-saturation, 1));
 }

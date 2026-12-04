@@ -543,7 +543,7 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
 
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'editor__preview-btn';
+    button.className = 'btn editor__preview-btn';
     button.addEventListener('click', () => setPreviewing(!previewing));
     root.appendChild(button);
     previewButton = button;

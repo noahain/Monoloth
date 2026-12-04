@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { baseName, joinPath, parseBranch, parsePorcelain } from './sidebar';
+import { baseName, canMoveInto, joinPath, parseBranch, parsePorcelain } from './sidebar';
+
+describe('sidebar drag targets', () => {
+  it('moves a file into a different folder', () => {
+    expect(canMoveInto('C:\\repo\\a.ts', false, 'C:\\repo\\src')).toBe(true);
+  });
+
+  it('refuses a file dropped into its own folder', () => {
+    expect(canMoveInto('C:\\repo\\a.ts', false, 'C:\\repo')).toBe(false);
+  });
+
+  it('refuses a folder into itself or a descendant', () => {
+    expect(canMoveInto('C:\\repo\\src', true, 'C:\\repo\\src')).toBe(false);
+    expect(canMoveInto('C:\\repo\\src', true, 'C:\\repo\\src\\nested')).toBe(false);
+  });
+
+  it('allows a folder into a sibling folder', () => {
+    expect(canMoveInto('C:\\repo\\src', true, 'C:\\repo\\docs')).toBe(true);
+  });
+});
 
 describe('sidebar path helpers', () => {
   it('joins POSIX and Windows roots without doubling separators', () => {

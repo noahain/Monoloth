@@ -2,7 +2,7 @@ import { closeContextMenu, isContextMenuOpen, showContextMenu, showMenuAt, type 
 import { showConfirm, showPrompt } from './dialog';
 import { fileIconElement, type FileIconStyle } from './file-icons';
 import { svgIcon } from './icons';
-import { baseName, isPathUnder, joinPath, replacePathPrefix } from './paths';
+import { baseName, isPathUnder, joinPath, pathKey, replacePathPrefix } from './paths';
 import { matches } from './shortcuts';
 import { syncSegIndicator } from './seg';
 import { shell } from './shell';
@@ -213,7 +213,13 @@ function row(entry: Workspace, depth: number, item: DirEntry, dir: string): HTML
   middleEllipsis(name, item.name);
   element.appendChild(name);
 
+  element.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    beginFileDrag(event, full, item.isDir, element);
+  });
+
   element.addEventListener('click', (event) => {
+    if (Date.now() < suppressRowClickUntil) return;
     if (event.detail > 1) return;
     if (item.isDir) {
       selectedDir = full;
@@ -224,6 +230,7 @@ function row(entry: Workspace, depth: number, item: DirEntry, dir: string): HTML
   });
 
   element.addEventListener('dblclick', () => {
+    if (Date.now() < suppressRowClickUntil) return;
     if (item.isDir) return;
     const groups = workspace.activeGroups();
     const activeTab = groups?.activeTabId();
@@ -575,6 +582,291 @@ function forgetViewPaths(entry: Workspace, path: string): void {
   window.dispatchEvent(new CustomEvent('monolith:uichange'));
 }
 
+function parentDir(path: string): string {
+  const cut = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'));
+  if (cut > 0) return path.slice(0, cut);
+  return path.startsWith('/') ? '/' : '';
+}
+
+export function canMoveInto(source: string, isDir: boolean, destination: string): boolean {
+  if (pathKey(parentDir(source)) === pathKey(destination)) return false;
+  if (isDir && isPathUnder(destination, source)) return false;
+  return true;
+}
+
+interface DropTarget {
+  dir: string;
+  row: HTMLElement | null;
+}
+
+let externalDropMode: 'copy' | 'move' = 'copy';
+let fileDrag: FileDrag | null = null;
+let suppressRowClickUntil = 0;
+let externalDropInstalled = false;
+
+interface FileDrag {
+  path: string;
+  isDir: boolean;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  active: boolean;
+  ghost: HTMLElement | null;
+  row: HTMLElement;
+  targetDir: string;
+}
+
+function dropTargetAt(clientX: number, clientY: number): DropTarget | null {
+  const container = document.getElementById('view-files');
+  const entry = current();
+  if (!container || !entry || container.hidden) return null;
+
+  const rect = container.getBoundingClientRect();
+  if (
+    clientX < rect.left || clientX > rect.right
+    || clientY < rect.top || clientY > rect.bottom
+  ) return null;
+
+  const element = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
+  const row = element?.closest<HTMLElement>('#view-files .row') ?? null;
+  if (!row) return { dir: entry.root, row: null };
+  if (row.dataset.dir) return { dir: row.dataset.dir, row };
+  if (row.dataset.file) return { dir: parentDir(row.dataset.file), row };
+  return { dir: entry.root, row: null };
+}
+
+function clearDropHighlight(): void {
+  document.querySelectorAll<HTMLElement>('#view-files .row.is-drop-target').forEach((element) => {
+    element.classList.remove('is-drop-target');
+  });
+  document.getElementById('view-files')?.classList.remove('is-drop-root');
+}
+
+function highlightDropTarget(target: DropTarget | null): void {
+  clearDropHighlight();
+  if (!target) return;
+  if (target.row) target.row.classList.add('is-drop-target');
+  else document.getElementById('view-files')?.classList.add('is-drop-root');
+}
+
+function moveFileGhost(x: number, y: number): void {
+  const ghost = fileDrag?.ghost;
+  if (!ghost) return;
+  ghost.style.transform = `translate3d(${x + 12}px, ${y + 10}px, 0)`;
+}
+
+function startFileDrag(event: PointerEvent): void {
+  const state = fileDrag;
+  if (!state) return;
+
+  state.active = true;
+  const ghost = document.createElement('div');
+  ghost.className = 'file-ghost';
+  const icon = state.row.querySelector<SVGElement>('.i:not(.row__chev)');
+  if (icon) ghost.appendChild(icon.cloneNode(true));
+  const label = document.createElement('span');
+  label.className = 'file-ghost__name';
+  label.textContent = baseName(state.path);
+  ghost.appendChild(label);
+  document.body.appendChild(ghost);
+  state.ghost = ghost;
+  document.body.classList.add('is-file-dragging');
+  document.documentElement.setPointerCapture(state.pointerId);
+  moveFileGhost(event.clientX, event.clientY);
+}
+
+function beginFileDrag(
+  event: PointerEvent,
+  path: string,
+  isDir: boolean,
+  row: HTMLElement
+): void {
+  if (fileDrag || event.button !== 0) return;
+  fileDrag = {
+    path,
+    isDir,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    active: false,
+    ghost: null,
+    row,
+    targetDir: ''
+  };
+}
+
+function finishFileDrag(commit: boolean): void {
+  const state = fileDrag;
+  if (!state) return;
+
+  fileDrag = null;
+  document.body.classList.remove('is-file-dragging');
+  state.ghost?.remove();
+  clearDropHighlight();
+  if (document.documentElement.hasPointerCapture(state.pointerId)) {
+    document.documentElement.releasePointerCapture(state.pointerId);
+  }
+  if (!state.active) return;
+
+  suppressRowClickUntil = Date.now() + 300;
+  if (commit && state.targetDir) {
+    void moveEntry(state.path, state.isDir, state.targetDir);
+  }
+}
+
+function onFilePointerMove(event: PointerEvent): void {
+  const state = fileDrag;
+  if (!state || event.pointerId !== state.pointerId) return;
+
+  if (!state.active) {
+    if (Math.hypot(event.clientX - state.startX, event.clientY - state.startY) < 4) return;
+    startFileDrag(event);
+  }
+
+  event.preventDefault();
+  moveFileGhost(event.clientX, event.clientY);
+  const target = dropTargetAt(event.clientX, event.clientY);
+  const dir = target && canMoveInto(state.path, state.isDir, target.dir) ? target.dir : '';
+  state.targetDir = dir;
+  highlightDropTarget(dir ? target : null);
+}
+
+function onFilePointerUp(event: PointerEvent): void {
+  const state = fileDrag;
+  if (!state || event.pointerId !== state.pointerId) return;
+  if (state.active) {
+    const target = dropTargetAt(event.clientX, event.clientY);
+    state.targetDir = target && canMoveInto(state.path, state.isDir, target.dir)
+      ? target.dir
+      : '';
+  }
+  finishFileDrag(true);
+}
+
+function onFilePointerCancel(event: PointerEvent): void {
+  if (!fileDrag || event.pointerId !== fileDrag.pointerId) return;
+  finishFileDrag(false);
+}
+
+function onFileDragKey(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || !fileDrag?.active) return;
+  event.preventDefault();
+  event.stopPropagation();
+  finishFileDrag(false);
+}
+
+function onFileDragBlur(): void {
+  if (fileDrag?.active) finishFileDrag(false);
+}
+
+async function prepareRelocation(
+  entry: Workspace,
+  full: string,
+  isDir: boolean,
+  action: 'Move' | 'Rename'
+): Promise<boolean> {
+  const groups = workspace.activeGroups();
+  if (!isDir || !groups) return true;
+
+  const terminals = groups.tabs().filter((tab) =>
+    (tab.type === 'terminal' || tab.type === 'agent')
+    && (
+      (tab.cwd !== undefined && isPathUnder(tab.cwd, full))
+      || (tab.root !== undefined && isPathUnder(tab.root, full))
+    )
+  );
+  if (terminals.length > 0) {
+    const confirmed = await showConfirm(
+      `${action} folder`,
+      `Close ${terminals.length} terminal tab${terminals.length === 1 ? '' : 's'} inside this folder first?`
+    );
+    if (!confirmed) return false;
+  }
+  return groups.closeTabsUnder(full, ['terminal', 'agent']);
+}
+
+async function finishRelocation(entry: Workspace, from: string, to: string): Promise<void> {
+  const groups = workspace.activeGroups();
+  clearTree(entry);
+  rewriteViewPaths(entry, from, to);
+  if (groups) await groups.retargetPaths(from, to);
+  void renderFiles();
+  if (stateFor(entry).view === 'git') refreshGit();
+}
+
+async function moveEntry(from: string, isDir: boolean, destDir: string): Promise<void> {
+  const entry = current();
+  if (!entry || !canMoveInto(from, isDir, destDir)) return;
+  if (!(await prepareRelocation(entry, from, isDir, 'Move'))) return;
+
+  try {
+    const result = await window.monolithApi.move_path(from, joinPath(destDir, baseName(from)));
+    if (!result.success || !result.path) {
+      showToast(result.error ?? 'Cannot move that item');
+      return;
+    }
+    if (result.path !== from) await finishRelocation(entry, from, result.path);
+  } catch (error: unknown) {
+    showToast(String(error));
+  }
+}
+
+function importExternal(paths: string[], destination: string): void {
+  const entry = current();
+  if (!entry || paths.length === 0) return;
+  const move = externalDropMode === 'move';
+
+  void window.monolithApi.import_paths(paths, destination, move)
+    .then((result) => {
+      if (!result.success) {
+        showToast(result.error ?? 'Cannot import those files');
+        return;
+      }
+      if (result.count === 0) return;
+      showToast(`${move ? 'Moved' : 'Copied'} ${result.count} item${result.count === 1 ? '' : 's'}`);
+      clearTree(entry);
+      void renderFiles(true);
+      if (stateFor(entry).view === 'git') refreshGit();
+    })
+    .catch((error: unknown) => showToast(String(error)));
+}
+
+function installExternalDrop(): void {
+  if (externalDropInstalled) return;
+  const webview = window.__TAURI__?.webview?.getCurrentWebview?.();
+  if (!webview?.onDragDropEvent) return;
+
+  externalDropInstalled = true;
+  void webview.onDragDropEvent((event) => {
+    const payload = event.payload;
+    if (payload.type === 'leave') {
+      clearDropHighlight();
+      return;
+    }
+
+    const position = payload.position;
+    if (!position) return;
+    const logical = typeof position.toLogical === 'function'
+      ? position.toLogical(window.devicePixelRatio)
+      : {
+        x: position.x / window.devicePixelRatio,
+        y: position.y / window.devicePixelRatio
+      };
+    const target = dropTargetAt(logical.x, logical.y);
+    if (!target) {
+      clearDropHighlight();
+      return;
+    }
+
+    highlightDropTarget(target);
+    if (payload.type !== 'drop') return;
+
+    clearDropHighlight();
+    const paths = payload.paths ?? [];
+    if (paths.length > 0) importExternal(paths, target.dir);
+  }).catch(() => {});
+}
+
 async function renameEntry(entry: Workspace, full: string, isDir: boolean): Promise<void> {
   const name = baseName(full);
   const next = await showPrompt('Rename', name, name);
@@ -591,25 +883,7 @@ async function renameEntry(entry: Workspace, full: string, isDir: boolean): Prom
   const parent = cut > 0 ? full.slice(0, cut) : full.startsWith('/') ? '/' : '';
   if (!parent) return;
   const dest = joinPath(parent, nextName);
-  const groups = workspace.activeGroups();
-
-  if (isDir && groups) {
-    const terminals = groups.tabs().filter((tab) =>
-      (tab.type === 'terminal' || tab.type === 'agent')
-      && (
-        (tab.cwd !== undefined && isPathUnder(tab.cwd, full))
-        || (tab.root !== undefined && isPathUnder(tab.root, full))
-      )
-    );
-    if (terminals.length > 0) {
-      const confirmed = await showConfirm(
-        'Rename folder',
-        `Close ${terminals.length} terminal tab${terminals.length === 1 ? '' : 's'} inside this folder first?`
-      );
-      if (!confirmed) return;
-    }
-    if (!(await groups.closeTabsUnder(full, ['terminal', 'agent']))) return;
-  }
+  if (!(await prepareRelocation(entry, full, isDir, 'Rename'))) return;
 
   try {
     await window.monolithApi.rename_path(full, dest);
@@ -618,11 +892,7 @@ async function renameEntry(entry: Workspace, full: string, isDir: boolean): Prom
     return;
   }
 
-  clearTree(entry);
-  rewriteViewPaths(entry, full, dest);
-  if (groups) await groups.retargetPaths(full, dest);
-  void renderFiles();
-  if (stateFor(entry).view === 'git') refreshGit();
+  await finishRelocation(entry, full, dest);
 }
 
 async function deleteEntry(entry: Workspace, full: string, isDir: boolean): Promise<void> {
@@ -1340,8 +1610,14 @@ function applySidebarSettings(raw: unknown): void {
   const saturation = typeof config.iconSaturation === 'number' ? config.iconSaturation : 100;
   iconSaturation = Math.min(100, Math.max(0, Math.round(saturation)));
   folderIcons = config.folderIcons !== false;
+  externalDropMode = config.externalDrop === 'move' ? 'move' : 'copy';
   document.documentElement.style.setProperty('--file-icon-saturation', String(iconSaturation / 100));
-  window.__monolithSidebarSettings = { fileIcons: fileIconStyle, iconSaturation, folderIcons };
+  window.__monolithSidebarSettings = {
+    fileIcons: fileIconStyle,
+    iconSaturation,
+    folderIcons,
+    externalDrop: externalDropMode
+  };
 }
 
 function init(): void {
@@ -1427,6 +1703,13 @@ function init(): void {
     if (isContextMenuOpen()) closeContextMenu(false);
     syncActiveFile();
   });
+
+  document.addEventListener('pointermove', onFilePointerMove);
+  document.addEventListener('pointerup', onFilePointerUp);
+  document.addEventListener('pointercancel', onFilePointerCancel);
+  window.addEventListener('keydown', onFileDragKey, true);
+  window.addEventListener('blur', onFileDragBlur);
+  installExternalDrop();
 
   const fileView = document.getElementById('view-files');
   fileView?.addEventListener('scroll', () => {

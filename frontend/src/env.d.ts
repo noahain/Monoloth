@@ -16,6 +16,7 @@ declare global {
       fileIcons?: 'mono' | 'color' | 'off';
       iconSaturation?: number;
       folderIcons?: boolean;
+      externalDrop?: 'copy' | 'move';
     };
     __monolithWorkspaceSettings?: {
       saveState?: boolean;

@@ -1,6 +1,8 @@
+use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use log::debug;
 
@@ -370,6 +372,184 @@ pub fn rename_path(from: String, to: String) -> Result<(), String> {
     fs::rename(&source, &target).map_err(|e| format!("Failed to rename: {}", e))
 }
 
+fn unique_destination(destination: &Path, name: &OsStr, reserved: &HashSet<PathBuf>) -> PathBuf {
+    let direct = destination.join(name);
+    if !direct.exists() && !reserved.contains(&direct) {
+        return direct;
+    }
+
+    let name_path = Path::new(name);
+    let stem = name_path.file_stem().and_then(|value| value.to_str()).unwrap_or("item");
+    let extension = name_path.extension().and_then(|value| value.to_str());
+    for index in 2.. {
+        let candidate_name = match extension {
+            Some(extension) => format!("{stem} ({index}).{extension}"),
+            None => format!("{stem} ({index})"),
+        };
+        let candidate = destination.join(candidate_name);
+        if !candidate.exists() && !reserved.contains(&candidate) {
+            return candidate;
+        }
+    }
+    unreachable!()
+}
+
+fn copy_entry(source: &Path, destination: &Path) -> Result<(), String> {
+    let metadata = fs::symlink_metadata(source)
+        .map_err(|error| format!("Failed to stat {}: {}", source.display(), error))?;
+    if metadata.is_dir() {
+        fs::create_dir_all(destination)
+            .map_err(|error| format!("Failed to create {}: {}", destination.display(), error))?;
+        for entry in fs::read_dir(source)
+            .map_err(|error| format!("Failed to read {}: {}", source.display(), error))?
+        {
+            let entry = entry
+                .map_err(|error| format!("Failed to read {}: {}", source.display(), error))?;
+            copy_entry(&entry.path(), &destination.join(entry.file_name()))?;
+        }
+        Ok(())
+    } else {
+        fs::copy(source, destination)
+            .map(|_| ())
+            .map_err(|error| format!("Failed to copy {}: {}", source.display(), error))
+    }
+}
+
+fn remove_entry(path: &Path) -> Result<(), String> {
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|error| format!("Failed to stat {}: {}", path.display(), error))?;
+    if metadata.is_dir() {
+        fs::remove_dir_all(path)
+            .map_err(|error| format!("Failed to remove {}: {}", path.display(), error))
+    } else {
+        fs::remove_file(path)
+            .map_err(|error| format!("Failed to remove {}: {}", path.display(), error))
+    }
+}
+
+#[tauri::command]
+pub fn move_path(from: String, to: String) -> Result<String, String> {
+    let source = parse_path(&from);
+    let requested = parse_path(&to);
+    if !source.exists() {
+        return Err("Source does not exist".into());
+    }
+
+    let parent = requested
+        .parent()
+        .ok_or_else(|| "Invalid destination".to_string())?;
+    if !parent.is_dir() {
+        return Err("Destination is not a folder".into());
+    }
+    if requested == source {
+        return Ok(clean_path(&source.to_string_lossy()));
+    }
+
+    if source.is_dir() {
+        let source_canonical = fs::canonicalize(&source)
+            .map_err(|error| format!("Failed to resolve source: {}", error))?;
+        let parent_canonical = fs::canonicalize(parent)
+            .map_err(|error| format!("Failed to resolve destination: {}", error))?;
+        let name = requested
+            .file_name()
+            .ok_or_else(|| "Invalid destination".to_string())?;
+        if parent_canonical.join(name).starts_with(&source_canonical) {
+            return Err("Cannot move a folder inside itself".into());
+        }
+    }
+
+    let name = requested
+        .file_name()
+        .ok_or_else(|| "Invalid destination".to_string())?;
+    let reserved = HashSet::new();
+    let target = unique_destination(parent, name, &reserved);
+    match fs::rename(&source, &target) {
+        Ok(()) => Ok(clean_path(&target.to_string_lossy())),
+        Err(_) => {
+            copy_entry(&source, &target)?;
+            remove_entry(&source)?;
+            Ok(clean_path(&target.to_string_lossy()))
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn import_paths(
+    paths: Vec<String>,
+    destination: String,
+    move_source: bool,
+) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        import_paths_sync(paths, destination, move_source)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn import_paths_sync(
+    paths: Vec<String>,
+    destination: String,
+    move_source: bool,
+) -> Result<usize, String> {
+    let destination = parse_path(&destination);
+    if !destination.is_dir() {
+        return Err("Destination is not a folder".into());
+    }
+    let destination_canonical = fs::canonicalize(&destination)
+        .map_err(|error| format!("Failed to resolve destination: {}", error))?;
+
+    let mut sources = Vec::new();
+    for value in paths {
+        let source = parse_path(&value);
+        if !source.exists() || source.file_name().is_none() {
+            continue;
+        }
+        let same_parent = source
+            .parent()
+            .and_then(|parent| fs::canonicalize(parent).ok())
+            .is_some_and(|parent| parent == destination_canonical);
+        if same_parent {
+            continue;
+        }
+        if source.is_dir() {
+            let source_canonical = fs::canonicalize(&source)
+                .map_err(|error| format!("Failed to resolve source: {}", error))?;
+            if destination_canonical.starts_with(&source_canonical) {
+                return Err("Cannot copy a folder inside itself".into());
+            }
+        }
+        sources.push(source);
+    }
+
+    if sources.is_empty() {
+        return Ok(0);
+    }
+
+    let mut reserved = HashSet::new();
+    let mut targets = Vec::with_capacity(sources.len());
+    for source in &sources {
+        let name = source
+            .file_name()
+            .ok_or_else(|| "Invalid source".to_string())?;
+        let target = unique_destination(&destination, name, &reserved);
+        reserved.insert(target.clone());
+        targets.push(target);
+    }
+
+    for (index, source) in sources.iter().enumerate() {
+        let target = &targets[index];
+        if move_source {
+            if fs::rename(source, target).is_err() {
+                copy_entry(source, target)?;
+                remove_entry(source)?;
+            }
+        } else {
+            copy_entry(source, target)?;
+        }
+    }
+    Ok(sources.len())
+}
+
 #[tauri::command]
 pub fn delete_path(path: String) -> Result<(), String> {
     let resolved = parse_path(&path);
@@ -489,6 +669,118 @@ mod tests {
         let err = rename_path(dir.join("a.txt").to_string_lossy().into(), "sub/b.txt".into())
             .unwrap_err();
         assert!(err.contains("separator"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn move_path_moves_a_file_between_folders() {
+        let dir = temp_dir("move-ok");
+        let sub = dir.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        let from = dir.join("a.txt");
+        std::fs::write(&from, "x").unwrap();
+        let to = sub.join("a.txt");
+        let moved = move_path(
+            from.to_string_lossy().into(),
+            to.to_string_lossy().into(),
+        )
+        .unwrap();
+        assert_eq!(PathBuf::from(moved), to);
+        assert!(to.exists());
+        assert!(!from.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn move_path_auto_renames_a_collision() {
+        let dir = temp_dir("move-collision");
+        let sub = dir.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        std::fs::write(sub.join("a.txt"), "y").unwrap();
+        let moved = move_path(
+            dir.join("a.txt").to_string_lossy().into(),
+            sub.join("a.txt").to_string_lossy().into(),
+        )
+        .unwrap();
+        assert!(PathBuf::from(&moved).ends_with("a (2).txt"));
+        assert!(sub.join("a (2).txt").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn move_path_refuses_a_folder_inside_itself() {
+        let dir = temp_dir("move-self");
+        let sub = dir.join("sub");
+        let inner = sub.join("inner");
+        std::fs::create_dir_all(&inner).unwrap();
+        let err = move_path(
+            sub.to_string_lossy().into(),
+            inner.join("sub").to_string_lossy().into(),
+        )
+        .unwrap_err();
+        assert!(err.contains("inside itself"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn import_paths_copies_and_auto_renames() {
+        let dir = temp_dir("import-copy");
+        let source = dir.join("a.txt");
+        let destination = dir.join("dest");
+        std::fs::create_dir_all(&destination).unwrap();
+        std::fs::write(&source, "x").unwrap();
+        let count = import_paths_sync(
+            vec![
+                source.to_string_lossy().into(),
+                source.to_string_lossy().into(),
+            ],
+            destination.to_string_lossy().into(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(count, 2);
+        assert!(destination.join("a.txt").exists());
+        assert!(destination.join("a (2).txt").exists());
+        assert!(source.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn import_paths_moves_a_file_when_asked() {
+        let dir = temp_dir("import-move");
+        let source = dir.join("a.txt");
+        let destination = dir.join("dest");
+        std::fs::create_dir_all(&destination).unwrap();
+        std::fs::write(&source, "x").unwrap();
+        let count = import_paths_sync(
+            vec![source.to_string_lossy().into()],
+            destination.to_string_lossy().into(),
+            true,
+        )
+        .unwrap();
+        assert_eq!(count, 1);
+        assert!(!source.exists());
+        assert!(destination.join("a.txt").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn import_paths_copies_a_folder_recursively() {
+        let dir = temp_dir("import-folder");
+        let source = dir.join("folder");
+        let destination = dir.join("dest");
+        std::fs::create_dir_all(source.join("nested")).unwrap();
+        std::fs::create_dir_all(&destination).unwrap();
+        std::fs::write(source.join("nested").join("a.txt"), "x").unwrap();
+        let count = import_paths_sync(
+            vec![source.to_string_lossy().into()],
+            destination.to_string_lossy().into(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(count, 1);
+        assert!(destination.join("folder").join("nested").join("a.txt").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

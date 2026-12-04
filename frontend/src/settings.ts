@@ -92,6 +92,7 @@ let historyData: HistoryData | null = null;
 let fileIcons: 'mono' | 'color' | 'off' = 'mono';
 let iconSaturation = 100;
 let folderIcons = true;
+let externalDrop: 'copy' | 'move' = 'copy';
 let sidebarScrollbarHidden = false;
 let fileScrollbarHidden = false;
 let terminalScrollbarHidden = false;
@@ -1414,7 +1415,11 @@ function syncFileIcons(): void {
   requireElement<HTMLInputElement>('#file-icon-saturation').value = String(iconSaturation);
   requireElement<HTMLElement>('#file-icon-saturation-value').textContent = `${iconSaturation}%`;
   requireElement<HTMLInputElement>('#folder-icons').checked = folderIcons;
+  document.querySelectorAll<HTMLElement>('#external-drop button').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.externalDrop === externalDrop));
+  });
   syncSegIndicator(document.getElementById('file-icons'));
+  syncSegIndicator(document.getElementById('external-drop'));
 }
 
 async function loadSidebar(): Promise<void> {
@@ -1423,9 +1428,10 @@ async function loadSidebar(): Promise<void> {
   fileIcons = isFileIconStyle(config.fileIcons) ? config.fileIcons : 'mono';
   iconSaturation = typeof config.iconSaturation === 'number' ? clampSaturation(config.iconSaturation) : 100;
   folderIcons = config.folderIcons !== false;
+  externalDrop = config.externalDrop === 'move' ? 'move' : 'copy';
   sidebarScrollbarHidden = config.scrollbarHidden === true;
   fileScrollbarHidden = config.fileScrollbarHidden === true;
-  window.__monolithSidebarSettings = { fileIcons, iconSaturation, folderIcons };
+  window.__monolithSidebarSettings = { fileIcons, iconSaturation, folderIcons, externalDrop };
   document.documentElement.style.setProperty('--file-icon-saturation', String(iconSaturation / 100));
   syncFileIcons();
   syncScrollbarSettings();
@@ -1440,10 +1446,11 @@ async function saveSidebar(): Promise<void> {
     fileIcons,
     iconSaturation,
     folderIcons,
+    externalDrop,
     scrollbarHidden: sidebarScrollbarHidden,
     fileScrollbarHidden
   });
-  window.__monolithSidebarSettings = { fileIcons, iconSaturation, folderIcons };
+  window.__monolithSidebarSettings = { fileIcons, iconSaturation, folderIcons, externalDrop };
   applyScrollbarSettings();
   window.dispatchEvent(new CustomEvent('monolith:sidebarchange'));
 }
@@ -1987,7 +1994,10 @@ const TAB_INDICATORS: Record<string, () => void> = {
     syncSegIndicator(document.getElementById('bg-type'));
     syncSegIndicator(document.getElementById('bg-layer'));
   },
-  sidebar: () => syncSegIndicator(document.getElementById('file-icons'), true),
+  sidebar: () => {
+    syncSegIndicator(document.getElementById('file-icons'), true);
+    syncSegIndicator(document.getElementById('external-drop'), true);
+  },
   workspace: () => syncSegIndicator(document.getElementById('workspace-load'), true)
 };
 
@@ -2151,6 +2161,14 @@ function init(): void {
     const button = (event.target as HTMLElement).closest<HTMLElement>('[data-file-icons]');
     if (!isFileIconStyle(button?.dataset.fileIcons)) return;
     fileIcons = button.dataset.fileIcons;
+    syncFileIcons();
+    void saveSidebar();
+  });
+  document.getElementById('external-drop')?.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-external-drop]');
+    const mode = button?.dataset.externalDrop;
+    if (mode !== 'copy' && mode !== 'move') return;
+    externalDrop = mode;
     syncFileIcons();
     void saveSidebar();
   });

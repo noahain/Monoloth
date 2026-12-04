@@ -78,6 +78,18 @@ interface TauriCore {
 
 type TauriListen = (event: string, handler: (event: { payload: unknown }) => void) => Promise<unknown>;
 
+interface DragDropPosition {
+  x: number;
+  y: number;
+  toLogical?(scale: number): { x: number; y: number };
+}
+
+interface DragDropPayload {
+  type: 'enter' | 'over' | 'drop' | 'leave';
+  paths?: string[];
+  position?: DragDropPosition;
+}
+
 interface TauriGlobal {
   core?: TauriCore;
   event?: { listen?: TauriListen };
@@ -85,6 +97,11 @@ interface TauriGlobal {
   window?: {
     getCurrentWindow?: () => TauriWindowApi;
     currentMonitor?: () => Promise<MonitorInfo | null>;
+  };
+  webview?: {
+    getCurrentWebview?: () => {
+      onDragDropEvent?(handler: (event: { payload: DragDropPayload }) => void): Promise<unknown>;
+    };
   };
 }
 
@@ -114,6 +131,8 @@ export interface MonolithApi {
   create_directory(path: string): Promise<ApiResult>;
   delete_path(path: string): Promise<ApiResult>;
   rename_path(from: string, to: string): Promise<ApiResult>;
+  move_path(from: string, to: string): Promise<ApiResult<{ path: string }>>;
+  import_paths(paths: string[], destination: string, move: boolean): Promise<ApiResult<{ count: number }>>;
   open_in_explorer(path: string): Promise<ApiResult>;
   open_external_terminal(command: string, cwd: string): Promise<ApiResult>;
   execute_background(command: string, cwd: string): Promise<ApiResult>;
@@ -322,6 +341,18 @@ const api: MonolithApi = {
 
   rename_path(from, to) {
     return callApiStrict('rename_path', { from, to });
+  },
+
+  move_path(from, to) {
+    return callApiStrict('move_path', { from, to }, (result) => ({
+      path: typeof result === 'string' ? result : to
+    }));
+  },
+
+  import_paths(paths, destination, move) {
+    return callApiStrict('import_paths', { paths, destination, moveSource: move }, (result) => ({
+      count: typeof result === 'number' ? result : 0
+    }));
   },
 
   open_in_explorer(path) {
