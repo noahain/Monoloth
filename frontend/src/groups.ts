@@ -9,6 +9,7 @@ import {
 } from './agents';
 import { showContextMenu, wireMenuKeys, type ContextMenuItem } from './context-menu';
 import { showChoice } from './dialog';
+import { activeFileIconStyle, fileIconForPath, type FileIconStyle } from './file-icons';
 import { svgIcon } from './icons';
 import { isPathUnder, replacePathPrefix } from './paths';
 import { matches } from './shortcuts';
@@ -562,6 +563,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
   let activeGroupId = options.activeGroup;
   let tabCounter = 1;
   let deferred = options.deferSurfaces ?? false;
+  let tabIconStyle: FileIconStyle = activeFileIconStyle();
 
   for (const group of groups(layout)) {
     const groupMatch = /^g(\d+)$/.exec(group.id);
@@ -1480,10 +1482,12 @@ export function createGroups(options: GroupsOptions): GroupsApi {
 
     const agent = tab.type === 'agent' ? agentMeta(tab.agent) : null;
 
-    const icon = svgIcon(
-      agent?.icon ?? surfaces.get(tab.type)?.icon ?? 'i-file',
-      agent?.mark ? 'i i--sm i--mark' : 'i i--sm'
-    );
+    const icon = tab.type === 'file' && tab.path
+      ? fileIconForPath(tab.path, tabIconStyle)
+      : svgIcon(
+        agent?.icon ?? surfaces.get(tab.type)?.icon ?? 'i-file',
+        agent?.mark ? 'i i--sm i--mark' : 'i i--sm'
+      );
     button.appendChild(icon);
 
     const label = document.createElement('span');
@@ -2442,8 +2446,16 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     render();
   }
 
+  function onSidebarChange(): void {
+    const next = activeFileIconStyle();
+    if (next === tabIconStyle) return;
+    tabIconStyle = next;
+    render();
+  }
+
   function dispose(): void {
     window.removeEventListener('monolith:tabstate', onTabState);
+    window.removeEventListener('monolith:sidebarchange', onSidebarChange);
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointerup', onPointerUp);
     window.removeEventListener('pointercancel', onPointerCancel);
@@ -2471,6 +2483,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
   }
 
   window.addEventListener('monolith:tabstate', onTabState);
+  window.addEventListener('monolith:sidebarchange', onSidebarChange);
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerCancel);

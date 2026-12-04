@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.5] - 2026-12-04
+
+### Added
+- File tabs render images and play videos in place. Unsupported video codecs show an Open externally action instead of a broken tab.
+- Markdown and SVG file tabs get a floating Preview/Edit button. Markdown renders headings, lists, tables, code blocks, links, and local images.
+- Sidebar: ZIP, TAR, GZ, 7Z, and RAR files get distinct archive icons.
+
+### Fixed
+- Agent tabs: pasting an image now reaches the agent's own paste handler instead of showing a clipboard error. Claude Code receives Alt+V on Windows; OpenCode, Codex, Cursor, and other agents receive Ctrl+V.
+- File tabs now use the same type-aware icons as the file tree and follow the Mono/Color/Off file icon setting.
+
 ## [3.0.4] - 2026-12-03
 
 ### Added

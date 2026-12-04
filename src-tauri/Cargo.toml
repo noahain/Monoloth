@@ -1,6 +1,6 @@
 [package]
 name = "monoloth"
-version = "3.0.4"
+version = "3.0.5"
 description = "Desktop launcher for TUI coding agents"
 authors = ["Noahain"]
 license = ""
@@ -16,7 +16,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
-tauri = { version = "2.12.5", features = [] }
+tauri = { version = "2.12.5", features = ["protocol-asset"] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"

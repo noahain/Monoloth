@@ -73,6 +73,7 @@ export interface TauriWindowApi {
 
 interface TauriCore {
   invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T>;
+  convertFileSrc?(path: string, protocol?: string): string;
 }
 
 type TauriListen = (event: string, handler: (event: { payload: unknown }) => void) => Promise<unknown>;
@@ -106,6 +107,8 @@ export interface MonolithApi {
   read_text_file(path: string, maxBytes?: number): Promise<ApiResult<TextFile>>;
   write_text_file(path: string, content: string): Promise<ApiResult>;
   read_clipboard(): Promise<string>;
+  allow_asset_file(path: string): Promise<ApiResult<{ path: string }>>;
+  open_external(target: string): Promise<ApiResult>;
   watch_tree(paths: string[], recursive: boolean): Promise<ApiResult>;
   run_git(cwd: string, args: string[]): Promise<ApiResult<GitResult>>;
   create_directory(path: string): Promise<ApiResult>;
@@ -289,6 +292,16 @@ const api: MonolithApi = {
 
   read_clipboard() {
     return invoke<string>('read_clipboard');
+  },
+
+  allow_asset_file(path) {
+    return callApi('allow_asset_file', { path }, (result) => ({
+      path: typeof result === 'string' ? result : path
+    }));
+  },
+
+  open_external(target) {
+    return callApi('open_external', { target });
   },
 
   watch_tree(paths, recursive) {

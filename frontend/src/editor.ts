@@ -1,6 +1,17 @@
 import { readClipboardText } from './clipboard';
 import { showContextMenu, type ContextMenuItem } from './context-menu';
 import { showChoice, showConfirm } from './dialog';
+import { extOfPath } from './file-icons';
+import { svgIcon } from './icons';
+import {
+  isMarkdownPath,
+  isSvgPath,
+  loadAssetUrl,
+  mediaKind,
+  resolveLocalMediaPath,
+  type MediaKind
+} from './media';
+import { renderMarkdown } from './markdown';
 import { surfaces, type SurfaceInstance, type SurfaceTab } from './surfaces';
 import { show as showToast } from './toast';
 import { workspace } from './workspace';
@@ -35,6 +46,7 @@ const MODES: Record<string, string> = {
   rs: 'rust',
   py: 'python',
   md: 'markdown',
+  markdown: 'markdown',
   sh: 'shell',
   css: 'css',
   html: 'htmlmixed'
@@ -71,11 +83,6 @@ function loadCss(href: string): void {
   document.head.appendChild(link);
 }
 
-function extOf(path: string): string {
-  const match = /\.([a-z0-9]+)$/i.exec(path);
-  return match?.[1]?.toLowerCase() ?? '';
-}
-
 function ensureCore(): Promise<void> {
   if (loaded.core) return Promise.resolve();
   loadCss('lib/codemirror.css');
@@ -98,7 +105,177 @@ async function ensureMode(ext: string): Promise<void> {
   loaded.modes.add(mode);
 }
 
-function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
+function fileName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path;
+}
+
+function mediaError(message: string, path: string): HTMLElement {
+  const card = document.createElement('div');
+  card.className = 'empty media__error';
+  const title = document.createElement('span');
+  title.className = 'empty__title';
+  title.textContent = 'Cannot preview this file';
+  const detail = document.createElement('span');
+  detail.textContent = message;
+  const open = document.createElement('button');
+  open.className = 'btn';
+  open.textContent = 'Open externally';
+  open.addEventListener('click', () => { void window.monolithApi.open_external(path); });
+  card.append(title, detail, open);
+  return card;
+}
+
+function mediaMenu(event: MouseEvent, tab: SurfaceTab, root: HTMLElement, path: string): void {
+  const groups = workspace.activeGroups();
+  const groupId = root.closest<HTMLElement>('.group')?.dataset.group ?? '';
+  const items: ContextMenuItem[][] = [[
+    {
+      label: 'Open externally',
+      icon: 'i-external',
+      run: () => { void window.monolithApi.open_external(path); }
+    },
+    {
+      label: 'Copy path',
+      icon: 'i-copy',
+      run: () => { void navigator.clipboard.writeText(path); }
+    },
+    {
+      label: 'Reveal in Explorer',
+      icon: 'i-external',
+      run: () => { void window.monolithApi.open_in_explorer(path); }
+    }
+  ]];
+
+  if (groupId) {
+    items.push([
+      {
+        label: 'Close tab',
+        icon: 'i-x',
+        danger: true,
+        run: () => { void groups?.closeTab(groupId, tab.id); }
+      },
+      {
+        label: 'Split right',
+        icon: 'i-split',
+        disabled: !groups,
+        run: () => { groups?.splitWithTab(groupId, tab.id, 'row'); }
+      },
+      {
+        label: 'Split down',
+        icon: 'i-split-down',
+        disabled: !groups,
+        run: () => { groups?.splitWithTab(groupId, tab.id, 'column'); }
+      }
+    ]);
+  }
+
+  showContextMenu(event, items, { footer: path });
+}
+
+function createMedia(tab: SurfaceTab, host: HTMLElement, kind: MediaKind): SurfaceInstance {
+  const root = document.createElement('div');
+  root.className = 'surface media';
+  root.dataset.surface = 'file';
+
+  const frame = document.createElement('div');
+  frame.className = 'media__frame';
+  const status = document.createElement('span');
+  status.className = 'media__status';
+  status.textContent = 'Loading…';
+
+  const content = kind === 'video'
+    ? document.createElement('video')
+    : document.createElement('img');
+  content.className = `media__content media__content--${kind}`;
+  if (content instanceof HTMLVideoElement) {
+    content.controls = true;
+    content.preload = 'metadata';
+    content.playsInline = true;
+  } else {
+    content.alt = fileName(tab.path ?? '');
+  }
+
+  frame.append(content);
+  root.append(frame, status);
+  host.appendChild(root);
+
+  let path = tab.path ?? '';
+  let token = 0;
+  let disposed = false;
+  let errors: AbortController | null = null;
+
+  const showError = (message: string): void => {
+    frame.hidden = true;
+    status.hidden = true;
+    root.querySelector('.media__error')?.remove();
+    root.appendChild(mediaError(message, path));
+  };
+
+  const load = (): void => {
+    const current = ++token;
+    errors?.abort();
+    errors = new AbortController();
+    root.querySelector('.media__error')?.remove();
+    frame.hidden = false;
+    status.hidden = false;
+    status.textContent = 'Loading…';
+    content.removeAttribute('src');
+
+    content.addEventListener('error', () => {
+      if (disposed || current !== token) return;
+      showError(kind === 'video'
+        ? 'The webview does not support this video format or codec.'
+        : 'The file could not be decoded as an image.');
+    }, { signal: errors.signal, once: true });
+
+    void loadAssetUrl(path).then((url) => {
+      if (disposed || current !== token) return;
+      content.src = url;
+    }).catch((error: unknown) => {
+      if (disposed || current !== token) return;
+      showError(String(error instanceof Error ? error.message : error));
+    });
+  };
+
+  const ready = (): void => {
+    if (disposed || token === 0) return;
+    root.querySelector('.media__error')?.remove();
+    status.hidden = true;
+  };
+
+  content.addEventListener('load', ready);
+  content.addEventListener('loadeddata', ready);
+
+  root.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    mediaMenu(event, tab, root, path);
+  });
+
+  load();
+
+  return {
+    node: root,
+    focus(): void {},
+    fit(): void {},
+    retarget(nextPath: string): void {
+      path = nextPath;
+      tab.path = nextPath;
+      if (content instanceof HTMLImageElement) content.alt = fileName(nextPath);
+      load();
+    },
+    dispose(): void {
+      disposed = true;
+      token += 1;
+      errors?.abort();
+      if (content instanceof HTMLVideoElement) content.pause();
+      content.removeAttribute('src');
+      content.remove();
+      root.remove();
+    }
+  };
+}
+
+function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
   const root = document.createElement('div');
   root.className = 'surface';
   root.dataset.surface = 'file';
@@ -111,6 +288,15 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
   let path = tab.path ?? '';
   const state: EditorState = { cm: null, saved: '', dirty: false };
   editors.set(tab.id, state);
+
+  let previewButton: HTMLButtonElement | null = null;
+  let previewPane: HTMLElement | null = null;
+  let previewing = false;
+  let previewToken = 0;
+
+  function showMediaError(message: string): void {
+    void showConfirm('Cannot open file', message);
+  }
 
   function openTextMenu(event: MouseEvent): void {
     const cm = state.cm;
@@ -169,6 +355,31 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     const groups = workspace.activeGroups();
     const groupId = root.closest<HTMLElement>('.group')?.dataset.group ?? '';
     const items: ContextMenuItem[][] = [];
+
+    if (previewing && previewPane) {
+      const selection = window.getSelection()?.toString() ?? '';
+      items.push([
+        {
+          label: 'Copy',
+          shortcut: 'Ctrl+C',
+          disabled: !selection,
+          run: () => {
+            void navigator.clipboard.writeText(selection).catch(() => showToast('Could not copy'));
+          }
+        },
+        {
+          label: 'Select all',
+          shortcut: 'Ctrl+A',
+          run: () => {
+            const range = document.createRange();
+            range.selectNodeContents(previewPane as HTMLElement);
+            const selected = window.getSelection();
+            selected?.removeAllRanges();
+            selected?.addRange(range);
+          }
+        }
+      ]);
+    }
 
     if (state.dirty) {
       items.push([{
@@ -262,6 +473,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         state.saved = file.content;
         markDirty();
         state.cm.refresh();
+        if (previewing) void showPreview();
       }).catch((error: unknown) => {
         void showConfirm('Cannot reload file', String(error));
       });
@@ -277,8 +489,112 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     });
   }
 
+  function renderPreviewButton(): void {
+    if (!previewButton) return;
+    const icon = svgIcon(previewing ? 'i-code' : 'i-eye');
+    const label = document.createElement('span');
+    label.textContent = previewing ? 'Edit' : 'Preview';
+    previewButton.replaceChildren(icon, label);
+    previewButton.setAttribute('aria-label', `${previewing ? 'Edit' : 'Preview'} ${fileName(path)}`);
+  }
+
+  async function showPreview(): Promise<void> {
+    const cm = state.cm;
+    const pane = previewPane;
+    if (!cm || !pane) return;
+
+    const token = ++previewToken;
+    pane.classList.add('is-loading');
+    try {
+      if (isMarkdownPath(path)) {
+        const html = await renderMarkdown(cm.getValue(), path);
+        if (token === previewToken) pane.innerHTML = html;
+      } else {
+        const image = document.createElement('img');
+        image.className = 'markdown__svg';
+        image.alt = fileName(path);
+        image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cm.getValue())}`;
+        if (token === previewToken) pane.replaceChildren(image);
+      }
+    } catch (error: unknown) {
+      if (token === previewToken) pane.textContent = String(error);
+    }
+    if (token === previewToken) pane.classList.remove('is-loading');
+  }
+
+  function setPreviewing(next: boolean): void {
+    if (!previewButton || !previewPane || previewing === next) return;
+    previewing = next;
+    code.hidden = next;
+    previewPane.hidden = !next;
+    renderPreviewButton();
+    if (next) {
+      void showPreview();
+    } else {
+      previewToken += 1;
+      previewPane.innerHTML = '';
+      state.cm?.refresh();
+      state.cm?.focus();
+    }
+  }
+
+  function installPreview(): void {
+    if (previewButton || !(isMarkdownPath(path) || isSvgPath(path))) return;
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'editor__preview-btn';
+    button.addEventListener('click', () => setPreviewing(!previewing));
+    root.appendChild(button);
+    previewButton = button;
+
+    const pane = document.createElement('div');
+    pane.className = 'markdown';
+    pane.hidden = true;
+    pane.addEventListener('click', (event) => {
+      const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href]');
+      if (!anchor) return;
+      const href = anchor.getAttribute('href') ?? '';
+      if (!href || href.startsWith('#')) return;
+      event.preventDefault();
+      if (/^https?:\/\//i.test(href) || href.startsWith('mailto:')) {
+        void window.monolithApi.open_external(href);
+        return;
+      }
+      const local = resolveLocalMediaPath(path, href);
+      if (!local) return;
+      workspace.activeGroups()?.openTab(null, {
+        type: 'file',
+        path: local,
+        root: workspace.activeRoot(),
+        pinned: false
+      });
+    });
+    pane.addEventListener('auxclick', (event) => {
+      if ((event.target as HTMLElement).closest('a[href]')) event.preventDefault();
+    });
+    root.appendChild(pane);
+    previewPane = pane;
+    renderPreviewButton();
+  }
+
+  function removePreview(): void {
+    if (!previewing) {
+      previewButton?.remove();
+      previewPane?.remove();
+      previewButton = null;
+      previewPane = null;
+      return;
+    }
+    setPreviewing(false);
+    previewButton?.remove();
+    previewPane?.remove();
+    previewButton = null;
+    previewPane = null;
+  }
+
   void ensureCore()
-    .then(() => ensureMode(extOf(path)))
+    .then(() => ensureMode(extOfPath(path)))
     .then(() => window.monolithApi.read_text_file(path, 5 * 1024 * 1024))
     .then((file) => {
       if (file.truncated) {
@@ -288,7 +604,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       const textarea = document.createElement('textarea');
       code.appendChild(textarea);
       const cm = window.CodeMirror?.fromTextArea(textarea, {
-        mode: MODES[extOf(path)] ?? null,
+        mode: MODES[extOfPath(path)] ?? null,
         lineNumbers: true,
         lineWrapping: false,
         indentUnit: 4
@@ -301,25 +617,32 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       cm.on('change', markDirty);
       cm.setOption('extraKeys', { 'Ctrl-S': () => { void save(); } });
       cm.refresh();
+      installPreview();
     })
     .catch((error: unknown) => {
-      void showConfirm('Cannot open file', String(error));
+      showMediaError(String(error));
     });
 
   return {
     node: root,
     focus(): void {
-      state.cm?.focus();
+      if (previewing) previewButton?.focus();
+      else state.cm?.focus();
     },
     fit(): void {
-      state.cm?.refresh();
+      if (!previewing) state.cm?.refresh();
     },
     retarget(nextPath: string): void {
+      const wasPreviewable = isMarkdownPath(path) || isSvgPath(path);
       path = nextPath;
       tab.path = nextPath;
+      const previewable = isMarkdownPath(path) || isSvgPath(path);
+      if (wasPreviewable !== previewable || !previewable) removePreview();
+      else if (previewing) void showPreview();
     },
     dispose(): void {
       editors.delete(tab.id);
+      previewToken += 1;
       state.cm?.toTextArea();
       root.remove();
     },
@@ -329,6 +652,12 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     save,
     reload
   };
+}
+
+function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
+  const kind = mediaKind(tab.path ?? '');
+  if (kind) return createMedia(tab, host, kind);
+  return createEditor(tab, host);
 }
 
 function canClose(tab: SurfaceTab): Promise<boolean> {

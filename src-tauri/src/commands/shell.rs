@@ -1,7 +1,27 @@
 use std::process::Command;
 
-use super::expand_env_vars;
-use super::shell_command;
+use tauri_plugin_shell::ShellExt;
+
+use super::{expand_env_vars, parse_path, shell_command};
+
+#[tauri::command]
+#[allow(deprecated)]
+pub fn open_external(app: tauri::AppHandle, target: String) -> Result<bool, String> {
+    let value = target.trim();
+    if value.is_empty() {
+        return Err("Nothing to open".into());
+    }
+    let is_url = value.starts_with("http://")
+        || value.starts_with("https://")
+        || value.starts_with("mailto:");
+    if !is_url && !parse_path(value).exists() {
+        return Err("Path does not exist".into());
+    }
+    app.shell()
+        .open(value.to_string(), None)
+        .map_err(|error| error.to_string())?;
+    Ok(true)
+}
 
 #[tauri::command]
 pub fn execute_background(command: String, cwd: String) -> Result<bool, String> {

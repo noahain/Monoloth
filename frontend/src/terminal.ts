@@ -1,3 +1,4 @@
+import { imagePasteSequence } from './agent-paste';
 import { readClipboardText } from './clipboard';
 import { showContextMenu } from './context-menu';
 import { showChoice } from './dialog';
@@ -126,6 +127,7 @@ interface TerminalMenuContext {
   tab: SurfaceTab;
   root: HTMLElement;
   term(): XTermLike | null;
+  paste(): void;
   reload(): void;
 }
 
@@ -165,15 +167,7 @@ function openTerminalMenu(event: MouseEvent, context: TerminalMenuContext): void
       },
       {
         label: 'Paste',
-        run: () => {
-          void readClipboardText()
-            .then((text) => {
-              const term = context.term();
-              term?.paste(text);
-              term?.focus();
-            })
-            .catch((error: unknown) => showToast(`Could not read the clipboard: ${String(error)}`));
-        }
+        run: () => context.paste()
       },
       {
         label: 'Select all',
@@ -258,14 +252,28 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     }
   };
 
+  function forwardImagePaste(): void {
+    if (tab.type !== 'agent') {
+      showToast('The clipboard does not contain text');
+      return;
+    }
+    if (!state.pty) return;
+    void window.monolithApi.send_input(sessionId, imagePasteSequence(tab.agent)).catch(() => {});
+    state.refs?.term.focus();
+  }
+
   function pasteFromClipboard(): void {
     void readClipboardText()
       .then((text) => {
+        if (!text) {
+          forwardImagePaste();
+          return;
+        }
         const term = state.refs?.term;
         term?.paste(text);
         term?.focus();
       })
-      .catch((error: unknown) => showToast(`Could not read the clipboard: ${String(error)}`));
+      .catch(() => forwardImagePaste());
   }
 
   function handlePasteKey(event: KeyboardEvent): boolean {
@@ -310,6 +318,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
           tab,
           root,
           term: () => state.refs?.term ?? null,
+          paste: pasteFromClipboard,
           reload: () => surface.reload?.()
         }),
         customKeyHandler: handlePasteKey,

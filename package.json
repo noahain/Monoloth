@@ -1,7 +1,7 @@
 {
   "name": "monoloth",
   "private": true,
-  "version": "3.0.4",
+  "version": "3.0.5",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,5 +19,8 @@
     "typescript": "7.0.2",
     "vite": "8.3.8",
     "vitest": "5.1.0"
+  },
+  "dependencies": {
+    "markdown-it": "15.0.3"
   }
 }

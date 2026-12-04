@@ -1,13 +1,16 @@
 import { closeContextMenu, isContextMenuOpen, showContextMenu, showMenuAt, type ContextMenuItem } from './context-menu';
 import { showConfirm, showPrompt } from './dialog';
+import { fileIconElement, type FileIconStyle } from './file-icons';
 import { svgIcon } from './icons';
-import { isPathUnder, replacePathPrefix } from './paths';
+import { baseName, isPathUnder, joinPath, replacePathPrefix } from './paths';
 import { matches } from './shortcuts';
 import { syncSegIndicator } from './seg';
 import { shell } from './shell';
 import { show as showToast } from './toast';
 import { middleEllipsis, watchMiddleEllipsis } from './truncate';
 import { workspace, type Workspace } from './workspace';
+
+export { baseName, joinPath };
 
 export interface WorkspaceViewState {
   expanded: string[];
@@ -82,149 +85,11 @@ let gitWindowEnd = -1;
 let gitFrame = 0;
 const GIT_OVERSCAN = 8;
 
-type FileIconStyle = 'mono' | 'color' | 'off';
-
 interface DirEntry {
   name: string;
   isDir: boolean;
   extension?: string;
   ignored?: boolean;
-}
-
-const FILE_ICON_BY_NAME: Record<string, string> = {
-  'package.json': 'npm',
-  'package-lock.json': 'npm',
-  'npm-shrinkwrap.json': 'npm',
-  'yarn.lock': 'npm',
-  'pnpm-lock.yaml': 'npm',
-  'cargo.toml': 'rust',
-  'cargo.lock': 'rust',
-  'tsconfig.json': 'ts',
-  'jsconfig.json': 'js',
-  '.gitignore': 'git',
-  '.gitattributes': 'git',
-  '.gitmodules': 'git',
-  'dockerfile': 'docker',
-  'docker-compose.yml': 'docker',
-  'docker-compose.yaml': 'docker',
-  'readme.md': 'md',
-  'readme': 'md',
-  'readme.txt': 'md',
-  'license': 'text',
-  'licence': 'text',
-  'copying': 'text',
-  'makefile': 'terminal',
-  'cmakelists.txt': 'config'
-};
-
-const FILE_ICON_BY_EXTENSION: Record<string, string> = {
-  '.ts': 'ts',
-  '.mts': 'ts',
-  '.cts': 'ts',
-  '.tsx': 'react',
-  '.jsx': 'react',
-  '.js': 'js',
-  '.mjs': 'js',
-  '.cjs': 'js',
-  '.rs': 'rust',
-  '.py': 'py',
-  '.pyw': 'py',
-  '.go': 'go',
-  '.java': 'java',
-  '.c': 'c',
-  '.h': 'c',
-  '.cpp': 'cpp',
-  '.cc': 'cpp',
-  '.cxx': 'cpp',
-  '.hpp': 'cpp',
-  '.hh': 'cpp',
-  '.hxx': 'cpp',
-  '.cs': 'cs',
-  '.rb': 'rb',
-  '.php': 'php',
-  '.swift': 'swift',
-  '.kt': 'kt',
-  '.kts': 'kt',
-  '.html': 'html',
-  '.htm': 'html',
-  '.css': 'css',
-  '.less': 'css',
-  '.scss': 'sass',
-  '.sass': 'sass',
-  '.vue': 'vue',
-  '.svelte': 'svelte',
-  '.json': 'json',
-  '.jsonc': 'json',
-  '.md': 'md',
-  '.mdx': 'md',
-  '.markdown': 'md',
-  '.sh': 'sh',
-  '.bash': 'sh',
-  '.zsh': 'sh',
-  '.fish': 'sh',
-  '.ps1': 'terminal',
-  '.bat': 'terminal',
-  '.cmd': 'terminal',
-  '.yml': 'config',
-  '.yaml': 'config',
-  '.toml': 'config',
-  '.ini': 'config',
-  '.cfg': 'config',
-  '.conf': 'config',
-  '.xml': 'config',
-  '.properties': 'config',
-  '.sql': 'config',
-  '.txt': 'text',
-  '.log': 'text',
-  '.rst': 'text',
-  '.pdf': 'text',
-  '.csv': 'text',
-  '.tsv': 'text',
-  '.lock': 'text',
-  '.png': 'image',
-  '.jpg': 'image',
-  '.jpeg': 'image',
-  '.gif': 'image',
-  '.webp': 'image',
-  '.svg': 'image',
-  '.ico': 'image',
-  '.bmp': 'image',
-  '.tiff': 'image',
-  '.avif': 'image',
-  '.zip': 'archive',
-  '.tar': 'archive',
-  '.gz': 'archive',
-  '.tgz': 'archive',
-  '.xz': 'archive',
-  '.7z': 'archive',
-  '.rar': 'archive',
-  '.bz2': 'archive',
-  '.mp3': 'play',
-  '.wav': 'play',
-  '.flac': 'play',
-  '.ogg': 'play',
-  '.m4a': 'play',
-  '.mp4': 'play',
-  '.mov': 'play',
-  '.mkv': 'play',
-  '.webm': 'play',
-  '.avi': 'play'
-};
-
-const GENERIC_FILE_ICONS = new Set(['text', 'image', 'archive', 'config', 'terminal', 'play']);
-const TINTED_FILE_ICONS = new Set(['react', 'rust', 'sass', 'md', 'json']);
-
-export function baseName(path: string): string {
-  const parts = path.split(/[\\/]/).filter(Boolean);
-  return parts[parts.length - 1] ?? path;
-}
-
-export function joinPath(root: string, relative: string): string {
-  if (/^[a-zA-Z]:[\\/]/.test(relative) || relative.startsWith('/') || relative.startsWith('\\\\')) {
-    return relative;
-  }
-  const separator = root.includes('\\') || /^[a-zA-Z]:$/.test(root) ? '\\' : '/';
-  return `${root.replace(/[\\/]+$/, '')}${separator}${relative.replace(/[\\/]+/g, separator)}`;
 }
 
 export function parseBranch(text: string): { branch: string; ahead: number; behind: number } {
@@ -253,26 +118,8 @@ function icon(name: string, className = 'i i--sm'): SVGSVGElement {
   return svgIcon(name, className);
 }
 
-function fileIconKey(item: DirEntry): string {
-  const name = item.name.toLowerCase();
-  const byName = FILE_ICON_BY_NAME[name];
-  if (byName) return byName;
-  if (name === '.env' || name.startsWith('.env.')) return 'config';
-  return FILE_ICON_BY_EXTENSION[(item.extension ?? '').toLowerCase()] ?? '';
-}
-
 function fileIcon(item: DirEntry): SVGSVGElement {
-  if (fileIconStyle === 'off') return icon('i-file');
-  const key = fileIconKey(item);
-  if (!key) return icon('i-file');
-  if (GENERIC_FILE_ICONS.has(key)) return icon(`i-file-${key}`);
-
-  const svg = icon(`i-file-${key}-${fileIconStyle === 'color' ? 'color' : 'mono'}`, 'i i--sm file-icon');
-  if (fileIconStyle === 'color') {
-    svg.classList.add('file-icon--color');
-    if (TINTED_FILE_ICONS.has(key)) svg.classList.add(`file-icon--${key}`);
-  }
-  return svg;
+  return fileIconElement(item, fileIconStyle);
 }
 
 function current(): Workspace | null {
