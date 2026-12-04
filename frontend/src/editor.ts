@@ -12,6 +12,7 @@ import {
   type MediaKind
 } from './media';
 import { renderMarkdown } from './markdown';
+import { fitScale, formatZoom, nextZoomLevel, zoomScale } from './media-zoom';
 import { surfaces, type SurfaceInstance, type SurfaceTab } from './surfaces';
 import { show as showToast } from './toast';
 import { workspace } from './workspace';
@@ -172,13 +173,23 @@ function mediaMenu(event: MouseEvent, tab: SurfaceTab, root: HTMLElement, path: 
   showContextMenu(event, items, { footer: path });
 }
 
-function createMedia(tab: SurfaceTab, host: HTMLElement, kind: MediaKind): SurfaceInstance {
+function createVisualMedia(
+  tab: SurfaceTab,
+  host: HTMLElement,
+  kind: 'image' | 'video'
+): SurfaceInstance {
   const root = document.createElement('div');
   root.className = 'surface media';
   root.dataset.surface = 'file';
 
   const frame = document.createElement('div');
   frame.className = 'media__frame';
+  const canvas = document.createElement('div');
+  canvas.className = 'media__canvas';
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  canvas.style.visibility = 'hidden';
+
   const status = document.createElement('span');
   status.className = 'media__status';
   status.textContent = 'Loading…';
@@ -194,22 +205,128 @@ function createMedia(tab: SurfaceTab, host: HTMLElement, kind: MediaKind): Surfa
   } else {
     content.alt = fileName(tab.path ?? '');
   }
+  canvas.appendChild(content);
+  frame.appendChild(canvas);
 
-  frame.append(content);
-  root.append(frame, status);
+  const zoom = document.createElement('div');
+  zoom.className = 'media-zoom';
+  zoom.hidden = true;
+  const zoomOut = document.createElement('button');
+  zoomOut.type = 'button';
+  zoomOut.className = 'media-zoom__step';
+  zoomOut.textContent = '−';
+  zoomOut.setAttribute('aria-label', 'Zoom out');
+  const zoomValue = document.createElement('button');
+  zoomValue.type = 'button';
+  zoomValue.className = 'media-zoom__value';
+  zoomValue.textContent = 'Fit';
+  zoomValue.setAttribute('aria-label', 'Fit to pane');
+  const zoomIn = document.createElement('button');
+  zoomIn.type = 'button';
+  zoomIn.className = 'media-zoom__step';
+  zoomIn.textContent = '+';
+  zoomIn.setAttribute('aria-label', 'Zoom in');
+  zoom.append(zoomOut, zoomValue, zoomIn);
+
+  root.append(frame, status, zoom);
   host.appendChild(root);
 
   let path = tab.path ?? '';
   let token = 0;
   let disposed = false;
   let errors: AbortController | null = null;
+  let naturalWidth = 0;
+  let naturalHeight = 0;
+  let fit = 1;
+  let fitPercent = 100;
+  let zoomPercent: number | null = null;
+
+  const observer = typeof ResizeObserver === 'undefined'
+    ? null
+    : new ResizeObserver(() => {
+        if (zoomPercent === null) applyFit();
+      });
+  observer?.observe(frame);
 
   const showError = (message: string): void => {
     frame.hidden = true;
+    canvas.style.visibility = 'hidden';
+    zoom.hidden = true;
     status.hidden = true;
     root.querySelector('.media__error')?.remove();
     root.appendChild(mediaError(message, path));
   };
+
+  const updateZoomUi = (): void => {
+    zoomValue.textContent = formatZoom(zoomPercent);
+    zoomValue.setAttribute(
+      'aria-label',
+      zoomPercent === null ? 'Fit to pane' : 'Reset zoom to fit'
+    );
+    zoomOut.disabled = nextZoomLevel(zoomPercent, fitPercent, -1) === null;
+    zoomIn.disabled = nextZoomLevel(zoomPercent, fitPercent, 1) === null;
+  };
+
+  const applySize = (): void => {
+    if (naturalWidth <= 0 || naturalHeight <= 0) return;
+    const scale = zoomScale(zoomPercent, fit);
+    canvas.style.width = `${Math.max(1, Math.round(naturalWidth * scale))}px`;
+    canvas.style.height = `${Math.max(1, Math.round(naturalHeight * scale))}px`;
+    canvas.style.visibility = 'visible';
+    zoom.hidden = false;
+    updateZoomUi();
+  };
+
+  function applyFit(): void {
+    if (disposed || naturalWidth <= 0 || naturalHeight <= 0) return;
+    const previousWidth = canvas.style.width;
+    const previousHeight = canvas.style.height;
+    canvas.style.width = '0px';
+    canvas.style.height = '0px';
+    const frameWidth = frame.clientWidth;
+    const frameHeight = frame.clientHeight;
+    canvas.style.width = previousWidth;
+    canvas.style.height = previousHeight;
+    if (frameWidth <= 0 || frameHeight <= 0) return;
+
+    fit = fitScale(naturalWidth, naturalHeight, frameWidth, frameHeight);
+    fitPercent = Math.round(fit * 100);
+    zoomPercent = null;
+    applySize();
+  }
+
+  const stepZoom = (direction: 1 | -1): void => {
+    if (naturalWidth <= 0) return;
+    const next = nextZoomLevel(zoomPercent, fitPercent, direction);
+    if (next === null) return;
+    zoomPercent = next;
+    applySize();
+  };
+
+  zoomOut.addEventListener('click', () => stepZoom(-1));
+  zoomIn.addEventListener('click', () => stepZoom(1));
+  zoomValue.addEventListener('click', applyFit);
+
+  const ready = (): void => {
+    if (disposed || token === 0) return;
+    if (content instanceof HTMLVideoElement) {
+      naturalWidth = content.videoWidth;
+      naturalHeight = content.videoHeight;
+    } else {
+      naturalWidth = content.naturalWidth;
+      naturalHeight = content.naturalHeight;
+    }
+    if (naturalWidth <= 0 || naturalHeight <= 0) {
+      showError('The file has no displayable dimensions.');
+      return;
+    }
+    root.querySelector('.media__error')?.remove();
+    status.hidden = true;
+    applyFit();
+  };
+
+  if (content instanceof HTMLImageElement) content.addEventListener('load', ready);
+  else content.addEventListener('loadedmetadata', ready);
 
   const load = (): void => {
     const current = ++token;
@@ -219,6 +336,15 @@ function createMedia(tab: SurfaceTab, host: HTMLElement, kind: MediaKind): Surfa
     frame.hidden = false;
     status.hidden = false;
     status.textContent = 'Loading…';
+    zoom.hidden = true;
+    canvas.style.visibility = 'hidden';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    naturalWidth = 0;
+    naturalHeight = 0;
+    fit = 1;
+    fitPercent = 100;
+    zoomPercent = null;
     content.removeAttribute('src');
 
     content.addEventListener('error', () => {
@@ -237,15 +363,6 @@ function createMedia(tab: SurfaceTab, host: HTMLElement, kind: MediaKind): Surfa
     });
   };
 
-  const ready = (): void => {
-    if (disposed || token === 0) return;
-    root.querySelector('.media__error')?.remove();
-    status.hidden = true;
-  };
-
-  content.addEventListener('load', ready);
-  content.addEventListener('loadeddata', ready);
-
   root.addEventListener('contextmenu', (event) => {
     event.preventDefault();
     mediaMenu(event, tab, root, path);
@@ -256,7 +373,9 @@ function createMedia(tab: SurfaceTab, host: HTMLElement, kind: MediaKind): Surfa
   return {
     node: root,
     focus(): void {},
-    fit(): void {},
+    fit(): void {
+      if (zoomPercent === null) applyFit();
+    },
     retarget(nextPath: string): void {
       path = nextPath;
       tab.path = nextPath;
@@ -267,12 +386,116 @@ function createMedia(tab: SurfaceTab, host: HTMLElement, kind: MediaKind): Surfa
       disposed = true;
       token += 1;
       errors?.abort();
+      observer?.disconnect();
       if (content instanceof HTMLVideoElement) content.pause();
       content.removeAttribute('src');
       content.remove();
       root.remove();
     }
   };
+}
+
+function createAudio(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
+  const root = document.createElement('div');
+  root.className = 'surface media media--audio';
+  root.dataset.surface = 'file';
+
+  const card = document.createElement('div');
+  card.className = 'audio-card';
+  const icon = svgIcon('i-file-audio', 'i i--lg audio-card__icon');
+  const name = document.createElement('span');
+  name.className = 'audio-card__name';
+  const player = document.createElement('audio');
+  player.className = 'audio-card__player';
+  player.controls = true;
+  player.preload = 'metadata';
+  card.append(icon, name, player);
+
+  const status = document.createElement('span');
+  status.className = 'media__status';
+  status.textContent = 'Loading…';
+
+  root.append(card, status);
+  host.appendChild(root);
+
+  let path = tab.path ?? '';
+  let token = 0;
+  let disposed = false;
+  let errors: AbortController | null = null;
+
+  const showError = (message: string): void => {
+    card.hidden = true;
+    status.hidden = true;
+    root.querySelector('.media__error')?.remove();
+    root.appendChild(mediaError(message, path));
+  };
+
+  const ready = (): void => {
+    if (disposed || token === 0) return;
+    root.querySelector('.media__error')?.remove();
+    card.hidden = false;
+    status.hidden = true;
+  };
+
+  player.addEventListener('loadedmetadata', ready);
+  player.addEventListener('canplay', ready);
+
+  const load = (): void => {
+    const current = ++token;
+    errors?.abort();
+    errors = new AbortController();
+    root.querySelector('.media__error')?.remove();
+    card.hidden = false;
+    status.hidden = false;
+    status.textContent = 'Loading…';
+    player.removeAttribute('src');
+
+    player.addEventListener('error', () => {
+      if (disposed || current !== token) return;
+      showError('The webview does not support this audio format or codec.');
+    }, { signal: errors.signal, once: true });
+
+    void loadAssetUrl(path).then((url) => {
+      if (disposed || current !== token) return;
+      player.src = url;
+    }).catch((error: unknown) => {
+      if (disposed || current !== token) return;
+      showError(String(error instanceof Error ? error.message : error));
+    });
+  };
+
+  root.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    mediaMenu(event, tab, root, path);
+  });
+
+  name.textContent = fileName(path);
+  load();
+
+  return {
+    node: root,
+    focus(): void {},
+    fit(): void {},
+    retarget(nextPath: string): void {
+      path = nextPath;
+      tab.path = nextPath;
+      name.textContent = fileName(nextPath);
+      load();
+    },
+    dispose(): void {
+      disposed = true;
+      token += 1;
+      errors?.abort();
+      player.pause();
+      player.removeAttribute('src');
+      root.remove();
+    }
+  };
+}
+
+function createMedia(tab: SurfaceTab, host: HTMLElement, kind: MediaKind): SurfaceInstance {
+  if (kind === 'audio') return createAudio(tab, host);
+  return createVisualMedia(tab, host, kind);
 }
 
 function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {

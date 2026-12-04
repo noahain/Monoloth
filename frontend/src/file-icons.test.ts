@@ -23,6 +23,12 @@ describe('file icon mapping', () => {
     expect(fileIconNameForPath('C:\\repo\\a.zip', 'off')).toBe('i-file');
   });
 
+  it('uses the music note for audio formats', () => {
+    expect(fileIconKey('song.mp3', '.mp3')).toBe('audio');
+    expect(fileIconKey('sound.flac', '.flac')).toBe('audio');
+    expect(fileIconNameForPath('C:\\repo\\song.opus', 'color')).toBe('i-file-audio');
+  });
+
   it('matches special file names before extensions', () => {
     expect(fileIconKey('readme.md', '.md')).toBe('md');
     expect(fileIconKey('.env', '')).toBe('config');

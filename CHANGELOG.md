@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.7] - 2026-12-05
+
+### Added
+- Media tabs: image and video tabs get a floating zoom control with a `−` / percentage / `+` stepper. Clicking the percentage returns to Fit; 100% shows actual pixels and larger views scroll.
+- File tabs: audio files open in a player tab with native controls, a music-note file icon, and the same Open externally fallback for unsupported codecs.
+
 ## [3.0.6] - 2026-12-05
 
 ### Added

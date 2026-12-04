@@ -116,11 +116,15 @@ const FILE_ICON_BY_EXTENSION: Record<string, string> = {
   '.bz2': 'gz',
   '.7z': '7z',
   '.rar': 'rar',
-  '.mp3': 'play',
-  '.wav': 'play',
-  '.flac': 'play',
-  '.ogg': 'play',
-  '.m4a': 'play',
+  '.mp3': 'audio',
+  '.wav': 'audio',
+  '.flac': 'audio',
+  '.ogg': 'audio',
+  '.oga': 'audio',
+  '.m4a': 'audio',
+  '.aac': 'audio',
+  '.opus': 'audio',
+  '.wma': 'audio',
   '.mp4': 'play',
   '.m4v': 'play',
   '.mov': 'play',
@@ -131,7 +135,7 @@ const FILE_ICON_BY_EXTENSION: Record<string, string> = {
 };
 
 const GENERIC_FILE_ICONS = new Set([
-  'text', 'image', 'config', 'terminal', 'play', 'zip', 'tar', 'gz', '7z', 'rar'
+  'text', 'image', 'audio', 'config', 'terminal', 'play', 'zip', 'tar', 'gz', '7z', 'rar'
 ]);
 const TINTED_FILE_ICONS = new Set(['react', 'rust', 'sass', 'md', 'json']);
 

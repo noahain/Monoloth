@@ -1,20 +1,25 @@
 import { extOfPath } from './file-icons';
 import { joinPath } from './paths';
 
-export type MediaKind = 'image' | 'video';
+export type MediaKind = 'image' | 'video' | 'audio';
 
 const IMAGE_EXTENSIONS = new Set([
   'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'avif', 'tif', 'tiff'
 ]);
 
 const VIDEO_EXTENSIONS = new Set([
-  'mp4', 'm4v', 'webm', 'mov', 'ogv', 'ogg', 'mkv', 'avi'
+  'mp4', 'm4v', 'webm', 'mov', 'ogv', 'mkv', 'avi'
+]);
+
+const AUDIO_EXTENSIONS = new Set([
+  'mp3', 'wav', 'flac', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wma'
 ]);
 
 export function mediaKind(path: string): MediaKind | null {
   const ext = extOfPath(path);
   if (IMAGE_EXTENSIONS.has(ext)) return 'image';
   if (VIDEO_EXTENSIONS.has(ext)) return 'video';
+  if (AUDIO_EXTENSIONS.has(ext)) return 'audio';
   return null;
 }
 

@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { isMarkdownPath, isSvgPath, mediaKind, resolveLocalMediaPath } from './media';
 
 describe('media classification', () => {
-  it('recognises image and video extensions case-insensitively', () => {
+  it('recognises image, video, and audio extensions case-insensitively', () => {
     expect(mediaKind('shot.PNG')).toBe('image');
     expect(mediaKind('clip.webm')).toBe('video');
+    expect(mediaKind('song.MP3')).toBe('audio');
     expect(mediaKind('notes.md')).toBeNull();
   });
 
