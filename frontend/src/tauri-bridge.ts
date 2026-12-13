@@ -124,6 +124,7 @@ export interface MonolithApi {
   read_text_file(path: string, maxBytes?: number): Promise<ApiResult<TextFile>>;
   write_text_file(path: string, content: string): Promise<ApiResult>;
   read_clipboard(): Promise<string>;
+  write_clipboard_files(paths: string[]): Promise<void>;
   allow_asset_file(path: string): Promise<ApiResult<{ path: string }>>;
   open_external(target: string): Promise<ApiResult>;
   watch_tree(paths: string[], recursive: boolean): Promise<ApiResult>;
@@ -132,6 +133,7 @@ export interface MonolithApi {
   delete_path(path: string): Promise<ApiResult>;
   rename_path(from: string, to: string): Promise<ApiResult>;
   move_path(from: string, to: string): Promise<ApiResult<{ path: string }>>;
+  copy_path(from: string, to: string): Promise<ApiResult<{ path: string }>>;
   import_paths(paths: string[], destination: string, move: boolean): Promise<ApiResult<{ count: number }>>;
   open_in_explorer(path: string): Promise<ApiResult>;
   open_external_terminal(command: string, cwd: string): Promise<ApiResult>;
@@ -313,6 +315,10 @@ const api: MonolithApi = {
     return invoke<string>('read_clipboard');
   },
 
+  write_clipboard_files(paths) {
+    return invoke<void>('write_clipboard_files', { paths });
+  },
+
   allow_asset_file(path) {
     return callApi('allow_asset_file', { path }, (result) => ({
       path: typeof result === 'string' ? result : path
@@ -345,6 +351,12 @@ const api: MonolithApi = {
 
   move_path(from, to) {
     return callApiStrict('move_path', { from, to }, (result) => ({
+      path: typeof result === 'string' ? result : to
+    }));
+  },
+
+  copy_path(from, to) {
+    return callApiStrict('copy_path', { from, to }, (result) => ({
       path: typeof result === 'string' ? result : to
     }));
   },

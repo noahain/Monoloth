@@ -819,6 +819,10 @@ body.is-tab-dragging .tab {
     color: var(--fg-strong);
 }
 
+.row.is-cut {
+    opacity: 0.45;
+}
+
 .row.is-drop-target {
     background: var(--tint-accent);
     color: var(--fg-strong);

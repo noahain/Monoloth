@@ -2864,6 +2864,7 @@ dependencies = [
 name = "monoloth"
 version = "3.0.8"
 dependencies = [
+ "arboard 3.7.0",
  "base64 0.22.1",
  "dirs 5.0.1",
  "image",

@@ -474,6 +474,49 @@ pub fn move_path(from: String, to: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+pub async fn copy_path(from: String, to: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || copy_path_sync(from, to))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn copy_path_sync(from: String, to: String) -> Result<String, String> {
+    let source = parse_path(&from);
+    let requested = parse_path(&to);
+    if !source.exists() {
+        return Err("Source does not exist".into());
+    }
+
+    let parent = requested
+        .parent()
+        .ok_or_else(|| "Invalid destination".to_string())?;
+    if !parent.is_dir() {
+        return Err("Destination is not a folder".into());
+    }
+
+    if source.is_dir() {
+        let source_canonical = fs::canonicalize(&source)
+            .map_err(|error| format!("Failed to resolve source: {}", error))?;
+        let parent_canonical = fs::canonicalize(parent)
+            .map_err(|error| format!("Failed to resolve destination: {}", error))?;
+        let name = requested
+            .file_name()
+            .ok_or_else(|| "Invalid destination".to_string())?;
+        if parent_canonical.join(name).starts_with(&source_canonical) {
+            return Err("Cannot copy a folder inside itself".into());
+        }
+    }
+
+    let name = requested
+        .file_name()
+        .ok_or_else(|| "Invalid destination".to_string())?;
+    let reserved = HashSet::new();
+    let target = unique_destination(parent, name, &reserved);
+    copy_entry(&source, &target)?;
+    Ok(clean_path(&target.to_string_lossy()))
+}
+
+#[tauri::command]
 pub async fn import_paths(
     paths: Vec<String>,
     destination: String,
@@ -715,6 +758,74 @@ mod tests {
         let inner = sub.join("inner");
         std::fs::create_dir_all(&inner).unwrap();
         let err = move_path(
+            sub.to_string_lossy().into(),
+            inner.join("sub").to_string_lossy().into(),
+        )
+        .unwrap_err();
+        assert!(err.contains("inside itself"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn copy_path_copies_a_file_and_keeps_the_source() {
+        let dir = temp_dir("copy-ok");
+        let sub = dir.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        let from = dir.join("a.txt");
+        std::fs::write(&from, "x").unwrap();
+        let to = sub.join("a.txt");
+        let copied = copy_path_sync(
+            from.to_string_lossy().into(),
+            to.to_string_lossy().into(),
+        )
+        .unwrap();
+        assert_eq!(PathBuf::from(copied), to);
+        assert!(to.exists());
+        assert!(from.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn copy_path_duplicates_in_the_same_folder() {
+        let dir = temp_dir("copy-same-folder");
+        let from = dir.join("a.txt");
+        std::fs::write(&from, "x").unwrap();
+        let copied = copy_path_sync(
+            from.to_string_lossy().into(),
+            dir.join("a.txt").to_string_lossy().into(),
+        )
+        .unwrap();
+        assert!(PathBuf::from(&copied).ends_with("a (2).txt"));
+        assert!(dir.join("a (2).txt").exists());
+        assert!(from.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn copy_path_copies_a_folder_recursively() {
+        let dir = temp_dir("copy-folder");
+        let source = dir.join("folder");
+        let destination = dir.join("dest");
+        std::fs::create_dir_all(source.join("nested")).unwrap();
+        std::fs::create_dir_all(&destination).unwrap();
+        std::fs::write(source.join("nested").join("a.txt"), "x").unwrap();
+        copy_path_sync(
+            source.to_string_lossy().into(),
+            destination.join("folder").to_string_lossy().into(),
+        )
+        .unwrap();
+        assert!(destination.join("folder").join("nested").join("a.txt").exists());
+        assert!(source.join("nested").join("a.txt").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn copy_path_refuses_a_folder_inside_itself() {
+        let dir = temp_dir("copy-self");
+        let sub = dir.join("sub");
+        let inner = sub.join("inner");
+        std::fs::create_dir_all(&inner).unwrap();
+        let err = copy_path_sync(
             sub.to_string_lossy().into(),
             inner.join("sub").to_string_lossy().into(),
         )

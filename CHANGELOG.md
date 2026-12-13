@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Sidebar: right-click a file or folder to Cut, Copy, or Paste. Paste works on folder rows, file rows (into their parent folder), and the empty tree area (workspace root). Copying writes the file to the OS clipboard too; same-folder pastes auto-rename instead of overwriting.
+
 ## [3.0.8] - 2026-12-13
 
 ### Added

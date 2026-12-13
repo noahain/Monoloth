@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   baseName,
   canMoveInto,
+  canPasteInto,
   joinPath,
   parseBranch,
   parsePorcelain,
@@ -24,6 +25,28 @@ describe('sidebar drag targets', () => {
 
   it('allows a folder into a sibling folder', () => {
     expect(canMoveInto('C:\\repo\\src', true, 'C:\\repo\\docs')).toBe(true);
+  });
+});
+
+describe('sidebar clipboard paste targets', () => {
+  it('allows copying a file into its own folder (auto-rename duplicate)', () => {
+    expect(canPasteInto({ path: 'C:\\repo\\a.txt', isDir: false, mode: 'copy' }, 'C:\\repo')).toBe(true);
+  });
+
+  it('refuses copying a folder into itself or a descendant', () => {
+    const folder = { path: 'C:\\repo\\src', isDir: true, mode: 'copy' as const };
+    expect(canPasteInto(folder, 'C:\\repo\\src')).toBe(false);
+    expect(canPasteInto(folder, 'C:\\repo\\src\\inner')).toBe(false);
+    expect(canPasteInto(folder, 'C:\\repo')).toBe(true);
+    expect(canPasteInto(folder, 'C:\\other')).toBe(true);
+  });
+
+  it('refuses cutting into the same folder, allows cutting elsewhere', () => {
+    const file = { path: 'C:\\repo\\a.txt', isDir: false, mode: 'cut' as const };
+    expect(canPasteInto(file, 'C:\\repo')).toBe(false);
+    expect(canPasteInto(file, 'C:\\repo\\sub')).toBe(true);
+    const folder = { path: 'C:\\repo\\src', isDir: true, mode: 'cut' as const };
+    expect(canPasteInto(folder, 'C:\\repo\\src\\inner')).toBe(false);
   });
 });
 

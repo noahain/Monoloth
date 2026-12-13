@@ -192,6 +192,10 @@ function row(entry: Workspace, depth: number, item: DirEntry, dir: string): HTML
   element.className = 'row';
   element.style.setProperty('--depth', String(depth));
   element.classList.toggle('is-ignored', item.ignored === true);
+  element.classList.toggle(
+    'is-cut',
+    clipboardEntry?.mode === 'cut' && clipboardEntry.path === full
+  );
 
   if (item.isDir) {
     element.dataset.dir = full;
@@ -282,8 +286,9 @@ async function renderFiles(animate = false): Promise<void> {
   const state = stateFor(entry);
   const fragment = document.createDocumentFragment();
   const tops = animate && treeSignature.workspaceId === entry.id ? captureRowTops() : null;
+  const cutPath = clipboardEntry && clipboardEntry.mode === 'cut' ? clipboardEntry.path : '';
   const signature = [
-    `${entry.id}\u0000${entry.root}\u0000${fileIconStyle}\u0000${iconSaturation}\u0000${folderIcons}\u0000${filter}`
+    `${entry.id}\u0000${entry.root}\u0000${fileIconStyle}\u0000${iconSaturation}\u0000${folderIcons}\u0000${filter}\u0000${cutPath}`
   ];
 
   if (entry.missing) {
@@ -594,6 +599,19 @@ export function canMoveInto(source: string, isDir: boolean, destination: string)
   return true;
 }
 
+export interface ClipboardEntry {
+  path: string;
+  isDir: boolean;
+  mode: 'copy' | 'cut';
+}
+
+let clipboardEntry: ClipboardEntry | null = null;
+
+export function canPasteInto(clipped: ClipboardEntry, destination: string): boolean {
+  if (clipped.mode === 'cut') return canMoveInto(clipped.path, clipped.isDir, destination);
+  return !(clipped.isDir && isPathUnder(destination, clipped.path));
+}
+
 interface DropTarget {
   dir: string;
   row: HTMLElement | null;
@@ -794,18 +812,61 @@ async function finishRelocation(entry: Workspace, from: string, to: string): Pro
   if (stateFor(entry).view === 'git') refreshGit();
 }
 
-async function moveEntry(from: string, isDir: boolean, destDir: string): Promise<void> {
+async function moveEntry(from: string, isDir: boolean, destDir: string): Promise<boolean> {
   const entry = current();
-  if (!entry || !canMoveInto(from, isDir, destDir)) return;
-  if (!(await prepareRelocation(entry, from, isDir, 'Move'))) return;
+  if (!entry || !canMoveInto(from, isDir, destDir)) return false;
+  if (!(await prepareRelocation(entry, from, isDir, 'Move'))) return false;
 
   try {
     const result = await window.monolithApi.move_path(from, joinPath(destDir, baseName(from)));
     if (!result.success || !result.path) {
       showToast(result.error ?? 'Cannot move that item');
+      return false;
+    }
+    if (result.path === from) return false;
+    await finishRelocation(entry, from, result.path);
+    return true;
+  } catch (error: unknown) {
+    showToast(String(error));
+    return false;
+  }
+}
+
+function setClipboard(path: string, isDir: boolean, mode: 'copy' | 'cut'): void {
+  clipboardEntry = { path, isDir, mode };
+  void window.monolithApi.write_clipboard_files([path]).catch(() => {});
+  void renderFiles();
+}
+
+async function pasteEntry(destDir: string): Promise<void> {
+  const entry = current();
+  const clipped = clipboardEntry;
+  if (!entry || !clipped || !canPasteInto(clipped, destDir)) return;
+
+  const state = stateFor(entry);
+  if (destDir !== entry.root && !state.expanded.includes(destDir)) state.expanded.push(destDir);
+
+  if (clipped.mode === 'cut') {
+    if (await moveEntry(clipped.path, clipped.isDir, destDir)) {
+      clipboardEntry = null;
+      void renderFiles();
+    }
+    return;
+  }
+
+  try {
+    const result = await window.monolithApi.copy_path(
+      clipped.path,
+      joinPath(destDir, baseName(clipped.path))
+    );
+    if (!result.success || !result.path) {
+      showToast(result.error ?? 'Cannot copy that item');
       return;
     }
-    if (result.path !== from) await finishRelocation(entry, from, result.path);
+    showToast(`Copied ${baseName(result.path)}`);
+    clearTree(entry);
+    void renderFiles(true);
+    if (state.view === 'git') refreshGit();
   } catch (error: unknown) {
     showToast(String(error));
   }
@@ -948,6 +1009,18 @@ function fileRowMenu(
     items.push([{ label: 'Open', icon: 'i-file', run: () => openFile(full, false) }]);
   }
 
+  const targetDir = isDir ? full : parent;
+  items.push([
+    { label: 'Cut', icon: 'i-cut', run: () => setClipboard(full, isDir, 'cut') },
+    { label: 'Copy', icon: 'i-copy', run: () => setClipboard(full, isDir, 'copy') },
+    {
+      label: 'Paste',
+      icon: 'i-copy',
+      disabled: !clipboardEntry || !canPasteInto(clipboardEntry, targetDir),
+      run: () => { void pasteEntry(targetDir); }
+    }
+  ]);
+
   items.push([
     { label: 'Rename…', icon: 'i-pencil', run: () => { void renameEntry(entry, full, isDir); } },
     { label: 'Delete…', icon: 'i-x', danger: true, run: () => { void deleteEntry(entry, full, isDir); } }
@@ -974,7 +1047,13 @@ function fileRootMenu(event: MouseEvent, entry: Workspace): void {
   showContextMenu(event, [[
     { label: 'New file…', icon: 'i-file-plus', run: () => createFile(entry, entry.root) },
     { label: 'New folder…', icon: 'i-folder-plus', run: () => createFolder(entry, entry.root) },
-    { label: 'Refresh', icon: 'i-refresh', run: () => refreshTree(entry) }
+    { label: 'Refresh', icon: 'i-refresh', run: () => refreshTree(entry) },
+    {
+      label: 'Paste',
+      icon: 'i-copy',
+      disabled: !clipboardEntry || !canPasteInto(clipboardEntry, entry.root),
+      run: () => { void pasteEntry(entry.root); }
+    }
   ], [
     {
       label: 'Copy path',
