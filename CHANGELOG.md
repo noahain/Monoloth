@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.8] - 2026-12-13
+
+### Added
+- File tabs: HTML files get a Preview button that renders the page in a sandboxed frame — layout, styles, sibling images/stylesheets, and scripts work, while local links open in tabs like Markdown links.
+- File tabs: CSV and TSV files get a Preview button that renders the data as a table (first 1,000 rows).
+- Workspaces: right-clicking a workspace (or a recent folder) in the workspace dropdown opens a menu to open, unload, locate a missing root, reveal in Explorer, open an external terminal, copy the path, or remove it from recent directories (which also closes the workspace).
+- Workspaces: drag a workspace row in the dropdown to reorder the list. The new order is saved and restored on launch.
+- Workspaces: the row a context menu belongs to stays highlighted in the dropdown while the menu is open.
+
+### Changed
+- Settings: "Hide file scrollbar" now lives in the Workspace settings panel instead of Sidebar.
+
 ## [3.0.7] - 2026-12-05
 
 ### Added

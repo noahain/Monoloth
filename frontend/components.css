@@ -562,7 +562,8 @@ body {
 }
 
 /* the slot a dragged tab will land in; the tab itself rides the pointer */
-.tab-placeholder {
+.tab-placeholder,
+.ws-menu__placeholder {
     flex: 0 0 auto;
     height: var(--h-row);
     border: 1px solid var(--line-faint);
@@ -2409,7 +2410,8 @@ input[type="color"]::-webkit-color-swatch {
 /* motion ghosts — fixed copies that animate out after the layout changes */
 
 .tab-ghost,
-.group-ghost {
+.group-ghost,
+.ws-menu__ghost {
     position: fixed;
     top: 0;
     left: 0;
@@ -2418,7 +2420,8 @@ input[type="color"]::-webkit-color-swatch {
     pointer-events: none;
 }
 
-.tab-ghost {
+.tab-ghost,
+.ws-menu__ghost {
     background: var(--surface-raised);
     border-color: var(--line-default);
     box-shadow: var(--surface-shadow);

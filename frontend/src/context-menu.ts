@@ -14,6 +14,9 @@ export interface ContextMenuItem {
     label: string;
     run(): void;
   };
+  onContextMenu?(event: MouseEvent): void;
+  draggable?: boolean;
+  onReorder?(toIndex: number): void;
   run(): void | Promise<void>;
 }
 
@@ -22,6 +25,7 @@ export interface ContextMenuOptions {
   footerElement?: HTMLElement;
   className?: string;
   trigger?: HTMLElement;
+  stacked?: boolean;
   onClose?: () => void;
 }
 
@@ -33,10 +37,32 @@ interface MenuPlacement {
 const MENU_EXIT_MS = 120;
 const VIEWPORT_EDGE = 8;
 
-let activeMenu: HTMLElement | null = null;
-let activeOptions: ContextMenuOptions | null = null;
-let exitTimer: number | null = null;
-let previousFocus: HTMLElement | null = null;
+interface MenuEntry {
+  menu: HTMLElement;
+  options: ContextMenuOptions;
+  previousFocus: HTMLElement | null;
+  exitTimer: number | null;
+}
+
+interface RowDrag {
+  item: ContextMenuItem;
+  section: HTMLElement;
+  row: HTMLElement;
+  main: HTMLButtonElement;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  offsetX: number;
+  offsetY: number;
+  fromIndex: number;
+  index: number;
+  active: boolean;
+  ghost: HTMLElement | null;
+  placeholder: HTMLElement | null;
+  wasFocused: boolean;
+}
+
+const menuStack: MenuEntry[] = [];
 let installed = false;
 
 export function placeContextMenu(
@@ -55,44 +81,65 @@ export function placeContextMenu(
   return { left, top };
 }
 
-function notifyClosed(): void {
-  const options = activeOptions;
-  activeOptions = null;
-  options?.onClose?.();
+function isLeaving(entry: MenuEntry): boolean {
+  return entry.menu.classList.contains('is-leaving');
 }
 
-function removeMenu(): void {
-  if (exitTimer !== null) {
-    window.clearTimeout(exitTimer);
-    exitTimer = null;
+function openEntries(): MenuEntry[] {
+  return menuStack.filter((entry) => !isLeaving(entry));
+}
+
+function topEntry(): MenuEntry | null {
+  const entries = openEntries();
+  return entries[entries.length - 1] ?? null;
+}
+
+function notifyClosed(entry: MenuEntry): void {
+  const options = entry.options;
+  entry.options = {};
+  options.onClose?.();
+}
+
+function removeEntry(entry: MenuEntry): void {
+  if (entry.exitTimer !== null) window.clearTimeout(entry.exitTimer);
+  entry.exitTimer = null;
+  entry.menu.remove();
+  const index = menuStack.indexOf(entry);
+  if (index >= 0) menuStack.splice(index, 1);
+}
+
+function clearMenus(): void {
+  for (const entry of [...menuStack]) {
+    notifyClosed(entry);
+    removeEntry(entry);
   }
-  activeMenu?.remove();
-  activeMenu = null;
-  notifyClosed();
+}
+
+function dismissEntry(entry: MenuEntry, restoreFocus: boolean): void {
+  if (isLeaving(entry)) return;
+  const target = entry.options.trigger ?? entry.previousFocus;
+  entry.menu.classList.add('is-leaving');
+  notifyClosed(entry);
+  entry.exitTimer = window.setTimeout(() => removeEntry(entry), MENU_EXIT_MS);
+  if (restoreFocus && target?.isConnected && !entry.menu.contains(target)) {
+    window.requestAnimationFrame(() => target.focus());
+  }
+}
+
+function closeTopMenu(restoreFocus = false): void {
+  const entry = topEntry();
+  if (entry) dismissEntry(entry, restoreFocus);
 }
 
 export function isContextMenuOpen(): boolean {
-  return activeMenu !== null && !activeMenu.classList.contains('is-leaving');
+  return topEntry() !== null;
 }
 
 export function closeContextMenu(restoreFocus = false): void {
-  const menu = activeMenu;
-  if (!menu || menu.classList.contains('is-leaving')) return;
-
-  const target = activeOptions?.trigger ?? previousFocus;
-  menu.classList.add('is-leaving');
-  notifyClosed();
-  if (exitTimer !== null) window.clearTimeout(exitTimer);
-  exitTimer = window.setTimeout(() => {
-    menu.remove();
-    if (activeMenu === menu) activeMenu = null;
-    exitTimer = null;
-  }, MENU_EXIT_MS);
-
-  previousFocus = null;
-  if (restoreFocus && target?.isConnected && !menu.contains(target)) {
-    window.requestAnimationFrame(() => target.focus());
-  }
+  const entry = topEntry();
+  if (!entry) return;
+  dismissEntry(entry, restoreFocus);
+  for (const current of openEntries()) dismissEntry(current, false);
 }
 
 export function showContextMenu(
@@ -135,8 +182,9 @@ function presentMenu(
     return;
   }
 
-  removeMenu();
-  previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  if (!options.stacked) clearMenus();
+  else for (const entry of menuStack.filter(isLeaving)) removeEntry(entry);
+  const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
   const menu = document.createElement('div');
   menu.className = `ws-menu ${options.className ?? 'context-menu'}`;
@@ -145,11 +193,210 @@ function presentMenu(
   menu.setAttribute('aria-label', 'Context menu');
   menu.dataset.contextMenu = '';
 
+  let rowDrag: RowDrag | null = null;
+  let suppressDragClickUntil = 0;
+  let rowMotionToken = 0;
+
+  function dragClickSuppressed(): boolean {
+    return Date.now() < suppressDragClickUntil;
+  }
+
+  function rowElements(section: HTMLElement, placeholder: HTMLElement | null): HTMLElement[] {
+    return [...section.children].filter(
+      (child): child is HTMLElement => child instanceof HTMLElement && child !== placeholder
+    );
+  }
+
+  function sectionRows(state: RowDrag): HTMLElement[] {
+    return rowElements(state.section, state.placeholder);
+  }
+
+  function captureRowTops(state: RowDrag): Map<HTMLElement, number> {
+    const tops = new Map<HTMLElement, number>();
+    for (const row of sectionRows(state)) tops.set(row, row.offsetTop);
+    return tops;
+  }
+
+  function shiftRows(tops: Map<HTMLElement, number>): void {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+    const moving: HTMLElement[] = [];
+    for (const [row, top] of tops) {
+      if (!row.isConnected) continue;
+      const delta = top - row.offsetTop;
+      if (Math.abs(delta) < 1) continue;
+      row.style.transition = 'none';
+      row.style.transform = `translateY(${delta}px)`;
+      moving.push(row);
+    }
+    if (moving.length === 0) return;
+
+    void menu.offsetWidth;
+
+    for (const row of moving) {
+      row.style.transition = 'transform var(--dur) var(--ease-in-out)';
+      row.style.transform = 'none';
+    }
+
+    const token = ++rowMotionToken;
+    window.setTimeout(() => {
+      if (token !== rowMotionToken) return;
+      for (const row of moving) {
+        row.style.transition = '';
+        row.style.transform = '';
+      }
+    }, 220);
+  }
+
+  function placePlaceholder(state: RowDrag, index: number): void {
+    const placeholder = state.placeholder;
+    if (!placeholder) return;
+    const tops = captureRowTops(state);
+    const rows = sectionRows(state);
+    state.section.insertBefore(placeholder, rows[index] ?? null);
+    shiftRows(tops);
+  }
+
+  function insertIndexAt(state: RowDrag, clientY: number): number {
+    const menuRect = menu.getBoundingClientRect();
+    const rows = sectionRows(state);
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index];
+      if (!row) continue;
+      if (clientY < menuRect.top + row.offsetTop - menu.scrollTop + row.offsetHeight / 2) {
+        return index;
+      }
+    }
+    return rows.length;
+  }
+
+  function startRowDrag(event: PointerEvent): void {
+    const state = rowDrag;
+    if (!state || !state.row.isConnected) {
+      rowDrag = null;
+      return;
+    }
+
+    const rect = state.row.getBoundingClientRect();
+    state.active = true;
+    state.offsetX = event.clientX - rect.left;
+    state.offsetY = event.clientY - rect.top;
+    state.wasFocused = state.row.contains(document.activeElement);
+
+    const ghost = state.row.cloneNode(true) as HTMLElement;
+    ghost.removeAttribute('style');
+    ghost.classList.add('ws-menu__ghost');
+    ghost.style.width = `${rect.width}px`;
+    ghost.style.height = `${rect.height}px`;
+    ghost.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0)`;
+    document.body.appendChild(ghost);
+    state.ghost = ghost;
+
+    const placeholder = document.createElement('div');
+    placeholder.className = 'ws-menu__placeholder';
+    state.section.insertBefore(placeholder, state.row);
+    state.placeholder = placeholder;
+    state.row.remove();
+    document.documentElement.setPointerCapture(state.pointerId);
+    document.body.classList.add('is-ws-dragging');
+  }
+
+  function finishRowDrag(commit: boolean): void {
+    const state = rowDrag;
+    if (!state) return;
+    rowDrag = null;
+
+    document.removeEventListener('pointermove', onRowDragMove);
+    document.removeEventListener('pointerup', onRowDragUp);
+    document.removeEventListener('pointercancel', onRowDragCancel);
+    document.removeEventListener('lostpointercapture', onRowDragLost);
+    document.removeEventListener('keydown', onRowDragKey, true);
+    window.removeEventListener('blur', onRowDragBlur);
+    document.body.classList.remove('is-ws-dragging');
+    state.ghost?.remove();
+
+    if (document.documentElement.hasPointerCapture(state.pointerId)) {
+      document.documentElement.releasePointerCapture(state.pointerId);
+    }
+    if (!state.active) return;
+
+    suppressDragClickUntil = Date.now() + 300;
+    if (!commit && state.placeholder) placePlaceholder(state, state.fromIndex);
+
+    const placeholder = state.placeholder;
+    if (placeholder?.isConnected) placeholder.before(state.row);
+    placeholder?.remove();
+    if (state.wasFocused && state.main.isConnected) state.main.focus({ preventScroll: true });
+
+    if (commit && state.index !== state.fromIndex) {
+      Promise.resolve()
+        .then(() => state.item.onReorder?.(state.index))
+        .catch((error: unknown) => showToast(String(error)));
+    }
+  }
+
+  function onRowDragMove(event: PointerEvent): void {
+    const state = rowDrag;
+    if (!state || event.pointerId !== state.pointerId) return;
+
+    if (!state.active) {
+      if (Math.hypot(event.clientX - state.startX, event.clientY - state.startY) < 4) return;
+      startRowDrag(event);
+      if (!state.active) return;
+    }
+
+    event.preventDefault();
+    if (state.ghost) {
+      state.ghost.style.transform =
+        `translate3d(${event.clientX - state.offsetX}px, ${event.clientY - state.offsetY}px, 0)`;
+    }
+    const index = insertIndexAt(state, event.clientY);
+    if (index !== state.index) {
+      state.index = index;
+      placePlaceholder(state, index);
+    }
+  }
+
+  function onRowDragUp(event: PointerEvent): void {
+    if (!rowDrag || event.pointerId !== rowDrag.pointerId) return;
+    finishRowDrag(true);
+  }
+
+  function onRowDragCancel(event: PointerEvent): void {
+    if (!rowDrag || event.pointerId !== rowDrag.pointerId) return;
+    finishRowDrag(false);
+  }
+
+  function onRowDragKey(event: KeyboardEvent): void {
+    if (!rowDrag?.active) return;
+    if (event.key !== 'Escape' && event.key !== 'Tab') return;
+    event.preventDefault();
+    event.stopPropagation();
+    finishRowDrag(false);
+  }
+
+  function onRowDragBlur(): void {
+    if (rowDrag) finishRowDrag(false);
+  }
+
+  function onRowDragLost(event: PointerEvent): void {
+    if (!rowDrag || event.pointerId !== rowDrag.pointerId) return;
+    finishRowDrag(false);
+  }
+
   for (const group of visible) {
     const section = document.createElement('div');
     section.className = 'ws-menu__group';
 
     for (const item of group) {
+      const bindContextMenu = (element: HTMLElement): void => {
+        if (!item.onContextMenu) return;
+        element.addEventListener('contextmenu', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          item.onContextMenu?.(event);
+        });
+      };
+
       const createButton = (extraClass = ''): HTMLButtonElement => {
         const button = document.createElement('button');
         button.type = 'button';
@@ -179,11 +426,47 @@ function presentMenu(
         }
 
         button.addEventListener('click', () => {
+          if (dragClickSuppressed()) return;
           closeContextMenu(false);
           Promise.resolve()
             .then(() => item.run())
             .catch((error: unknown) => showToast(String(error)));
         });
+        bindContextMenu(button);
+        if (item.draggable) {
+          button.addEventListener('pointerdown', (event) => {
+            if (rowDrag || event.button !== 0) return;
+            const row = button.closest<HTMLElement>('.ws-menu__row') ?? button;
+            const section = row.parentElement;
+            if (!section) return;
+            const rows = rowElements(section, null);
+            const fromIndex = rows.indexOf(row);
+            if (fromIndex < 0) return;
+            rowDrag = {
+              item,
+              section,
+              row,
+              main: button,
+              pointerId: event.pointerId,
+              startX: event.clientX,
+              startY: event.clientY,
+              offsetX: 0,
+              offsetY: 0,
+              fromIndex,
+              index: fromIndex,
+              active: false,
+              ghost: null,
+              placeholder: null,
+              wasFocused: false
+            };
+            document.addEventListener('pointermove', onRowDragMove);
+            document.addEventListener('pointerup', onRowDragUp);
+            document.addEventListener('pointercancel', onRowDragCancel);
+            document.addEventListener('lostpointercapture', onRowDragLost);
+            document.addEventListener('keydown', onRowDragKey, true);
+            window.addEventListener('blur', onRowDragBlur);
+          });
+        }
         return button;
       };
 
@@ -208,12 +491,14 @@ function presentMenu(
       actionIcon.appendChild(svgIcon(item.action.icon));
       action.appendChild(actionIcon);
       action.addEventListener('click', (event) => {
+        if (dragClickSuppressed()) return;
         event.stopPropagation();
         closeContextMenu(false);
         Promise.resolve()
           .then(() => item.action?.run())
           .catch((error: unknown) => showToast(String(error)));
       });
+      bindContextMenu(action);
       row.append(main, action);
       section.appendChild(row);
     }
@@ -255,11 +540,10 @@ function presentMenu(
   menu.classList.add('is-entering');
   void menu.offsetWidth;
   menu.classList.remove('is-entering');
-  activeMenu = menu;
-  activeOptions = { ...options };
+  menuStack.push({ menu, options: { ...options }, previousFocus, exitTimer: null });
 
   wireMenuKeys(menu, {
-    close: () => closeContextMenu(true),
+    close: () => closeTopMenu(true),
     focusFirst: true,
     closeOnTab: true,
     stopPropagation: true
@@ -434,28 +718,44 @@ export function installContextMenu(): void {
   });
 
   document.addEventListener('pointerdown', (event) => {
-    if (!activeMenu) return;
-    if (activeMenu.contains(event.target as Node)) return;
-    if (activeOptions?.trigger?.contains(event.target as Node)) return;
+    const entries = openEntries();
+    if (entries.length === 0) return;
+    const target = event.target as Node;
+    let containing = -1;
+    for (let index = entries.length - 1; index >= 0; index -= 1) {
+      if (entries[index]?.menu.contains(target)) {
+        containing = index;
+        break;
+      }
+    }
+    if (containing >= 0) {
+      for (const entry of entries.slice(containing + 1)) dismissEntry(entry, false);
+      return;
+    }
+    if (entries.some((entry) => entry.options.trigger?.contains(target))) return;
     closeContextMenu(false);
   }, true);
 
   document.addEventListener('keydown', (event) => {
-    if (!activeMenu) return;
+    const entries = openEntries();
+    if (entries.length === 0) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopImmediatePropagation();
-      closeContextMenu(true);
+      closeTopMenu(true);
       return;
     }
-    if (!activeMenu.contains(event.target as Node)) event.stopImmediatePropagation();
+    if (!entries.some((entry) => entry.menu.contains(event.target as Node))) {
+      event.stopImmediatePropagation();
+    }
   });
 
   window.addEventListener('blur', () => closeContextMenu(false));
   window.addEventListener('resize', () => closeContextMenu(false));
   document.addEventListener('scroll', (event) => {
-    if (!activeMenu) return;
-    if (activeMenu.contains(event.target as Node)) return;
+    const entries = openEntries();
+    if (entries.length === 0) return;
+    if (entries.some((entry) => entry.menu.contains(event.target as Node))) return;
     closeContextMenu(false);
   }, true);
 }

@@ -8,7 +8,7 @@ import { syncSegIndicator } from './seg';
 import { shell } from './shell';
 import { show as showToast } from './toast';
 import { middleEllipsis, watchMiddleEllipsis } from './truncate';
-import { workspace, type Workspace } from './workspace';
+import { rootKey, sameRoot, workspace, type Workspace } from './workspace';
 
 export { baseName, joinPath };
 
@@ -1349,9 +1349,119 @@ function refreshGit(): void {
 
 function addRecent(entry: Workspace): void {
   void window.monolithApi.get_recent_directories().then((recent) => {
-    const next = [entry.root, ...recent.filter((path) => path.toLowerCase() !== entry.root.toLowerCase())].slice(0, 10);
+    const next = [entry.root, ...withoutRecentRoot(recent, entry.root)].slice(0, 10);
     return window.monolithApi.set_recent_directories(next);
   });
+}
+
+export function withoutRecentRoot(roots: string[], root: string): string[] {
+  return roots.filter((path) => rootKey(path) !== rootKey(root));
+}
+
+function removeRecent(root: string): void {
+  void window.monolithApi.get_recent_directories().then((recent) => {
+    const next = withoutRecentRoot(recent, root);
+    if (next.length === recent.length) return;
+    return window.monolithApi.set_recent_directories(next);
+  });
+}
+
+async function dismissWorkspace(item: Workspace): Promise<void> {
+  if (await workspace.close(item.id)) removeRecent(item.root);
+}
+
+function pathActions(root: string, copyLabel = 'Copy path'): ContextMenuItem[] {
+  return [
+    {
+      label: 'Reveal in Explorer',
+      icon: 'i-external',
+      run: () => { void window.monolithApi.open_in_explorer(root); }
+    },
+    {
+      label: 'Open external terminal',
+      icon: 'i-terminal',
+      run: () => { void window.monolithApi.open_external_terminal('', root); }
+    },
+    {
+      label: copyLabel,
+      icon: 'i-copy',
+      run: () => { void navigator.clipboard.writeText(root); }
+    }
+  ];
+}
+
+function showStackedItemMenu(event: MouseEvent, groups: ContextMenuItem[][], footer: string): void {
+  const target = event.target instanceof Element ? event.target : null;
+  const row = target?.closest<HTMLElement>('.ws-menu__row')
+    ?? target?.closest<HTMLElement>('.ws-menu__item') ?? null;
+  row?.classList.add('is-context-target');
+  showContextMenu(event, groups, {
+    footer,
+    trigger: document.getElementById('ws-chip') ?? undefined,
+    stacked: true,
+    onClose: () => row?.classList.remove('is-context-target')
+  });
+}
+
+function showWorkspaceItemMenu(event: MouseEvent, item: Workspace): void {
+  const isCurrent = workspace.active()?.id === item.id;
+  const groups: ContextMenuItem[][] = [[
+    {
+      label: 'Open',
+      icon: 'i-folder',
+      disabled: isCurrent,
+      run: () => workspace.activate(item.id)
+    },
+    {
+      label: 'Unload',
+      icon: 'i-min',
+      disabled: isCurrent || !item.mounted,
+      run: () => workspace.unload(item.id)
+    }
+  ]];
+
+  if (item.missing) {
+    groups.push([{
+      label: 'Locate…',
+      icon: 'i-search',
+      run: () => {
+        void window.monolithApi.native_pick_directory().then((picked) => {
+          if (!picked.success || !picked.path) return;
+          return workspace.relocate(item.id, picked.path).then((moved) => {
+            if (moved) void renderFiles();
+          });
+        });
+      }
+    }]);
+  }
+
+  groups.push(pathActions(item.root));
+
+  groups.push([{
+    label: 'Remove from recent',
+    icon: 'i-x',
+    danger: true,
+    run: () => { void dismissWorkspace(item); }
+  }]);
+
+  showStackedItemMenu(event, groups, item.root);
+}
+
+function showRecentItemMenu(event: MouseEvent, path: string): void {
+  showStackedItemMenu(event, [
+    [{
+      label: 'Open',
+      icon: 'i-folder',
+      run: () => { void workspace.open(path); }
+    }],
+    pathActions(path),
+    [{
+      label: 'Remove from recent',
+      icon: 'i-x',
+      danger: true,
+      run: () => removeRecent(path)
+    }]
+  ], path);
 }
 
 function workspaceMenuGroups(entry: Workspace): ContextMenuItem[][] {
@@ -1360,6 +1470,9 @@ function workspaceMenuGroups(entry: Workspace): ContextMenuItem[][] {
     icon: 'i-folder',
     current: item.id === entry.id,
     run: () => workspace.activate(item.id),
+    draggable: true,
+    onReorder: (toIndex) => workspace.reorder(item.id, toIndex),
+    onContextMenu: (event) => showWorkspaceItemMenu(event, item),
     action: item.mounted && item.id !== entry.id
       ? {
           icon: 'i-x',
@@ -1386,23 +1499,7 @@ function workspaceMenuGroups(entry: Workspace): ContextMenuItem[][] {
     })));
   }
 
-  groups.push([
-    {
-      label: 'Reveal in Explorer',
-      icon: 'i-external',
-      run: () => { void window.monolithApi.open_in_explorer(entry.root); }
-    },
-    {
-      label: 'Open external terminal',
-      icon: 'i-terminal',
-      run: () => { void window.monolithApi.open_external_terminal('', entry.root); }
-    },
-    {
-      label: 'Copy workspace path',
-      icon: 'i-copy',
-      run: () => { void navigator.clipboard.writeText(entry.root); }
-    }
-  ]);
+  groups.push(pathActions(entry.root, 'Copy workspace path'));
 
   groups.push([
     { label: 'Open folder…', icon: 'i-plus', run: () => { void openFolder(); } },
@@ -1425,12 +1522,13 @@ async function openWorkspaceMenu(point?: { x: number; y: number }): Promise<void
   if (current()?.id !== entry.id) return;
 
   const missing = recent
-    .filter((path) => !workspace.list().some((item) => item.root.toLowerCase() === path.toLowerCase()))
+    .filter((path) => !workspace.list().some((item) => sameRoot(item.root, path)))
     .slice(0, 5)
     .map((path): ContextMenuItem => ({
       label: baseName(path),
       icon: 'i-folder',
-      run: () => { void workspace.open(path); }
+      run: () => { void workspace.open(path); },
+      onContextMenu: (event) => showRecentItemMenu(event, path)
     }));
 
   const groups = workspaceMenuGroups(entry);

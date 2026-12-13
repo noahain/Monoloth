@@ -1,13 +1,15 @@
 import { readClipboardText } from './clipboard';
 import { showContextMenu, type ContextMenuItem } from './context-menu';
+import { CSV_PREVIEW_ROW_LIMIT, createCsvTable, delimiterForPath, parseDelimited } from './csv';
 import { showChoice, showConfirm } from './dialog';
 import { extOfPath } from './file-icons';
+import { isPreviewLinkMessage, rewriteHtmlResources } from './html-preview';
 import { svgIcon } from './icons';
 import {
-  isMarkdownPath,
-  isSvgPath,
+  fileDir,
   loadAssetUrl,
   mediaKind,
+  previewKindForPath,
   resolveLocalMediaPath,
   type MediaKind
 } from './media';
@@ -514,8 +516,38 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
 
   let previewButton: HTMLButtonElement | null = null;
   let previewPane: HTMLElement | null = null;
+  let previewFrame: HTMLIFrameElement | null = null;
   let previewing = false;
   let previewToken = 0;
+
+  function openPreviewHref(href: string): void {
+    if (/^https?:\/\//i.test(href) || href.startsWith('mailto:')) {
+      void window.monolithApi.open_external(href);
+      return;
+    }
+    const local = resolveLocalMediaPath(path, href);
+    if (!local) return;
+    workspace.activeGroups()?.openTab(null, {
+      type: 'file',
+      path: local,
+      root: workspace.activeRoot(),
+      pinned: false
+    });
+  }
+
+  function onPreviewLinkMessage(event: MessageEvent): void {
+    if (!previewFrame || event.source !== previewFrame.contentWindow) return;
+    if (!isPreviewLinkMessage(event.data)) return;
+    openPreviewHref(event.data.href);
+  }
+
+  function detachPreviewFrame(): void {
+    previewPane?.classList.remove('is-html');
+    if (!previewFrame) return;
+    window.removeEventListener('message', onPreviewLinkMessage);
+    previewFrame.remove();
+    previewFrame = null;
+  }
 
   function showMediaError(message: string): void {
     void showConfirm('Cannot open file', message);
@@ -729,18 +761,50 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     const token = ++previewToken;
     pane.classList.add('is-loading');
     try {
-      if (isMarkdownPath(path)) {
+      const kind = previewKindForPath(path);
+      if (kind === 'markdown') {
         const html = await renderMarkdown(cm.getValue(), path);
-        if (token === previewToken) pane.innerHTML = html;
-      } else {
+        if (token === previewToken) {
+          detachPreviewFrame();
+          pane.innerHTML = html;
+        }
+      } else if (kind === 'svg') {
+        detachPreviewFrame();
         const image = document.createElement('img');
         image.className = 'markdown__svg';
         image.alt = fileName(path);
         image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cm.getValue())}`;
-        if (token === previewToken) pane.replaceChildren(image);
+        pane.replaceChildren(image);
+      } else if (kind === 'html') {
+        const html = await rewriteHtmlResources(cm.getValue(), path, tab.root || fileDir(path));
+        if (token === previewToken) {
+          detachPreviewFrame();
+          const frame = document.createElement('iframe');
+          frame.className = 'html-preview-frame';
+          frame.setAttribute('sandbox', 'allow-scripts');
+          frame.title = fileName(path);
+          frame.srcdoc = html;
+          previewFrame = frame;
+          pane.classList.add('is-html');
+          pane.replaceChildren(frame);
+          window.addEventListener('message', onPreviewLinkMessage);
+        }
+      } else if (kind === 'csv') {
+        detachPreviewFrame();
+        const rows = parseDelimited(cm.getValue(), delimiterForPath(path));
+        if (rows.length === 0) {
+          pane.textContent = 'Empty file';
+        } else {
+          pane.replaceChildren(
+            createCsvTable(rows.slice(0, CSV_PREVIEW_ROW_LIMIT), rows.length)
+          );
+        }
       }
     } catch (error: unknown) {
-      if (token === previewToken) pane.textContent = String(error);
+      if (token === previewToken) {
+        detachPreviewFrame();
+        pane.textContent = String(error);
+      }
     }
     if (token === previewToken) pane.classList.remove('is-loading');
   }
@@ -755,6 +819,7 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       void showPreview();
     } else {
       previewToken += 1;
+      detachPreviewFrame();
       previewPane.innerHTML = '';
       state.cm?.refresh();
       state.cm?.focus();
@@ -762,7 +827,7 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
   }
 
   function installPreview(): void {
-    if (previewButton || !(isMarkdownPath(path) || isSvgPath(path))) return;
+    if (previewButton || !previewKindForPath(path)) return;
 
     const button = document.createElement('button');
     button.type = 'button';
@@ -780,18 +845,7 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       const href = anchor.getAttribute('href') ?? '';
       if (!href || href.startsWith('#')) return;
       event.preventDefault();
-      if (/^https?:\/\//i.test(href) || href.startsWith('mailto:')) {
-        void window.monolithApi.open_external(href);
-        return;
-      }
-      const local = resolveLocalMediaPath(path, href);
-      if (!local) return;
-      workspace.activeGroups()?.openTab(null, {
-        type: 'file',
-        path: local,
-        root: workspace.activeRoot(),
-        pinned: false
-      });
+      openPreviewHref(href);
     });
     pane.addEventListener('auxclick', (event) => {
       if ((event.target as HTMLElement).closest('a[href]')) event.preventDefault();
@@ -802,6 +856,7 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
   }
 
   function removePreview(): void {
+    detachPreviewFrame();
     if (!previewing) {
       previewButton?.remove();
       previewPane?.remove();
@@ -856,16 +911,17 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       if (!previewing) state.cm?.refresh();
     },
     retarget(nextPath: string): void {
-      const wasPreviewable = isMarkdownPath(path) || isSvgPath(path);
+      const wasPreviewable = previewKindForPath(path) !== null;
       path = nextPath;
       tab.path = nextPath;
-      const previewable = isMarkdownPath(path) || isSvgPath(path);
+      const previewable = previewKindForPath(path) !== null;
       if (wasPreviewable !== previewable || !previewable) removePreview();
       else if (previewing) void showPreview();
     },
     dispose(): void {
       editors.delete(tab.id);
       previewToken += 1;
+      detachPreviewFrame();
       state.cm?.toTextArea();
       root.remove();
     },

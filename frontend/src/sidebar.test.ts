@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { baseName, canMoveInto, joinPath, parseBranch, parsePorcelain } from './sidebar';
+import {
+  baseName,
+  canMoveInto,
+  joinPath,
+  parseBranch,
+  parsePorcelain,
+  withoutRecentRoot
+} from './sidebar';
 
 describe('sidebar drag targets', () => {
   it('moves a file into a different folder', () => {
@@ -17,6 +24,14 @@ describe('sidebar drag targets', () => {
 
   it('allows a folder into a sibling folder', () => {
     expect(canMoveInto('C:\\repo\\src', true, 'C:\\repo\\docs')).toBe(true);
+  });
+});
+
+describe('sidebar recent directories', () => {
+  it('removes only the matching recent root', () => {
+    expect(withoutRecentRoot(['C:\\Repo', 'D:\\Work', 'c:\\REPO'], 'C:\\repo'))
+      .toEqual(['D:\\Work']);
+    expect(withoutRecentRoot(['C:\\Repo'], 'D:\\Work')).toEqual(['C:\\Repo']);
   });
 });
 

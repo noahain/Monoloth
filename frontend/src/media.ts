@@ -32,6 +32,26 @@ export function isSvgPath(path: string): boolean {
   return extOfPath(path) === 'svg';
 }
 
+export function isHtmlPath(path: string): boolean {
+  const ext = extOfPath(path);
+  return ext === 'html' || ext === 'htm';
+}
+
+export function isCsvPath(path: string): boolean {
+  const ext = extOfPath(path);
+  return ext === 'csv' || ext === 'tsv';
+}
+
+export type PreviewKind = 'markdown' | 'svg' | 'html' | 'csv';
+
+export function previewKindForPath(path: string): PreviewKind | null {
+  if (isMarkdownPath(path)) return 'markdown';
+  if (isSvgPath(path)) return 'svg';
+  if (isHtmlPath(path)) return 'html';
+  if (isCsvPath(path)) return 'csv';
+  return null;
+}
+
 export function fileDir(path: string): string {
   const cut = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'));
   if (cut > 0) return path.slice(0, cut);

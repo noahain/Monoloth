@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { isMarkdownPath, isSvgPath, mediaKind, resolveLocalMediaPath } from './media';
+import {
+  isCsvPath,
+  isHtmlPath,
+  isMarkdownPath,
+  isSvgPath,
+  mediaKind,
+  previewKindForPath,
+  resolveLocalMediaPath
+} from './media';
 
 describe('media classification', () => {
   it('recognises image, video, and audio extensions case-insensitively', () => {
@@ -13,6 +21,27 @@ describe('media classification', () => {
     expect(mediaKind('icon.svg')).toBeNull();
     expect(isSvgPath('icon.svg')).toBe(true);
     expect(isMarkdownPath('README.md')).toBe(true);
+  });
+
+  it('recognises html and delimited-text extensions for preview', () => {
+    expect(isHtmlPath('index.html')).toBe(true);
+    expect(isHtmlPath('page.HTM')).toBe(true);
+    expect(isHtmlPath('page.xhtml')).toBe(false);
+    expect(isCsvPath('data.csv')).toBe(true);
+    expect(isCsvPath('data.TSV')).toBe(true);
+    expect(isCsvPath('data.csv.bak')).toBe(false);
+  });
+
+  it('maps previewable extensions to their preview kind', () => {
+    expect(previewKindForPath('README.md')).toBe('markdown');
+    expect(previewKindForPath('notes.markdown')).toBe('markdown');
+    expect(previewKindForPath('icon.svg')).toBe('svg');
+    expect(previewKindForPath('index.html')).toBe('html');
+    expect(previewKindForPath('data.csv')).toBe('csv');
+    expect(previewKindForPath('data.tsv')).toBe('csv');
+    expect(previewKindForPath('notes.mdx')).toBeNull();
+    expect(previewKindForPath('main.ts')).toBeNull();
+    expect(previewKindForPath('shot.png')).toBeNull();
   });
 });
 

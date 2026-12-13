@@ -46,6 +46,7 @@ export interface WorkspaceApi {
   init(raw: unknown): Promise<void>;
   open(root?: string): Promise<void>;
   close(id: string): Promise<boolean>;
+  reorder(id: string, toIndex: number): void;
   relocate(id: string, newRoot: string): Promise<boolean>;
   activate(id: string): void;
   unload(id: string): void;
@@ -123,12 +124,12 @@ function nextWorkspaceId(): string {
   return `w${workspaceCounter}`;
 }
 
-function rootKey(value: string): string {
+export function rootKey(value: string): string {
   const trimmed = value.replace(/[\\/]+$/, '');
   return /^[a-zA-Z]:/.test(trimmed) || trimmed.includes('\\') ? trimmed.toLowerCase() : trimmed;
 }
 
-function sameRoot(first: string, second: string): boolean {
+export function sameRoot(first: string, second: string): boolean {
   return rootKey(first) === rootKey(second);
 }
 
@@ -395,6 +396,15 @@ async function guard(workspaces: Workspace[]): Promise<boolean> {
   return true;
 }
 
+export function moved<T>(items: readonly T[], from: number, to: number): T[] {
+  const next = [...items];
+  const [entry] = next.splice(from, 1);
+  if (entry === undefined) return [...items];
+  const target = Math.min(Math.max(to, 0), next.length);
+  next.splice(target, 0, entry);
+  return next;
+}
+
 async function close(id: string): Promise<boolean> {
   const index = list.findIndex((workspace) => workspace.id === id);
   const workspace = list[index];
@@ -421,6 +431,15 @@ async function close(id: string): Promise<boolean> {
     emit();
   }
   return true;
+}
+
+function reorder(id: string, toIndex: number): void {
+  const from = list.findIndex((entry) => entry.id === id);
+  if (from < 0) return;
+  const next = moved(list, from, toIndex);
+  if (next.every((entry, index) => entry === list[index])) return;
+  list = next;
+  emit('monolith:uichange');
 }
 
 async function relocate(id: string, newRoot: string): Promise<boolean> {
@@ -553,6 +572,7 @@ export const workspace: WorkspaceApi = {
   init,
   open,
   close,
+  reorder,
   relocate,
   activate,
   unload: unloadById,

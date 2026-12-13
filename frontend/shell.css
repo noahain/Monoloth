@@ -177,6 +177,16 @@
     color: var(--fg-strong);
 }
 
+.ws-menu__item.is-context-target,
+.ws-menu__row.is-context-target .ws-menu__item {
+    background: var(--fill-active);
+}
+
+body.is-ws-dragging,
+body.is-ws-dragging .ws-menu__item {
+    cursor: grabbing;
+}
+
 .ws-menu__icon {
     display: inline-flex;
     align-items: center;
@@ -941,6 +951,19 @@
     display: block;
     max-height: 100%;
     margin: 0 auto;
+}
+
+.markdown.is-html {
+    padding: 0;
+    overflow: hidden;
+}
+
+.html-preview-frame {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #fff;
 }
 
 .media {
