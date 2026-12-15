@@ -3,6 +3,7 @@ import { installBackground } from './background';
 import { closeContextMenu, installContextMenu } from './context-menu';
 import { installDiff } from './diff';
 import { installEditor } from './editor';
+import { installLiquidGlassDialogs } from './liquid-glass';
 import { migrateTheme } from './migrate';
 import { palette } from './palette';
 import { startSession } from './session';
@@ -58,6 +59,7 @@ async function boot(): Promise<void> {
   const migrated = await migrateTheme(saved);
   installTheme().init(migrated);
   installContextMenu();
+  installLiquidGlassDialogs();
 
   const ptyInfo = ready ? await window.monolithApi.get_windows_pty_info() : null;
   if (ptyInfo) window.__monolithWindowsPty = ptyInfo;

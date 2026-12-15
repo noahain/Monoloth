@@ -1,5 +1,6 @@
 import { readClipboardText } from './clipboard';
 import { svgIcon } from './icons';
+import { enhanceLiquidGlass } from './liquid-glass';
 import { show as showToast } from './toast';
 
 export interface ContextMenuItem {
@@ -42,6 +43,7 @@ interface MenuEntry {
   options: ContextMenuOptions;
   previousFocus: HTMLElement | null;
   exitTimer: number | null;
+  glassCleanup: (() => void) | null;
 }
 
 interface RowDrag {
@@ -103,6 +105,8 @@ function notifyClosed(entry: MenuEntry): void {
 function removeEntry(entry: MenuEntry): void {
   if (entry.exitTimer !== null) window.clearTimeout(entry.exitTimer);
   entry.exitTimer = null;
+  entry.glassCleanup?.();
+  entry.glassCleanup = null;
   entry.menu.remove();
   const index = menuStack.indexOf(entry);
   if (index >= 0) menuStack.splice(index, 1);
@@ -540,7 +544,13 @@ function presentMenu(
   menu.classList.add('is-entering');
   void menu.offsetWidth;
   menu.classList.remove('is-entering');
-  menuStack.push({ menu, options: { ...options }, previousFocus, exitTimer: null });
+  menuStack.push({
+    menu,
+    options: { ...options },
+    previousFocus,
+    exitTimer: null,
+    glassCleanup: enhanceLiquidGlass(menu, { amount: 16, blur: 8 })
+  });
 
   wireMenuKeys(menu, {
     close: () => closeTopMenu(true),

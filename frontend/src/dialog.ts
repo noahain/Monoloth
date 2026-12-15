@@ -1,3 +1,5 @@
+import { enhanceLiquidGlass } from './liquid-glass';
+
 export interface DialogOptions {
   defaultIndex?: number;
   cancelValue?: number | null;
@@ -43,13 +45,16 @@ export function open(
       foot.appendChild(button);
     });
 
+    let glassCleanup: (() => void) | null = null;
     dialog.addEventListener('close', () => {
+      glassCleanup?.();
       dialog.remove();
       resolve(cancelIndex);
     });
 
     document.body.appendChild(dialog);
     dialog.showModal();
+    glassCleanup = enhanceLiquidGlass(dialog, { amount: 24, blur: 10 });
 
     const target = foot.querySelectorAll<HTMLButtonElement>('.btn')[defaultIndex];
     target?.focus();

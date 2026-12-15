@@ -75,7 +75,8 @@ dialog.palette {
     box-shadow:
         0 16px 48px rgb(0 0 0 / 0.4),
         0 0 0 1px color-mix(in srgb, var(--c-ink) 5%, transparent),
-        inset 0 1px 0 var(--skin-highlight);
+        inset 0 1px 0 var(--skin-highlight),
+        var(--skin-specular);
 }
 
 [data-skin="glass"] dialog.modal {
@@ -83,7 +84,8 @@ dialog.palette {
     box-shadow:
         0 24px 80px rgb(0 0 0 / 0.45),
         0 0 0 1px color-mix(in srgb, var(--c-ink) 5%, transparent),
-        inset 0 1px 0 var(--skin-highlight);
+        inset 0 1px 0 var(--skin-highlight),
+        var(--skin-specular);
 }
 
 [data-skin="glass"] dialog.palette {
@@ -327,12 +329,18 @@ dialog.palette {
     --fill-hover: color-mix(in srgb, var(--c-ink) 6%, transparent);
     --fill-active: color-mix(in srgb, var(--c-ink) 10%, transparent);
 
-    --skin-window-backdrop: blur(20px);
-    --skin-overlay-backdrop: blur(24px);
+    --skin-window-backdrop: blur(20px) saturate(1.7);
+    --skin-overlay-backdrop: saturate(170%) blur(24px) brightness(1.04);
     --skin-chrome-sheen: none;
     --skin-chrome-texture: none;
     --skin-panel-sheen: none;
-    --skin-overlay-sheen: none;
+    --skin-overlay-sheen: linear-gradient(to bottom,
+            color-mix(in srgb, white 7%, transparent),
+            color-mix(in srgb, white 1%, transparent) 45%,
+            transparent);
+    --skin-specular:
+        inset 0 0.5px 0 color-mix(in srgb, white 45%, transparent),
+        inset 0 -0.5px 0 color-mix(in srgb, black 5%, transparent);
     --skin-texture: none;
     --skin-edge: color-mix(in srgb, var(--c-ink) 8%, transparent);
     --skin-highlight: color-mix(in srgb, var(--c-ink) 12%, transparent);
@@ -621,14 +629,15 @@ dialog.palette {
 [data-skin="glass"] .new-menu {
     box-shadow:
         0 8px 24px rgb(0 0 0 / 0.4),
-        inset 0 1px 0 var(--skin-highlight);
+        inset 0 1px 0 var(--skin-highlight),
+        var(--skin-specular);
 }
 
 [data-skin="glass"] .tip {
     background: color-mix(in srgb, var(--c-ink) 6%, transparent);
     border-color: color-mix(in srgb, var(--c-ink) 10%, transparent);
-    -webkit-backdrop-filter: blur(20px);
-    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px) saturate(1.7);
+    backdrop-filter: blur(20px) saturate(1.7);
 }
 
 [data-skin="glass"] .toast {
@@ -636,7 +645,8 @@ dialog.palette {
     box-shadow:
         0 24px 80px rgb(0 0 0 / 0.45),
         0 0 0 1px color-mix(in srgb, var(--c-ink) 5%, transparent),
-        inset 0 1px 0 var(--skin-highlight);
+        inset 0 1px 0 var(--skin-highlight),
+        var(--skin-specular);
 }
 
 [data-skin="glass"] .tab-indicator,
@@ -672,8 +682,8 @@ dialog.palette {
 [data-skin="glass"] .browser__card {
     background: color-mix(in srgb, var(--c-ink) 8%, transparent);
     border-color: color-mix(in srgb, var(--c-ink) 12%, transparent);
-    -webkit-backdrop-filter: blur(20px);
-    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px) saturate(1.7);
+    backdrop-filter: blur(20px) saturate(1.7);
     box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c-ink) 10%, transparent);
 }
 
@@ -707,6 +717,9 @@ dialog.palette {
 .skin-option__swatch[data-swatch="glass"] {
     background:
         linear-gradient(to bottom,
+            color-mix(in srgb, white 14%, transparent),
+            transparent 55%),
+        linear-gradient(to bottom,
             color-mix(in srgb, var(--c-ink) 14%, transparent),
             color-mix(in srgb, var(--c-ink) 14%, transparent)),
         var(--swatch-backdrop);
@@ -722,6 +735,29 @@ dialog.palette {
             color-mix(in srgb, var(--c-accent) 62%, transparent),
             color-mix(in srgb, var(--c-accent) 62%, transparent)),
         var(--swatch-backdrop);
+}
+
+/* -------------------------------------------------------------
+   accessibility — more contrast means opaque, not translucent
+   ------------------------------------------------------------- */
+
+@media (prefers-contrast: more) {
+    [data-skin="glass"] {
+        --skin-window-backdrop: none;
+        --skin-overlay-backdrop: none;
+        --skin-specular: transparent;
+        --skin-overlay-sheen: none;
+        --menu-bg: var(--c-overlay);
+        --surface-overlay: var(--c-overlay);
+        --surface-bg: var(--c-overlay);
+        --skin-dialog-bg: var(--c-overlay);
+    }
+
+    [data-skin="glass"] .tip,
+    [data-skin="glass"] .browser__card {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
 }
 
 /* -------------------------------------------------------------
@@ -754,6 +790,7 @@ dialog.palette {
         --skin-texture: none;
         --skin-panel-shadow: none;
         --skin-chrome-shadow: none;
+        --skin-specular: transparent;
     }
 
     dialog::backdrop,

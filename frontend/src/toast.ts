@@ -1,3 +1,5 @@
+import { enhanceLiquidGlass } from './liquid-glass';
+
 export function show(message: string): void {
   const host = document.getElementById('toasts');
   if (!host) {
@@ -14,5 +16,9 @@ export function show(message: string): void {
   toast.appendChild(text);
 
   host.appendChild(toast);
-  window.setTimeout(() => toast.remove(), 4500);
+  const glassCleanup = enhanceLiquidGlass(toast, { amount: 12, blur: 6 });
+  window.setTimeout(() => {
+    glassCleanup();
+    toast.remove();
+  }, 4500);
 }

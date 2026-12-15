@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Sidebar: right-click a file or folder to Cut, Copy, or Paste. Paste works on folder rows, file rows (into their parent folder), and the empty tree area (workspace root). Copying writes the file to the OS clipboard too; same-folder pastes auto-rename instead of overwriting.
+- Glass skin: menus, dialogs, the palette, and toasts now use Liquid Glass — vibrant saturation and a specular rim over the frosted base, with real edge refraction on WebView2. Other skins are unchanged.
 
 ## [3.0.8] - 2026-12-13
 
