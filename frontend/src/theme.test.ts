@@ -82,6 +82,22 @@ describe('theme engine', () => {
     expect(h.writes[0]?.skin).toBe('aero');
   });
 
+  it('defaults to fluid motion and setMotion applies and writes config', () => {
+    const h = createHarness();
+    h.theme.init(null);
+
+    expect(h.theme.getState().motion).toBe('fluid');
+    expect(h.dataset.motion).toBe('fluid');
+
+    expect(h.theme.setMotion('legacy')).toBe(true);
+    expect(h.theme.getState().motion).toBe('legacy');
+    expect(h.dataset.motion).toBe('legacy');
+    expect(h.writes[h.writes.length - 1]?.motion).toBe('legacy');
+
+    expect(h.theme.setMotion('nope')).toBe(false);
+    expect(h.theme.getState().motion).toBe('legacy');
+  });
+
   it('saves a colour set, activates it, and round-trips through init', () => {
     const h = createHarness();
     h.theme.init(null);

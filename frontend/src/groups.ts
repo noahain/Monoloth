@@ -11,6 +11,7 @@ import { showContextMenu, wireMenuKeys, type ContextMenuItem } from './context-m
 import { showChoice } from './dialog';
 import { activeFileIconStyle, fileIconForPath, type FileIconStyle } from './file-icons';
 import { svgIcon } from './icons';
+import { motionMode, placePillFluid } from './motion';
 import { isPathUnder, replacePathPrefix } from './paths';
 import { matches } from './shortcuts';
 import { shell, indicatorStyle, holdTerminalResizes } from './shell';
@@ -601,6 +602,11 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     const active = tabsEl?.querySelector<HTMLElement>('.tab.is-active');
     if (!tabsEl || !indicator || !active) return;
 
+    if (
+      indicator.style.width
+      && placePillFluid(indicator, active.offsetLeft, active.offsetWidth, false)
+    ) return;
+
     /* a freshly rendered strip has no position yet; place the pill without
        sliding it in from the left, then re-enable the transition */
     const fresh = !indicator.style.width;
@@ -752,9 +758,13 @@ export function createGroups(options: GroupsOptions): GroupsApi {
 
     void options.container.offsetWidth;
 
+    const fluid = motionMode() === 'fluid';
+    const motionMs = fluid ? 300 : TAB_MOTION_MS;
+
     for (const element of animated) {
-      element.style.transition =
-        'transform var(--dur-layout) var(--ease-in-out), opacity var(--dur) var(--ease-out)';
+      element.style.transition = fluid
+        ? 'transform .3s var(--spring-soft), opacity .22s ease-out'
+        : 'transform var(--dur-layout) var(--ease-in-out), opacity var(--dur) var(--ease-out)';
       element.style.willChange = 'transform';
       element.style.transform = 'none';
       element.style.opacity = '1';
@@ -763,7 +773,9 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     /* hold the strip open while the right-hand tabs slide back, so the clip
        follows them instead of cropping them inside the already-shrunk bar */
     for (const strip of strips.values()) {
-      strip.element.style.transition = 'width var(--dur-layout) var(--ease-in-out)';
+      strip.element.style.transition = fluid
+        ? 'width .3s var(--ease-out-panel)'
+        : 'width var(--dur-layout) var(--ease-in-out)';
       strip.element.style.width = `${strip.to}px`;
     }
 
@@ -789,7 +801,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
         indicator.style.width = `${rect.width}px`;
         indicator.style.left = `${rect.left - bounds.left}px`;
       }
-      if (window.performance.now() - started < TAB_MOTION_MS) window.requestAnimationFrame(track);
+      if (window.performance.now() - started < motionMs) window.requestAnimationFrame(track);
     };
 
     track();
@@ -813,7 +825,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
         section.querySelector<HTMLElement>('.tab-indicator')?.classList.remove('is-instant');
         updateIndicator(section);
       }
-    }, TAB_MOTION_MS + 40);
+    }, motionMs + 40);
   }
 
   let fitFrame = 0;

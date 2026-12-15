@@ -1,3 +1,5 @@
+import { placePillFluid } from './motion';
+
 export function syncSegIndicator(container: HTMLElement | null, instant = false): void {
   if (!container || container.offsetWidth === 0) return;
 
@@ -14,6 +16,10 @@ export function syncSegIndicator(container: HTMLElement | null, instant = false)
   const place = (): void => {
     if (!active) {
       pill.style.width = '0px';
+      return;
+    }
+    if (instant) placePillFluid(pill, active.offsetLeft, active.offsetWidth, true);
+    else if (pill.style.width && placePillFluid(pill, active.offsetLeft, active.offsetWidth, false)) {
       return;
     }
     pill.style.left = `${active.offsetLeft}px`;

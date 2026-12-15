@@ -30,7 +30,8 @@ describe('theme migration', () => {
     expect((await runMigration(null, api)).theme).toEqual({
       skin: 'solid',
       color: 'graphite',
-      custom: []
+      custom: [],
+      motion: 'fluid'
     });
   });
 
@@ -60,7 +61,7 @@ describe('theme migration', () => {
     api.getProfiles = vi.fn(() => Promise.reject(new Error('no profiles'))) as never;
 
     const result = await runMigration(null, api);
-    expect(result.theme).toEqual({ skin: 'solid', color: 'graphite', custom: [] });
+    expect(result.theme).toEqual({ skin: 'solid', color: 'graphite', custom: [], motion: 'fluid' });
     expect(api.setConfig).toHaveBeenCalledWith('theme', result.theme);
   });
 

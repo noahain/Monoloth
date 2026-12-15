@@ -161,6 +161,13 @@ function note(element: HTMLElement, message: string, error = true): void {
   element.hidden = !message;
   element.style.color = error ? 'var(--accent-red)' : 'var(--fg-muted)';
 }
+function syncAnimationSetting(): void {
+  const motion = requireTheme().getState().motion;
+  document.querySelectorAll<HTMLElement>('#animation-type [data-motion-type]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.motionType === motion));
+  });
+}
+
 function renderSkins(): void {
   const list = requireElement<HTMLElement>('#skin-list');
   const current = requireTheme().getState().skin;
@@ -1991,6 +1998,7 @@ const TAB_INDICATORS: Record<string, () => void> = {
     });
   },
   appearance: () => {
+    syncSegIndicator(document.getElementById('animation-type'));
     syncSegIndicator(document.getElementById('bg-type'));
     syncSegIndicator(document.getElementById('bg-layer'));
   },
@@ -2068,6 +2076,13 @@ function init(): void {
       event.preventDefault();
       saveColorEditor();
     }
+  });
+
+  syncAnimationSetting();
+  document.getElementById('animation-type')?.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-motion-type]');
+    if (!button?.dataset.motionType) return;
+    if (requireTheme().setMotion(button.dataset.motionType)) syncAnimationSetting();
   });
 
   document.getElementById('bg-type')?.addEventListener('click', (event) => {

@@ -2,6 +2,7 @@ import { closeContextMenu, isContextMenuOpen, showContextMenu, showMenuAt, type 
 import { showConfirm, showPrompt } from './dialog';
 import { fileIconElement, type FileIconStyle } from './file-icons';
 import { svgIcon } from './icons';
+import { motionMode } from './motion';
 import { baseName, isPathUnder, joinPath, pathKey, replacePathPrefix } from './paths';
 import { matches } from './shortcuts';
 import { syncSegIndicator } from './seg';
@@ -380,6 +381,8 @@ function animateRows(tops: Map<string, number>): void {
 
   if (moving.length === 0 && entering.length === 0) return;
 
+  const fluid = motionMode() === 'fluid';
+
   for (const element of entering) {
     element.style.transition = 'none';
     element.style.transform = 'translateY(-4px)';
@@ -388,12 +391,20 @@ function animateRows(tops: Map<string, number>): void {
   void container.offsetWidth;
 
   for (const element of moving) {
-    element.style.transition = 'transform var(--dur) var(--ease-in-out)';
+    element.style.transition = fluid
+      ? 'transform .3s var(--spring-soft)'
+      : 'transform var(--dur) var(--ease-in-out)';
     element.style.transform = 'none';
   }
-  for (const element of entering) {
-    element.style.transition =
-      'opacity var(--dur-fast) var(--ease-out), transform var(--dur) var(--ease-out)';
+  for (const [index, element] of entering.entries()) {
+    if (fluid) {
+      const delay = Math.min(index * 30, 240);
+      element.style.transition =
+        `opacity .22s ease-out ${delay}ms, transform .3s var(--spring-soft) ${delay}ms`;
+    } else {
+      element.style.transition =
+        'opacity var(--dur-fast) var(--ease-out), transform var(--dur) var(--ease-out)';
+    }
     element.style.transform = 'none';
     element.style.opacity = '1';
   }
@@ -406,7 +417,7 @@ function animateRows(tops: Map<string, number>): void {
       element.style.transform = '';
       element.style.opacity = '';
     }
-  }, 220);
+  }, fluid ? 580 : 220);
 }
 
 function animateChevron(path: string, wasOpen: boolean): void {
@@ -1627,6 +1638,9 @@ async function openWorkspaceMenu(point?: { x: number; y: number }): Promise<void
     footerElement: footer,
     className: 'context-menu context-menu--wide',
     trigger: chip ?? undefined,
+    anchorRect: rect
+      ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+      : undefined,
     onClose: () => chip?.setAttribute('aria-expanded', 'false')
   });
   chip?.setAttribute('aria-expanded', 'true');

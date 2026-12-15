@@ -73,23 +73,14 @@ dialog.palette {
     -webkit-backdrop-filter: var(--skin-overlay-backdrop);
     backdrop-filter: var(--skin-overlay-backdrop);
     box-shadow:
-        0 16px 48px rgb(0 0 0 / 0.4),
-        0 0 0 1px color-mix(in srgb, var(--c-ink) 5%, transparent),
-        inset 0 1px 0 var(--skin-highlight),
-        var(--skin-specular);
+        var(--skin-specular),
+        0 4px 14px rgb(0 0 0 / 0.2);
 }
 
 [data-skin="glass"] dialog.modal {
-    border-radius: var(--radius-lg);
     box-shadow:
-        0 24px 80px rgb(0 0 0 / 0.45),
-        0 0 0 1px color-mix(in srgb, var(--c-ink) 5%, transparent),
-        inset 0 1px 0 var(--skin-highlight),
-        var(--skin-specular);
-}
-
-[data-skin="glass"] dialog.palette {
-    border-radius: 12px;
+        var(--skin-specular),
+        0 4px 14px rgb(0 0 0 / 0.2);
 }
 
 [data-skin="glass"] dialog.palette::backdrop {
@@ -121,7 +112,7 @@ dialog.palette {
     --skin-window-controls-border: transparent;
     --skin-window-controls-shadow: none;
     --skin-tab-indicator: var(--fill-active);
-    --skin-seg-indicator: var(--fill-active);
+    --skin-seg-indicator: var(--surface-raised);
 }
 
 /* -------------------------------------------------------------
@@ -161,7 +152,7 @@ dialog.palette {
     --skin-window-controls-border: transparent;
     --skin-window-controls-shadow: none;
     --skin-tab-indicator: var(--fill-active);
-    --skin-seg-indicator: var(--fill-active);
+    --skin-seg-indicator: var(--surface-raised);
 }
 
 /* -------------------------------------------------------------
@@ -204,7 +195,7 @@ dialog.palette {
     --skin-window-controls-border: transparent;
     --skin-window-controls-shadow: none;
     --skin-tab-indicator: var(--fill-active);
-    --skin-seg-indicator: var(--fill-active);
+    --skin-seg-indicator: var(--surface-raised);
 }
 
 /* -------------------------------------------------------------
@@ -303,38 +294,37 @@ dialog.palette {
 }
 
 /* -------------------------------------------------------------
-   glass — v2 frosted glass: light tint, 24px blur, hairline
-   edge, one raised highlight on overlays
+   glass — liquid glass floating surfaces over translucent
+   panes that render the behind background through
    ------------------------------------------------------------- */
 
 [data-skin="glass"] {
-    --surface-canvas: color-mix(in srgb, var(--c-canvas) 8%, transparent);
+    --surface-canvas: transparent;
     --chrome-bg: transparent;
-    --sidebar-bg: color-mix(in srgb, var(--c-ink) 6%, transparent);
-    --stage-bg: var(--sidebar-bg);
+    --sidebar-bg: var(--skin-liquid-tint);
+    --stage-bg: var(--skin-liquid-tint);
     --surface-pane: color-mix(in srgb, var(--c-pane) 55%, transparent);
     --surface-raised: color-mix(in srgb, var(--c-raised) 52%, transparent);
-    --surface-overlay: color-mix(in srgb, var(--c-ink) 14%, transparent);
-    --surface-bg: color-mix(in srgb, var(--c-ink) 14%, transparent);
-    --menu-bg: color-mix(in srgb, var(--c-ink) 20%, transparent);
-    --surface-line: color-mix(in srgb, var(--c-ink) 14%, transparent);
-    --menu-line: color-mix(in srgb, var(--c-ink) 14%, transparent);
-    --surface-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
-    --blur-overlay: 20px;
+    --skin-liquid-tint: color-mix(in srgb, var(--c-ink) 6%, transparent);
+    --surface-overlay: var(--skin-liquid-tint);
+    --surface-bg: var(--skin-liquid-tint);
+    --menu-bg: var(--skin-liquid-tint);
+    --surface-line: var(--line-default);
+    --menu-line: var(--line-default);
+    --surface-shadow: 0 4px 14px rgb(0 0 0 / 0.2);
     --backdrop-bg: rgb(0 0 0 / 0.4);
-    --skin-dialog-bg: color-mix(in srgb, var(--c-ink) 14%, transparent);
-    --skin-dialog-border: color-mix(in srgb, var(--c-ink) 14%, transparent);
-
-    --fill: color-mix(in srgb, var(--c-ink) 6%, transparent);
-    --fill-hover: color-mix(in srgb, var(--c-ink) 6%, transparent);
-    --fill-active: color-mix(in srgb, var(--c-ink) 10%, transparent);
+    --skin-dialog-bg: var(--skin-liquid-tint);
+    --skin-dialog-border: var(--line-default);
 
     --skin-window-backdrop: blur(20px) saturate(1.7);
-    --skin-overlay-backdrop: saturate(170%) blur(24px) brightness(1.04);
+    --skin-overlay-backdrop: blur(4px) saturate(170%) brightness(1.04);
     --skin-chrome-sheen: none;
     --skin-chrome-texture: none;
     --skin-panel-sheen: none;
-    --skin-overlay-sheen: linear-gradient(to bottom,
+    --skin-overlay-sheen: radial-gradient(120% 70% at 50% -20%,
+            color-mix(in srgb, white 6%, transparent),
+            transparent 60%),
+        linear-gradient(to bottom,
             color-mix(in srgb, white 7%, transparent),
             color-mix(in srgb, white 1%, transparent) 45%,
             transparent);
@@ -342,8 +332,8 @@ dialog.palette {
         inset 0 0.5px 0 color-mix(in srgb, white 45%, transparent),
         inset 0 -0.5px 0 color-mix(in srgb, black 5%, transparent);
     --skin-texture: none;
-    --skin-edge: color-mix(in srgb, var(--c-ink) 8%, transparent);
-    --skin-highlight: color-mix(in srgb, var(--c-ink) 12%, transparent);
+    --skin-edge: transparent;
+    --skin-highlight: transparent;
     --skin-glow: transparent;
     --skin-panel-shadow: none;
     --skin-chrome-shadow: none;
@@ -354,8 +344,8 @@ dialog.palette {
     --skin-window-controls-bg: transparent;
     --skin-window-controls-border: transparent;
     --skin-window-controls-shadow: none;
-    --skin-tab-indicator: color-mix(in srgb, var(--c-ink) 6%, transparent);
-    --skin-seg-indicator: color-mix(in srgb, var(--c-ink) 10%, transparent);
+    --skin-tab-indicator: var(--fill-active);
+    --skin-seg-indicator: var(--surface-raised);
 }
 
 /* -------------------------------------------------------------
@@ -623,68 +613,30 @@ dialog.palette {
         0 0 20px hsl(from var(--c-accent) h calc(s * 1.6) 58% / 0.14);
 }
 
-/* glass — v2 overlay treatments */
+/* glass — liquid glass overlay treatments */
 
 [data-skin="glass"] .ws-menu,
 [data-skin="glass"] .new-menu {
     box-shadow:
-        0 8px 24px rgb(0 0 0 / 0.4),
-        inset 0 1px 0 var(--skin-highlight),
-        var(--skin-specular);
+        var(--skin-specular),
+        0 4px 14px rgb(0 0 0 / 0.2);
 }
 
 [data-skin="glass"] .tip {
-    background: color-mix(in srgb, var(--c-ink) 6%, transparent);
-    border-color: color-mix(in srgb, var(--c-ink) 10%, transparent);
-    -webkit-backdrop-filter: blur(20px) saturate(1.7);
-    backdrop-filter: blur(20px) saturate(1.7);
+    background: var(--skin-liquid-tint);
+    border-color: var(--line-default);
+    -webkit-backdrop-filter: blur(4px) saturate(170%) brightness(1.04);
+    backdrop-filter: blur(4px) saturate(170%) brightness(1.04);
+    box-shadow:
+        var(--skin-specular),
+        0 4px 14px rgb(0 0 0 / 0.2);
 }
 
 [data-skin="glass"] .toast {
     border-radius: 12px;
     box-shadow:
-        0 24px 80px rgb(0 0 0 / 0.45),
-        0 0 0 1px color-mix(in srgb, var(--c-ink) 5%, transparent),
-        inset 0 1px 0 var(--skin-highlight),
-        var(--skin-specular);
-}
-
-[data-skin="glass"] .tab-indicator,
-[data-skin="glass"] .seg__indicator {
-    border-color: transparent;
-}
-
-[data-skin="glass"] .palette__search {
-    background: var(--fill);
-    border-color: var(--line-default);
-}
-
-[data-skin="glass"] .palette__search:focus-within {
-    border-color: color-mix(in srgb, var(--c-ink) 20%, transparent);
-}
-
-[data-skin="glass"] .modal__head,
-[data-skin="glass"] .modal__foot,
-[data-skin="glass"] .palette__foot,
-[data-skin="glass"] .settings__nav {
-    border-color: var(--line-default);
-}
-
-[data-skin="glass"] .settings__nav button.is-active {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-ink) 20%, transparent);
-}
-
-[data-skin="glass"] .kbd {
-    background: color-mix(in srgb, var(--c-ink) 18%, transparent);
-    border-color: color-mix(in srgb, var(--c-ink) 12%, transparent);
-}
-
-[data-skin="glass"] .browser__card {
-    background: color-mix(in srgb, var(--c-ink) 8%, transparent);
-    border-color: color-mix(in srgb, var(--c-ink) 12%, transparent);
-    -webkit-backdrop-filter: blur(20px) saturate(1.7);
-    backdrop-filter: blur(20px) saturate(1.7);
-    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c-ink) 10%, transparent);
+        var(--skin-specular),
+        0 4px 14px rgb(0 0 0 / 0.2);
 }
 
 /* -------------------------------------------------------------
@@ -717,11 +669,11 @@ dialog.palette {
 .skin-option__swatch[data-swatch="glass"] {
     background:
         linear-gradient(to bottom,
-            color-mix(in srgb, white 14%, transparent),
+            color-mix(in srgb, white 7%, transparent),
             transparent 55%),
         linear-gradient(to bottom,
-            color-mix(in srgb, var(--c-ink) 14%, transparent),
-            color-mix(in srgb, var(--c-ink) 14%, transparent)),
+            color-mix(in srgb, var(--c-ink) 6%, transparent),
+            color-mix(in srgb, var(--c-ink) 6%, transparent)),
         var(--swatch-backdrop);
 }
 

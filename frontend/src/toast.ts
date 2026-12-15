@@ -16,7 +16,7 @@ export function show(message: string): void {
   toast.appendChild(text);
 
   host.appendChild(toast);
-  const glassCleanup = enhanceLiquidGlass(toast, { amount: 12, blur: 6 });
+  const glassCleanup = enhanceLiquidGlass(toast);
   window.setTimeout(() => {
     glassCleanup();
     toast.remove();

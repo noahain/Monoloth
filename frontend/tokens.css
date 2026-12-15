@@ -74,7 +74,7 @@
     --syntax-comment: color-mix(in srgb, var(--fg-body) 85%, transparent);
 
     /* ---------- focus ---------- */
-    --focus-ring: var(--accent-text);
+    --focus-ring: color-mix(in srgb, var(--c-accent) 60%, transparent);
     --focus-ring-offset: 1px;
 
     /* ---------- chrome + floating surfaces ---------- */
@@ -113,7 +113,7 @@
     --skin-window-controls-border: transparent;
     --skin-window-controls-shadow: none;
     --skin-tab-indicator: var(--fill-active);
-    --skin-seg-indicator: var(--fill-active);
+    --skin-seg-indicator: var(--surface-raised);
     --skin-dialog-bg: var(--surface-bg);
     --skin-dialog-border: var(--surface-line);
     --swatch-backdrop: linear-gradient(135deg, var(--surface-raised), var(--surface-canvas));
@@ -217,10 +217,27 @@
     --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
     --lift-popover: -4px;
 
+    /* ---------- fluid motion engine (used only under [data-motion="fluid"]) ---------- */
+    --spring-hero: linear(0, 0.0111, 0.0407, 0.0844, 0.1382, 0.1988, 0.2634, 0.3297, 0.3961, 0.4611, 0.5236, 0.5828, 0.6381, 0.6893, 0.7361, 0.7785, 0.8165, 0.8502, 0.8799, 0.9057, 0.928, 0.9471, 0.9632, 0.9766, 0.9877, 0.9966, 1.0037, 1.0092, 1.0133, 1.0162, 1.0182, 1.0194, 1.0199, 1.0199, 1.0194, 1.0186, 1.0177, 1.0165, 1.0152, 1.0139, 1.0126, 1.0113, 1.01, 1.0088, 1.0077, 1.0066, 1.0056, 1.0048, 1.004, 1.0033, 1.0026, 1.0021, 1.0016, 1.0012, 1.0009, 1.0006, 1.0003, 1.0001, 1, 0.9999, 1);
+    --spring-soft: linear(0, 0.0085, 0.0314, 0.0656, 0.108, 0.1564, 0.2088, 0.2634, 0.319, 0.3744, 0.4287, 0.4814, 0.5318, 0.5796, 0.6246, 0.6666, 0.7054, 0.7412, 0.774, 0.8038, 0.8307, 0.8549, 0.8766, 0.8959, 0.9129, 0.928, 0.9411, 0.9525, 0.9624, 0.9709, 0.9782, 0.9843, 0.9894, 0.9937, 0.9972, 1, 1.0023, 1.004, 1.0054, 1.0064, 1.007, 1.0075, 1.0077, 1.0077, 1.0076, 1.0074, 1.0072, 1.0068, 1.0064, 1.006, 1.0056, 1.0052, 1.0047, 1.0043, 1.0039, 1.0035, 1.0032, 1.0028, 1.0025, 1.0022, 1);
+    --spring-close: linear(0, 0.0092, 0.0338, 0.0697, 0.1139, 0.1635, 0.2165, 0.2712, 0.3261, 0.3804, 0.4331, 0.4837, 0.5319, 0.5772, 0.6196, 0.659, 0.6953, 0.7287, 0.7592, 0.787, 0.8121, 0.8348, 0.8552, 0.8735, 0.8898, 0.9043, 0.9172, 0.9285, 0.9386, 0.9474, 0.9551, 0.9618, 0.9677, 0.9728, 0.9772, 0.981, 0.9842, 0.987, 0.9894, 0.9914, 0.9931, 0.9946, 0.9958, 0.9968, 0.9976, 0.9983, 0.9988, 0.9993, 0.9996, 0.9999, 1.0001, 1.0003, 1.0004, 1.0005, 1.0006, 1.0006, 1.0006, 1.0006, 1.0006, 1.0006, 1);
+    --ease-out-panel: cubic-bezier(0.215, 0.61, 0.355, 1);
+    --duration-panel: 0.3s;
+
     /* ---------- layers ---------- */
     --z-sticky: 100;
     --z-chrome: 200;
     --z-overlay: 1000;
     --z-modal: 2000;
     --z-tooltip: 3000;
+}
+
+/* Fluid mode remaps the semantic motion tokens onto the engine values.
+   Legacy (the :root values above) is untouched. */
+[data-motion="fluid"] {
+    --ease-spring: var(--spring-hero);
+    --ease-in-out: var(--spring-soft);
+    --ease-out: var(--ease-out-panel);
+    --dur-overlay: var(--duration-panel);
+    --dur-exit: 180ms;
 }

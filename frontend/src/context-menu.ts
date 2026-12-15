@@ -1,6 +1,15 @@
 import { readClipboardText } from './clipboard';
 import { svgIcon } from './icons';
 import { enhanceLiquidGlass } from './liquid-glass';
+import {
+  lerp,
+  motionMode,
+  readEasing,
+  reducedMotion,
+  remapWindow,
+  runAnim,
+  springStep
+} from './motion';
 import { show as showToast } from './toast';
 
 export interface ContextMenuItem {
@@ -21,7 +30,15 @@ export interface ContextMenuItem {
   run(): void | Promise<void>;
 }
 
+export interface MenuAnchorRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 export interface ContextMenuOptions {
+  anchorRect?: MenuAnchorRect;
   footer?: string;
   footerElement?: HTMLElement;
   className?: string;
@@ -44,6 +61,7 @@ interface MenuEntry {
   previousFocus: HTMLElement | null;
   exitTimer: number | null;
   glassCleanup: (() => void) | null;
+  morphAnims: Animation[];
 }
 
 interface RowDrag {
@@ -105,6 +123,8 @@ function notifyClosed(entry: MenuEntry): void {
 function removeEntry(entry: MenuEntry): void {
   if (entry.exitTimer !== null) window.clearTimeout(entry.exitTimer);
   entry.exitTimer = null;
+  for (const anim of entry.morphAnims) anim.cancel();
+  entry.morphAnims = [];
   entry.glassCleanup?.();
   entry.glassCleanup = null;
   entry.menu.remove();
@@ -124,7 +144,8 @@ function dismissEntry(entry: MenuEntry, restoreFocus: boolean): void {
   const target = entry.options.trigger ?? entry.previousFocus;
   entry.menu.classList.add('is-leaving');
   notifyClosed(entry);
-  entry.exitTimer = window.setTimeout(() => removeEntry(entry), MENU_EXIT_MS);
+  const exitMs = motionMode() === 'fluid' && !reducedMotion() ? 300 : MENU_EXIT_MS;
+  entry.exitTimer = window.setTimeout(() => removeEntry(entry), exitMs);
   if (restoreFocus && target?.isConnected && !entry.menu.contains(target)) {
     window.requestAnimationFrame(() => target.focus());
   }
@@ -159,7 +180,11 @@ export function showContextMenu(
   const x = hasPoint ? event.clientX : (rect ? rect.left + rect.width / 2 : 0);
   const y = hasPoint ? event.clientY : (rect ? rect.top + rect.height / 2 : 0);
   const host = target?.closest<HTMLDialogElement>('dialog[open]') ?? document.body;
-  presentMenu(x, y, host, groups, options);
+  const anchorEl = target?.closest<HTMLElement>(
+    '.ws-menu__row, .ws-menu__item, .row, .tab, button'
+  ) ?? null;
+  const anchorRect = options.anchorRect ?? anchorEl?.getBoundingClientRect();
+  presentMenu(x, y, host, groups, { ...options, anchorRect });
 }
 
 export function showMenuAt(
@@ -169,6 +194,58 @@ export function showMenuAt(
   options: ContextMenuOptions = {}
 ): void {
   presentMenu(x, y, document.body, groups, options);
+}
+
+function startMenuMorph(
+  menu: HTMLElement,
+  menuLeft: number,
+  menuTop: number,
+  anchor: MenuAnchorRect
+): Animation[] | null {
+  if (typeof menu.animate !== 'function') return null;
+  const width = menu.offsetWidth;
+  const height = menu.offsetHeight;
+  if (width < 2 || height < 2) return null;
+
+  const clampInset = (value: number, max: number): number => Math.min(Math.max(value, 0), max);
+  const fromTop = clampInset(anchor.top - menuTop, height);
+  const fromLeft = clampInset(anchor.left - menuLeft, width);
+  const fromBottom = clampInset(height - (anchor.top + anchor.height - menuTop), height);
+  const fromRight = clampInset(width - (anchor.left + anchor.width - menuLeft), width);
+  const parsedRadius = Number.parseFloat(
+    window.getComputedStyle(menu).borderTopLeftRadius
+  );
+  const radius = Number.isFinite(parsedRadius) && parsedRadius >= 0 ? parsedRadius : 6;
+  const anchorRadius = Math.min(radius, Math.min(anchor.width, anchor.height) / 2);
+
+  const steps = 48;
+  const keyframes: Keyframe[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const p = springStep(i / steps);
+    keyframes.push({
+      clipPath: `inset(${lerp(fromTop, 0, p).toFixed(1)}px ${lerp(fromRight, 0, p).toFixed(1)}px ${lerp(fromBottom, 0, p).toFixed(1)}px ${lerp(fromLeft, 0, p).toFixed(1)}px round ${lerp(anchorRadius, radius, p).toFixed(1)}px)`,
+      opacity: String(remapWindow(p, 0, 0.25))
+    });
+  }
+
+  const main = runAnim(menu, keyframes, { duration: 500, easing: 'linear' });
+  if (!main) return null;
+  const anims: Animation[] = [main];
+
+  const easing = readEasing('--spring-soft', 'cubic-bezier(0.22, 1, 0.36, 1)');
+  const sections = [...menu.querySelectorAll<HTMLElement>('.ws-menu__group')];
+  sections.forEach((section, index) => {
+    const anim = runAnim(section, [
+      { opacity: '0', transform: 'translateY(4px)' },
+      { opacity: '1', transform: 'none' }
+    ], { duration: 220, delay: index * 30, easing, fill: 'backwards' });
+    if (anim) anims.push(anim);
+  });
+
+  main.onfinish = () => {
+    for (const anim of anims) anim.cancel();
+  };
+  return anims;
 }
 
 function presentMenu(
@@ -541,15 +618,22 @@ function presentMenu(
   menu.style.top = `${placement.top}px`;
   menu.style.transformOrigin = `${x - placement.left}px ${y - placement.top}px`;
 
-  menu.classList.add('is-entering');
-  void menu.offsetWidth;
-  menu.classList.remove('is-entering');
+  const anchor = options.anchorRect ?? { left: x - 12, top: y - 12, width: 24, height: 24 };
+  const morph = motionMode() === 'fluid' && !reducedMotion()
+    ? startMenuMorph(menu, placement.left, placement.top, anchor)
+    : null;
+  if (!morph) {
+    menu.classList.add('is-entering');
+    void menu.offsetWidth;
+    menu.classList.remove('is-entering');
+  }
   menuStack.push({
     menu,
     options: { ...options },
     previousFocus,
     exitTimer: null,
-    glassCleanup: enhanceLiquidGlass(menu, { amount: 16, blur: 8 })
+    glassCleanup: enhanceLiquidGlass(menu),
+    morphAnims: morph ?? []
   });
 
   wireMenuKeys(menu, {

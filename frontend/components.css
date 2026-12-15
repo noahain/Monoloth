@@ -457,17 +457,22 @@ body {
     width: var(--w-knob);
     height: var(--w-knob);
     border-radius: 50%;
-    background: var(--fg-muted);
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
     transition: transform var(--dur-slow) var(--ease-spring), background var(--dur) var(--ease);
 }
 
+[data-motion="fluid"] .switch__track::after {
+    transition: transform 0.42s var(--spring-hero), background var(--dur) var(--ease-out);
+}
+
 .switch input:checked + .switch__track {
-    background: var(--tint-green);
+    background: var(--accent-green);
 }
 
 .switch input:checked + .switch__track::after {
     transform: translateX(var(--w-knob-travel));
-    background: var(--accent-green);
+    background: #fff;
 }
 
 .switch input:focus-visible + .switch__track {
@@ -1007,7 +1012,7 @@ dialog.palette {
     margin: auto;
     padding: 0;
     border: 1px solid var(--skin-dialog-border);
-    border-radius: var(--radius-xl);
+    border-radius: 26px;
     background: var(--skin-dialog-bg);
     color: var(--fg);
     box-shadow: var(--surface-shadow);
@@ -1054,6 +1059,24 @@ dialog.palette[open] {
         opacity: 0;
         transform: translateY(var(--lift-popover)) scale(0.99);
     }
+}
+
+[data-motion="fluid"] dialog.modal,
+[data-motion="fluid"] dialog.palette {
+    transition:
+        opacity var(--dur-exit) ease-in,
+        transform var(--dur-exit) ease-in,
+        overlay var(--dur-exit) allow-discrete,
+        display var(--dur-exit) allow-discrete;
+}
+
+[data-motion="fluid"] dialog.modal[open],
+[data-motion="fluid"] dialog.palette[open] {
+    transition:
+        opacity var(--duration-panel) ease-out,
+        transform var(--duration-panel) var(--spring-soft),
+        overlay var(--dur-exit) allow-discrete,
+        display var(--dur-exit) allow-discrete;
 }
 
 dialog::backdrop {
@@ -1105,6 +1128,9 @@ dialog[open]::backdrop {
 }
 
 .modal__head .icon-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
     margin-left: auto;
 }
 
@@ -1195,6 +1221,11 @@ dialog.modal--dialog {
 .settings__nav button.is-active {
     background: var(--fill-active);
     color: var(--fg-strong);
+    font-weight: var(--fw-medium);
+}
+
+.settings__nav button.is-active .i {
+    color: var(--accent-text);
 }
 
 .settings__content {
@@ -1220,7 +1251,7 @@ dialog.modal--dialog {
 .settings__content > [data-settings-panel] > :not(.setting) + .setting {
     margin-top: var(--space-md);
     padding-top: var(--space-md);
-    border-top: 1px solid var(--line-faint);
+    border-top: 1px solid var(--line-default);
 }
 
 .settings__content > [data-settings-panel] > #color-editor {
@@ -1252,12 +1283,13 @@ dialog.modal--dialog {
 
 .setting__label {
     font-size: var(--fs-md);
-    color: var(--fg);
+    font-weight: var(--fw-medium);
+    color: var(--fg-strong);
 }
 
 .setting__hint {
-    font-size: var(--fs-xs);
-    color: var(--fg-faint);
+    font-size: var(--fs-sm);
+    color: var(--fg-muted);
 }
 
 .bg-actions {
@@ -1912,22 +1944,31 @@ dialog.modal--dialog {
 }
 
 .theme-section__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-md);
-    min-height: var(--h-control);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-xs) var(--space-md);
 }
 
 .theme-section__title {
-    font-size: var(--fs-md);
-    color: var(--fg);
+    grid-row: 1;
+    grid-column: 1;
+    font-size: var(--fs-lg);
+    font-weight: var(--fw-semibold);
+    color: var(--fg-strong);
 }
 
 .theme-section__hint {
-    font-size: var(--fs-xs);
-    color: var(--fg-faint);
-    text-align: right;
+    grid-row: 2;
+    grid-column: 1;
+    font-size: var(--fs-sm);
+    color: var(--fg-muted);
+    text-align: left;
+}
+
+.theme-section__head .btn {
+    grid-row: 1;
+    grid-column: 2;
 }
 
 .skin-list,
@@ -1987,7 +2028,8 @@ dialog.modal--dialog {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-medium);
     color: currentColor;
 }
 
@@ -1995,8 +2037,8 @@ dialog.modal--dialog {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--fs-2xs);
-    color: var(--fg-faint);
+    font-size: var(--fs-sm);
+    color: var(--fg-muted);
 }
 
 .skin-option__check {
@@ -2052,13 +2094,14 @@ dialog.modal--dialog {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-medium);
     color: currentColor;
 }
 
 .color-option__tag {
-    font-size: var(--fs-2xs);
-    color: var(--fg-faint);
+    font-size: var(--fs-sm);
+    color: var(--fg-muted);
 }
 
 .color-option__check {
@@ -2450,6 +2493,7 @@ input[type="color"]::-webkit-color-swatch {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
     }
 
     .update-toast-progress-fill.indeterminate {

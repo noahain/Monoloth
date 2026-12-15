@@ -9,7 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Sidebar: right-click a file or folder to Cut, Copy, or Paste. Paste works on folder rows, file rows (into their parent folder), and the empty tree area (workspace root). Copying writes the file to the OS clipboard too; same-folder pastes auto-rename instead of overwriting.
-- Glass skin: menus, dialogs, the palette, and toasts now use Liquid Glass — vibrant saturation and a specular rim over the frosted base, with real edge refraction on WebView2. Other skins are unchanged.
+- Glass skin: floating surfaces (menus, dialogs, the palette, toasts) use pure Liquid Glass — near-clear tint, specular rim, and real edge refraction on WebView2 — over solid panes. Other skins are unchanged.
+- Settings: Appearance gains an Animation choice — Legacy (the original motion) or Fluid (spring-based engine with morphing menus and liquid indicator pills). Fluid is the default for new installs; existing saves keep their saved choice, defaulting to Fluid.
+- Settings and shared controls adopt the BitChord design language: clearer type hierarchy and more legible hints, accent-tinted active nav icon, opaque segmented pills, white switch thumbs on solid green tracks, softer focus rings, and rounder modals (26px) and menus (12px).
 
 ## [3.0.8] - 2026-12-13
 

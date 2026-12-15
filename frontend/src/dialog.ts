@@ -54,7 +54,7 @@ export function open(
 
     document.body.appendChild(dialog);
     dialog.showModal();
-    glassCleanup = enhanceLiquidGlass(dialog, { amount: 24, blur: 10 });
+    glassCleanup = enhanceLiquidGlass(dialog);
 
     const target = foot.querySelectorAll<HTMLButtonElement>('.btn')[defaultIndex];
     target?.focus();

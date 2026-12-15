@@ -2,6 +2,8 @@ import { show as showToast } from './toast';
 
 export type SkinId = 'solid' | 'transparent' | 'acrylic' | 'glass' | 'aero';
 
+export type MotionId = 'legacy' | 'fluid';
+
 export interface Skin {
   id: SkinId;
   name: string;
@@ -42,6 +44,7 @@ export interface ThemeState {
   skin: SkinId;
   color: string;
   custom: CustomColorSet[];
+  motion: MotionId;
 }
 
 export interface ThemeSaveResult {
@@ -77,6 +80,7 @@ export interface ThemeApi {
   getState(): ThemeState;
   setSkin(id: string): boolean;
   setColor(id: string): boolean;
+  setMotion(id: string): boolean;
   readCurrentColors(): ColorValues;
   previewColors(colors: unknown): boolean;
   cancelPreview(): void;
@@ -96,7 +100,7 @@ const SKINS: readonly Skin[] = [
   { id: 'solid', name: 'Solid', hint: 'Opaque surfaces. The current look.' },
   { id: 'transparent', name: 'Transparent', hint: 'Solid surfaces at reduced opacity. The desktop shows through.' },
   { id: 'acrylic', name: 'Acrylic', hint: 'Mica-style wallpaper tint with a soft blur and grain.' },
-  { id: 'glass', name: 'Glass', hint: 'Liquid glass: vibrant frosted surfaces with refracted floating menus and dialogs.' },
+  { id: 'glass', name: 'Glass', hint: 'Liquid glass floating surfaces over solid panes.' },
   { id: 'aero', name: 'Aero', hint: 'Glossy Vista-era chrome, modernized.' }
 ];
 
@@ -286,7 +290,7 @@ function ruleFor(id: string, colors: ColorValues): string {
 }
 
 export function createTheme(host: ThemeHost): ThemeApi {
-  let state: ThemeState = { skin: 'solid', color: 'graphite', custom: [] };
+  let state: ThemeState = { skin: 'solid', color: 'graphite', custom: [], motion: 'fluid' };
   let customStyle: ThemeStyle | null = null;
   let draftStyle: ThemeStyle | null = null;
 
@@ -352,14 +356,20 @@ export function createTheme(host: ThemeHost): ThemeApi {
   function apply(): void {
     host.root.dataset.skin = state.skin;
     host.root.dataset.colors = state.color;
+    host.root.dataset.motion = state.motion;
   }
 
   function emit(): void {
-    host.dispatch('monolith:themechange', { skin: state.skin, color: state.color });
+    host.dispatch('monolith:themechange', { skin: state.skin, color: state.color, motion: state.motion });
   }
 
   function persist(): void {
-    host.persist({ skin: state.skin, color: state.color, custom: state.custom.slice() });
+    host.persist({
+      skin: state.skin,
+      color: state.color,
+      custom: state.custom.slice(),
+      motion: state.motion
+    });
   }
 
   function sanitizeSet(raw: unknown): CustomColorSet | null {
@@ -380,6 +390,10 @@ export function createTheme(host: ThemeHost): ThemeApi {
 
     if (typeof record.skin === 'string' && SKINS.some((skin) => skin.id === record.skin)) {
       state.skin = record.skin as SkinId;
+    }
+
+    if (record.motion === 'legacy' || record.motion === 'fluid') {
+      state.motion = record.motion;
     }
 
     if (Array.isArray(record.custom)) {
@@ -426,6 +440,16 @@ export function createTheme(host: ThemeHost): ThemeApi {
     if (!findSet(id)) return false;
 
     state.color = id;
+    apply();
+    persist();
+    emit();
+    return true;
+  }
+
+  function setMotion(id: string): boolean {
+    if (id !== 'legacy' && id !== 'fluid') return false;
+
+    state.motion = id;
     apply();
     persist();
     emit();
@@ -520,11 +544,16 @@ export function createTheme(host: ThemeHost): ThemeApi {
   }
 
   function getState(): ThemeState {
-    return { skin: state.skin, color: state.color, custom: state.custom.slice() };
+    return {
+      skin: state.skin,
+      color: state.color,
+      custom: state.custom.slice(),
+      motion: state.motion
+    };
   }
 
   function init(raw: unknown): void {
-    state = { skin: 'solid', color: 'graphite', custom: [] };
+    state = { skin: 'solid', color: 'graphite', custom: [], motion: 'fluid' };
     applySaved(raw);
     buildCustomCss();
     if (draftStyle) draftStyle.textContent = '';
@@ -538,6 +567,7 @@ export function createTheme(host: ThemeHost): ThemeApi {
     getState,
     setSkin,
     setColor,
+    setMotion,
     readCurrentColors,
     previewColors,
     cancelPreview,

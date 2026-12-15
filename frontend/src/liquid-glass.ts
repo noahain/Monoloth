@@ -14,8 +14,8 @@ export interface LiquidGlassOptions {
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MAP_SCALE = 0.5;
-const DEFAULT_AMOUNT = 20;
-const DEFAULT_BLUR = 8;
+const DEFAULT_AMOUNT = 24;
+const DEFAULT_BLUR = 4;
 const DEFAULT_REFRACTION_HEIGHT = 24;
 
 export function sdRoundedRect(
@@ -300,6 +300,6 @@ export function installLiquidGlassDialogs(): void {
   if (dialogsInstalled) return;
   dialogsInstalled = true;
   for (const el of document.querySelectorAll<HTMLElement>('dialog.modal, dialog.palette')) {
-    enhanceLiquidGlass(el, { amount: 24, blur: 10 });
+    enhanceLiquidGlass(el);
   }
 }

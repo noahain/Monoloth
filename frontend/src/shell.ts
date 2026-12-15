@@ -1,4 +1,5 @@
 import { showContextMenu } from './context-menu';
+import { placePillFluid } from './motion';
 
 export interface ShellApi {
   init(savedWidth?: unknown): void;
@@ -79,6 +80,11 @@ export function createShell(): ShellApi {
   function moveIndicator(): void {
     const active = tabsEl?.querySelector<HTMLElement>('.tab.is-active');
     if (!active || !indicator) return;
+
+    if (
+      indicator.style.width
+      && placePillFluid(indicator, active.offsetLeft, active.offsetWidth, false)
+    ) return;
 
     const rect = indicatorStyle(active);
     indicator.style.width = rect.width;

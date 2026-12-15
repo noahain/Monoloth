@@ -9,10 +9,10 @@
    may still override any derived value after this block. */
 :root {
     --c-fg-strong: var(--c-ink);
-    --c-fg: color-mix(in srgb, var(--c-ink) 95%, transparent);
-    --c-fg-body: color-mix(in srgb, var(--c-ink) 70%, transparent);
+    --c-fg: color-mix(in srgb, var(--c-ink) 92%, transparent);
+    --c-fg-body: color-mix(in srgb, var(--c-ink) 64%, transparent);
     --c-fg-muted: color-mix(in srgb, var(--c-ink) 48%, transparent);
-    --c-fg-faint: color-mix(in srgb, var(--c-ink) 32%, transparent);
+    --c-fg-faint: color-mix(in srgb, var(--c-ink) 40%, transparent);
     --c-fg-disabled: color-mix(in srgb, var(--c-ink) 20%, transparent);
 
     --file-react: #61dafb;
