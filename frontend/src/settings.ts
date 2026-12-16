@@ -13,7 +13,8 @@ import {
 } from './gradients';
 import { usageReport, formatDuration, type HistorySessionLike, type UsageRange } from './history';
 import { svgIcon } from './icons';
-import { syncSegIndicator } from './seg';
+import { syncSlider } from './motion';
+import { syncCardIndicator, syncCardIndicators, syncNavIndicator, syncSegIndicator } from './seg';
 import {
   ACTIONS,
   DEFAULTS,
@@ -136,6 +137,7 @@ let bgImage = '';
 let bgColor = '#0a0a0a';
 let bgGradient = '';
 let bgTransparency = 75;
+let skinPreviewPaint = '';
 let bgLayer: BackgroundConfig['bgLayer'] = 'behind';
 let bgAlign = false;
 let customGradients: CustomGradient[] = [];
@@ -166,6 +168,14 @@ function syncAnimationSetting(): void {
   document.querySelectorAll<HTMLElement>('#animation-type [data-motion-type]').forEach((button) => {
     button.setAttribute('aria-pressed', String(button.dataset.motionType === motion));
   });
+  syncCardIndicator(document.getElementById('animation-type'));
+}
+
+function syncSkinSelection(): void {
+  const current = requireTheme().getState().skin;
+  document.querySelectorAll<HTMLElement>('#skin-list .skin-option').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.skin === current));
+  });
 }
 
 function renderSkins(): void {
@@ -177,11 +187,13 @@ function renderSkins(): void {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'skin-option';
+    button.dataset.skin = skin.id;
     button.setAttribute('aria-pressed', String(current === skin.id));
 
     const swatch = document.createElement('span');
     swatch.className = 'skin-option__swatch';
     swatch.dataset.swatch = skin.id;
+    if (skinPreviewPaint) swatch.style.setProperty('--skin-preview-bg', skinPreviewPaint);
 
     const text = document.createElement('span');
     text.className = 'skin-option__text';
@@ -194,14 +206,26 @@ function renderSkins(): void {
     text.append(name, hint);
 
     const check = svgIcon('i-check', 'i i--sm skin-option__check');
+    const head = document.createElement('span');
+    head.className = 'skin-option__head';
+    head.append(text, check);
 
-    button.append(swatch, text, check);
+    button.append(swatch, head);
     button.addEventListener('click', () => {
       requireTheme().setSkin(skin.id);
-      renderSkins();
+      syncSkinSelection();
+      syncCardIndicator(list);
     });
     list.appendChild(button);
   }
+  syncCardIndicator(list, true);
+}
+
+function syncColorSelection(): void {
+  const current = requireTheme().getState().color;
+  document.querySelectorAll<HTMLElement>('#color-list .color-option').forEach((row) => {
+    row.querySelector<HTMLElement>(':scope > .color-option__pick')?.setAttribute('aria-pressed', String(row.dataset.set === current));
+  });
 }
 
 function renderColorSets(): void {
@@ -239,11 +263,15 @@ function renderColorSets(): void {
     text.append(name, tag);
 
     const check = svgIcon('i-check', 'i i--sm color-option__check');
+    const head = document.createElement('span');
+    head.className = 'color-option__head';
+    head.append(text, check);
 
-    pick.append(swatches, text, check);
+    pick.append(swatches, head);
     pick.addEventListener('click', () => {
       requireTheme().setColor(set.id);
-      renderColorSets();
+      syncColorSelection();
+      syncCardIndicator(list);
     });
     row.appendChild(pick);
 
@@ -263,6 +291,7 @@ function renderColorSets(): void {
 
     list.appendChild(row);
   }
+  syncCardIndicator(list, true);
 }
 
 function setEditorColors(colors: ColorValues): void {
@@ -433,6 +462,30 @@ function syncBackgroundRows(): void {
   syncSegIndicator(document.getElementById('bg-layer'));
 }
 
+function backgroundPaint(config: BackgroundConfig): string {
+  if (config.type === 'desktop') {
+    if (config.wallpaperUrl) return `url("${config.wallpaperUrl.replace(/"/g, '\\"')}")`;
+    return config.wallpaperColor
+      ? `linear-gradient(${config.wallpaperColor}, ${config.wallpaperColor})`
+      : '';
+  }
+  if (config.type === 'image') {
+    const url = config.imageUrl || config.dataUrl;
+    return url ? `url("${url.replace(/"/g, '\\"')}")` : '';
+  }
+  if (config.type === 'color') return `linear-gradient(${config.color}, ${config.color})`;
+  if (config.type === 'gradient') return config.gradient;
+  return '';
+}
+
+async function refreshSkinPreviewPaint(): Promise<void> {
+  if (!window.monolithApi) return;
+  const config = await window.monolithApi.get_background_config().catch(() => null);
+  if (!config) return;
+  skinPreviewPaint = backgroundPaint(config);
+  renderSkins();
+}
+
 async function loadBackground(): Promise<void> {
   const [config, rawGradients] = await Promise.all([
     window.monolithApi.get_background_config(),
@@ -452,10 +505,13 @@ async function loadBackground(): Promise<void> {
   renderCustomGradients();
   requireElement<HTMLInputElement>('#bg-color').value = bgColor;
   requireElement<HTMLElement>('#bg-color-hex').textContent = bgColor;
-  requireElement<HTMLInputElement>('#bg-opacity').value = String(bgTransparency);
+  const bgOpacity = requireElement<HTMLInputElement>('#bg-opacity');
+  bgOpacity.value = String(bgTransparency);
+  syncSlider(bgOpacity);
   requireElement<HTMLElement>('#bg-opacity-value').textContent = `${bgTransparency}%`;
   requireElement<HTMLElement>('#bg-image-path').textContent = bgImage || 'No image selected';
   syncBackgroundRows();
+  void refreshSkinPreviewPaint();
 }
 
 async function persistBackground(): Promise<void> {
@@ -470,6 +526,7 @@ async function persistBackground(): Promise<void> {
       bg_align: bgAlign
     });
     refreshBackground();
+    void refreshSkinPreviewPaint();
   } catch {
     showToast('Could not save background');
   }
@@ -509,6 +566,24 @@ function syncCustomGradientSelection(): void {
     card.classList.toggle('is-default', active);
     card.querySelector<HTMLElement>('.agent-choice__pick')?.setAttribute('aria-pressed', String(active));
   });
+  syncCardIndicator(list);
+}
+
+function wrapSlider(input: HTMLInputElement): HTMLElement {
+  const slider = document.createElement('span');
+  slider.className = 'slider';
+  const track = document.createElement('span');
+  track.className = 'slider__track';
+  track.setAttribute('aria-hidden', 'true');
+  const fill = document.createElement('span');
+  fill.className = 'slider__fill';
+  track.appendChild(fill);
+  const handle = document.createElement('span');
+  handle.className = 'slider__handle';
+  handle.setAttribute('aria-hidden', 'true');
+  slider.append(input, track, handle);
+  syncSlider(input);
+  return slider;
 }
 
 function gradientStopRow(stop: GradientStop, index: number, canRemove: boolean): HTMLElement {
@@ -535,7 +610,6 @@ function gradientStopRow(stop: GradientStop, index: number, canRemove: boolean):
 
   const position = document.createElement('input');
   position.type = 'range';
-  position.className = 'gradient-stop__position';
   position.min = '0';
   position.max = '100';
   position.step = '1';
@@ -568,7 +642,9 @@ function gradientStopRow(stop: GradientStop, index: number, canRemove: boolean):
     renderCustomGradients();
   });
 
-  row.append(picker, code, position, positionValue, remove);
+  const positionSlider = wrapSlider(position);
+  positionSlider.classList.add('gradient-stop__position');
+  row.append(picker, code, positionSlider, positionValue, remove);
   return row;
 }
 
@@ -631,7 +707,7 @@ function gradientEditor(): HTMLElement {
     angleValue.textContent = `${gradientEdit.angle}°`;
     updateGradientPreview();
   });
-  angleSlider.append(angle, angleValue);
+  angleSlider.append(wrapSlider(angle), angleValue);
   angleRow.append(angleLabel, angleSlider);
 
   const typeControl = document.createElement('div');
@@ -800,6 +876,7 @@ function renderCustomGradients(): void {
   }
 
   syncCustomGradientSelection();
+  syncCardIndicator(list, true);
 }
 
 async function applyCustomGradient(index: number): Promise<void> {
@@ -1049,7 +1126,10 @@ function renderSecondaryCommands(): void {
     hidden.setAttribute('aria-label', 'Run hidden');
     const track = document.createElement('span');
     track.className = 'switch__track';
-    hiddenSwitch.append(hidden, track);
+    const thumb = document.createElement('span');
+    thumb.className = 'switch__thumb';
+    thumb.setAttribute('aria-hidden', 'true');
+    hiddenSwitch.append(hidden, track, thumb);
     hiddenWrap.append(hiddenText, hiddenSwitch);
     hiddenWrap.classList.toggle('is-disabled', entry.mode === 'before');
 
@@ -1140,7 +1220,9 @@ function agentCard(
   check.classList.add('agent-choice__check');
   pick.append(svgIcon(choice.icon, choice.mark ? 'i i--sm i--mark' : 'i i--sm'), text, check);
   pick.addEventListener('click', () => {
-    void setDefaultAgent(choice.id).then(renderAgentChoices);
+    void setDefaultAgent(choice.id);
+    syncAgentSelection();
+    syncCardIndicator(requireElement<HTMLElement>('#agent-choices'));
   });
   card.appendChild(pick);
 
@@ -1290,6 +1372,15 @@ function agentEditor(): HTMLElement {
   });
 }
 
+function syncAgentSelection(): void {
+  const current = defaultAgentKey();
+  document.querySelectorAll<HTMLElement>('#agent-choices > .agent-choice[data-agent]').forEach((card) => {
+    const active = card.dataset.agent === current;
+    card.classList.toggle('is-default', active);
+    card.querySelector<HTMLElement>(':scope > .agent-choice__pick')?.setAttribute('aria-pressed', String(active));
+  });
+}
+
 function renderAgentChoices(): void {
   const list = requireElement<HTMLElement>('#agent-choices');
   list.textContent = '';
@@ -1326,6 +1417,7 @@ function renderAgentChoices(): void {
       list.querySelector<HTMLInputElement>('.agent-choice--editing .field')?.focus();
     });
   }
+  syncCardIndicator(list, true);
 }
 
 async function saveAgents(
@@ -1419,7 +1511,9 @@ function syncFileIcons(): void {
     button.setAttribute('aria-pressed', String(button.dataset.fileIcons === fileIcons));
   });
   requireElement<HTMLElement>('#file-icon-saturation-row').toggleAttribute('hidden', fileIcons !== 'color');
-  requireElement<HTMLInputElement>('#file-icon-saturation').value = String(iconSaturation);
+  const saturation = requireElement<HTMLInputElement>('#file-icon-saturation');
+  saturation.value = String(iconSaturation);
+  syncSlider(saturation);
   requireElement<HTMLElement>('#file-icon-saturation-value').textContent = `${iconSaturation}%`;
   requireElement<HTMLInputElement>('#folder-icons').checked = folderIcons;
   document.querySelectorAll<HTMLElement>('#external-drop button').forEach((button) => {
@@ -1976,7 +2070,7 @@ async function setHistoryRetention(retention: string): Promise<void> {
 }
 
 async function clearHistory(): Promise<void> {
-  if (!(await showConfirm('Clear history', 'Delete all history data? This cannot be undone.'))) return;
+  if (!(await showConfirm('Clear history', 'Delete all history data? This cannot be undone.', { destructive: true }))) return;
   await window.monolithApi.clear_history();
   await loadHistory();
 }
@@ -1998,7 +2092,6 @@ const TAB_INDICATORS: Record<string, () => void> = {
     });
   },
   appearance: () => {
-    syncSegIndicator(document.getElementById('animation-type'));
     syncSegIndicator(document.getElementById('bg-type'));
     syncSegIndicator(document.getElementById('bg-layer'));
   },
@@ -2018,6 +2111,8 @@ function showTab(tab: string): void {
   document.querySelectorAll<HTMLElement>('[data-settings-panel]').forEach((panel) => {
     panel.hidden = panel.dataset.settingsPanel !== tab;
   });
+  syncNavIndicator(document.getElementById('settings-nav'));
+  syncCardIndicators(true);
 
   if (tab === 'history') {
     void loadHistory();
@@ -2091,7 +2186,9 @@ function init(): void {
     bgType = button.dataset.bgType;
     if (bgType === 'desktop') {
       bgTransparency = 100;
-      requireElement<HTMLInputElement>('#bg-opacity').value = '100';
+      const bgOpacity = requireElement<HTMLInputElement>('#bg-opacity');
+      bgOpacity.value = '100';
+      syncSlider(bgOpacity);
       requireElement<HTMLElement>('#bg-opacity-value').textContent = '100%';
     }
     if (bgType === 'gradient' && !bgGradient) {
@@ -2244,7 +2341,9 @@ function init(): void {
   });
 
   window.addEventListener('monolith:agentschange', () => {
-    if (dialog?.open && !agentEdit) renderAgentChoices();
+    if (!dialog?.open || agentEdit) return;
+    syncAgentSelection();
+    syncCardIndicator(document.getElementById('agent-choices'));
   });
 
   document.querySelectorAll<HTMLElement>('#history-toggle button').forEach((button) => {
@@ -2300,6 +2399,8 @@ function open(): void {
 
   dialog?.showModal();
   window.requestAnimationFrame(() => {
+    syncNavIndicator(document.getElementById('settings-nav'), true);
+    syncCardIndicators(true);
     if (activeTab === 'terminal') {
       syncSegIndicator(document.getElementById('settings-shell'), true);
     }

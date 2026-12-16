@@ -9,9 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Sidebar: right-click a file or folder to Cut, Copy, or Paste. Paste works on folder rows, file rows (into their parent folder), and the empty tree area (workspace root). Copying writes the file to the OS clipboard too; same-folder pastes auto-rename instead of overwriting.
-- Glass skin: floating surfaces (menus, dialogs, the palette, toasts) use pure Liquid Glass — near-clear tint, specular rim, and real edge refraction on WebView2 — over solid panes. Other skins are unchanged.
+- Liquid Glass skin: floating surfaces (menus, dialogs, the palette, toasts) use pure Liquid Glass — near-clear tint, specular rim, and real edge refraction on WebView2 — over translucent panes that render the Background through. Frosted Glass is the same material with heavier blur. Other skins are unchanged.
 - Settings: Appearance gains an Animation choice — Legacy (the original motion) or Fluid (spring-based engine with morphing menus and liquid indicator pills). Fluid is the default for new installs; existing saves keep their saved choice, defaulting to Fluid.
 - Settings and shared controls adopt the BitChord design language: clearer type hierarchy and more legible hints, accent-tinted active nav icon, opaque segmented pills, white switch thumbs on solid green tracks, softer focus rings, and rounder modals (26px) and menus (12px).
+- Fluid interactions extend to switches, sliders, segmented controls, Settings navigation, and choice cards (skins, colors, gradients, and agents): press-and-drag controls expand into a liquid-glass lens, track the pointer 1:1, and spring or pulse into place on release. Choice cards glide across rows in 2D while dragging.
+- Settings: sliders gain styled tracks, clip-path fills, and pill handles, and the percentage value keeps a fixed width instead of shifting as digits change. Buttons, icon buttons, and shortcut bindings use pill shapes with spring press feedback; option cards and rows use 16px radii.
+- New tab menu: the Agent submenu now opens with the same spring clip-path menu morph as context menus.
 
 ## [3.0.8] - 2026-12-13
 

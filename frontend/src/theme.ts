@@ -1,6 +1,6 @@
 import { show as showToast } from './toast';
 
-export type SkinId = 'solid' | 'transparent' | 'acrylic' | 'glass' | 'aero';
+export type SkinId = 'solid' | 'transparent' | 'acrylic' | 'glass' | 'frosted' | 'aero';
 
 export type MotionId = 'legacy' | 'fluid';
 
@@ -100,7 +100,8 @@ const SKINS: readonly Skin[] = [
   { id: 'solid', name: 'Solid', hint: 'Opaque surfaces. The current look.' },
   { id: 'transparent', name: 'Transparent', hint: 'Solid surfaces at reduced opacity. The desktop shows through.' },
   { id: 'acrylic', name: 'Acrylic', hint: 'Mica-style wallpaper tint with a soft blur and grain.' },
-  { id: 'glass', name: 'Glass', hint: 'Liquid glass floating surfaces over solid panes.' },
+  { id: 'glass', name: 'Liquid Glass', hint: 'Clear liquid refraction over a translucent background.' },
+  { id: 'frosted', name: 'Frosted Glass', hint: 'Heavier frost blur over a translucent background.' },
   { id: 'aero', name: 'Aero', hint: 'Glossy Vista-era chrome, modernized.' }
 ];
 

@@ -1,3 +1,4 @@
+import { copyText } from './clipboard';
 import { showContextMenu, type ContextMenuItem } from './context-menu';
 import { surfaces, type SurfaceInstance, type SurfaceTab } from './surfaces';
 import { workspace } from './workspace';
@@ -91,7 +92,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         {
           label: 'Copy path',
           icon: 'i-copy',
-          run: () => { void navigator.clipboard.writeText(filePath); }
+          run: () => { void copyText(filePath); }
         },
         {
           label: 'Reveal in Explorer',

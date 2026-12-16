@@ -7,11 +7,12 @@ import {
   defaultAgentKey,
   setDefaultAgent
 } from './agents';
-import { showContextMenu, wireMenuKeys, type ContextMenuItem } from './context-menu';
+import { copyText } from './clipboard';
+import { showContextMenu, startMenuMorph, wireMenuKeys, type ContextMenuItem } from './context-menu';
 import { showChoice } from './dialog';
 import { activeFileIconStyle, fileIconForPath, type FileIconStyle } from './file-icons';
 import { svgIcon } from './icons';
-import { motionMode, placePillFluid } from './motion';
+import { motionMode, placePillFluid, reducedMotion } from './motion';
 import { isPathUnder, replacePathPrefix } from './paths';
 import { matches } from './shortcuts';
 import { shell, indicatorStyle, holdTerminalResizes } from './shell';
@@ -24,6 +25,10 @@ function agentIcon(id: string, mark = false): SVGSVGElement {
 
 const MENU_EXIT_MS = 120;
 
+function menuExitMs(): number {
+  return motionMode() === 'fluid' && !reducedMotion() ? 300 : MENU_EXIT_MS;
+}
+
 function enterMenu(menu: HTMLElement): void {
   menu.classList.add('is-entering');
   void menu.offsetWidth;
@@ -33,7 +38,7 @@ function enterMenu(menu: HTMLElement): void {
 function leaveMenu(menu: HTMLElement): void {
   if (menu.classList.contains('is-leaving')) return;
   menu.classList.add('is-leaving');
-  window.setTimeout(() => menu.remove(), MENU_EXIT_MS);
+  window.setTimeout(() => menu.remove(), menuExitMs());
 }
 
 export type SplitDir = 'row' | 'column';
@@ -1441,7 +1446,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       pathActions.push({
         label: 'Copy path',
         icon: 'i-copy',
-        run: () => { void navigator.clipboard.writeText(path); }
+        run: () => { void copyText(path); }
       });
       pathActions.push({
         label: 'Reveal in Explorer',
@@ -1684,6 +1689,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     menu.style.transformOrigin = `${rect.left + rect.width / 2 - left}px 0`;
 
     let submenu: HTMLElement | null = null;
+    let subMorph: Animation[] = [];
     let openTimer = 0;
     let closeTimer = 0;
     const picker = window.__monolithAgentSettings?.pickOnNewTab === true;
@@ -1729,8 +1735,10 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       if (!submenu) return;
       const leaving = submenu;
       submenu = null;
+      for (const anim of subMorph) anim.cancel();
+      subMorph = [];
       leaving.classList.add('is-leaving');
-      window.setTimeout(() => leaving.remove(), MENU_EXIT_MS);
+      window.setTimeout(() => leaving.remove(), menuExitMs());
       agentRow.setAttribute('aria-expanded', 'false');
       if (refocus) agentRow.focus();
     };
@@ -1839,11 +1847,17 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       let top = rowRect.top - 4;
       const height = sub.offsetHeight;
       if (top + height > window.innerHeight - 8) top = window.innerHeight - height - 8;
-      sub.style.left = `${Math.max(8, left)}px`;
-      sub.style.top = `${Math.max(8, top)}px`;
-      sub.style.transformOrigin = `${originX}px ${rowRect.top + rowRect.height / 2 - top}px`;
+      const placedLeft = Math.max(8, left);
+      const placedTop = Math.max(8, top);
+      sub.style.left = `${placedLeft}px`;
+      sub.style.top = `${placedTop}px`;
+      sub.style.transformOrigin = `${originX}px ${rowRect.top + rowRect.height / 2 - placedTop}px`;
       agentRow.setAttribute('aria-expanded', 'true');
-      enterMenu(sub);
+      const morph = motionMode() === 'fluid' && !reducedMotion()
+        ? startMenuMorph(sub, placedLeft, placedTop, rowRect)
+        : null;
+      subMorph = morph ?? [];
+      if (!morph) enterMenu(sub);
 
       syncStars();
 

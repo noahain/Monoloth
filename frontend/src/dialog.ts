@@ -3,7 +3,11 @@ import { enhanceLiquidGlass } from './liquid-glass';
 export interface DialogOptions {
   defaultIndex?: number;
   cancelValue?: number | null;
+  destructive?: boolean;
+  alert?: boolean;
 }
+
+let dialogCounter = 0;
 
 function requireElement<T extends Element>(root: ParentNode, selector: string): T {
   const element = root.querySelector<T>(selector);
@@ -30,13 +34,26 @@ export function open(
       '<div class="modal__foot"></div>' +
       '</div>';
 
-    requireElement<HTMLElement>(dialog, '.modal__title').textContent = title;
-    if (body) requireElement<HTMLElement>(dialog, '.modal__content').appendChild(body);
+    const dialogId = ++dialogCounter;
+    const titleEl = requireElement<HTMLElement>(dialog, '.modal__title');
+    titleEl.textContent = title;
+    titleEl.id = `monolith-dialog-title-${dialogId}`;
+    dialog.setAttribute('aria-labelledby', titleEl.id);
+    if (options.alert) dialog.setAttribute('role', 'alertdialog');
+    if (body) {
+      if (body.tagName !== 'INPUT' && !body.id) {
+        body.id = `monolith-dialog-body-${dialogId}`;
+        dialog.setAttribute('aria-describedby', body.id);
+      }
+      requireElement<HTMLElement>(dialog, '.modal__content').appendChild(body);
+    }
 
     const foot = requireElement<HTMLElement>(dialog, '.modal__foot');
     buttons.forEach((label, index) => {
       const button = document.createElement('button');
-      button.className = `btn${index === defaultIndex ? ' btn--primary' : ''}`;
+      button.className = `btn${index === defaultIndex
+        ? (options.destructive ? ' btn--danger-fill' : ' btn--primary')
+        : ''}`;
       button.textContent = label;
       button.addEventListener('click', () => {
         dialog.close();
@@ -56,6 +73,14 @@ export function open(
     dialog.showModal();
     glassCleanup = enhanceLiquidGlass(dialog);
 
+    let downOnBackdrop = false;
+    dialog.addEventListener('pointerdown', (event) => {
+      downOnBackdrop = event.target === dialog;
+    });
+    dialog.addEventListener('click', (event) => {
+      if (downOnBackdrop && event.target === dialog) dialog.close();
+    });
+
     const target = foot.querySelectorAll<HTMLButtonElement>('.btn')[defaultIndex];
     target?.focus();
   });
@@ -67,8 +92,17 @@ function paragraph(text: string): HTMLParagraphElement {
   return element;
 }
 
-export function showConfirm(title: string, message: string): Promise<boolean> {
-  return open(title, paragraph(message), ['OK', 'Cancel'], { defaultIndex: 0, cancelValue: 1 }).then(
+export function showConfirm(
+  title: string,
+  message: string,
+  options?: { destructive?: boolean }
+): Promise<boolean> {
+  return open(title, paragraph(message), ['OK', 'Cancel'], {
+    defaultIndex: 0,
+    cancelValue: 1,
+    alert: true,
+    destructive: options?.destructive
+  }).then(
     (index) => index === 0
   );
 }

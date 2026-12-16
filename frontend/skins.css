@@ -69,7 +69,9 @@ dialog.palette {
 }
 
 [data-skin="glass"] dialog.modal,
-[data-skin="glass"] dialog.palette {
+[data-skin="glass"] dialog.palette,
+[data-skin="frosted"] dialog.modal,
+[data-skin="frosted"] dialog.palette {
     -webkit-backdrop-filter: var(--skin-overlay-backdrop);
     backdrop-filter: var(--skin-overlay-backdrop);
     box-shadow:
@@ -77,13 +79,15 @@ dialog.palette {
         0 4px 14px rgb(0 0 0 / 0.2);
 }
 
-[data-skin="glass"] dialog.modal {
+[data-skin="glass"] dialog.modal,
+[data-skin="frosted"] dialog.modal {
     box-shadow:
         var(--skin-specular),
         0 4px 14px rgb(0 0 0 / 0.2);
 }
 
-[data-skin="glass"] dialog.palette::backdrop {
+[data-skin="glass"] dialog.palette::backdrop,
+[data-skin="frosted"] dialog.palette::backdrop {
     background: rgb(0 0 0 / 0.35);
 }
 
@@ -112,7 +116,7 @@ dialog.palette {
     --skin-window-controls-border: transparent;
     --skin-window-controls-shadow: none;
     --skin-tab-indicator: var(--fill-active);
-    --skin-seg-indicator: var(--surface-raised);
+    --skin-seg-indicator: color-mix(in srgb, var(--c-raised) 85%, var(--c-ink) 15%);
 }
 
 /* -------------------------------------------------------------
@@ -152,7 +156,7 @@ dialog.palette {
     --skin-window-controls-border: transparent;
     --skin-window-controls-shadow: none;
     --skin-tab-indicator: var(--fill-active);
-    --skin-seg-indicator: var(--surface-raised);
+    --skin-seg-indicator: color-mix(in srgb, var(--c-raised) 85%, var(--c-ink) 15%);
 }
 
 /* -------------------------------------------------------------
@@ -195,7 +199,7 @@ dialog.palette {
     --skin-window-controls-border: transparent;
     --skin-window-controls-shadow: none;
     --skin-tab-indicator: var(--fill-active);
-    --skin-seg-indicator: var(--surface-raised);
+    --skin-seg-indicator: color-mix(in srgb, var(--c-raised) 85%, var(--c-ink) 15%);
 }
 
 /* -------------------------------------------------------------
@@ -298,7 +302,8 @@ dialog.palette {
    panes that render the behind background through
    ------------------------------------------------------------- */
 
-[data-skin="glass"] {
+[data-skin="glass"],
+[data-skin="frosted"] {
     --surface-canvas: transparent;
     --chrome-bg: transparent;
     --sidebar-bg: var(--skin-liquid-tint);
@@ -345,7 +350,12 @@ dialog.palette {
     --skin-window-controls-border: transparent;
     --skin-window-controls-shadow: none;
     --skin-tab-indicator: var(--fill-active);
-    --skin-seg-indicator: var(--surface-raised);
+    --skin-seg-indicator: color-mix(in srgb, var(--c-raised) 85%, var(--c-ink) 15%);
+}
+
+[data-skin="frosted"] {
+    --skin-window-backdrop: blur(51px) saturate(1.7);
+    --skin-overlay-backdrop: blur(24px) saturate(170%) brightness(1.04);
 }
 
 /* -------------------------------------------------------------
@@ -613,26 +623,30 @@ dialog.palette {
         0 0 20px hsl(from var(--c-accent) h calc(s * 1.6) 58% / 0.14);
 }
 
-/* glass — liquid glass overlay treatments */
+/* glass — liquid/frosted glass overlay treatments */
 
 [data-skin="glass"] .ws-menu,
-[data-skin="glass"] .new-menu {
+[data-skin="glass"] .new-menu,
+[data-skin="frosted"] .ws-menu,
+[data-skin="frosted"] .new-menu {
     box-shadow:
         var(--skin-specular),
         0 4px 14px rgb(0 0 0 / 0.2);
 }
 
-[data-skin="glass"] .tip {
+[data-skin="glass"] .tip,
+[data-skin="frosted"] .tip {
     background: var(--skin-liquid-tint);
     border-color: var(--line-default);
-    -webkit-backdrop-filter: blur(4px) saturate(170%) brightness(1.04);
-    backdrop-filter: blur(4px) saturate(170%) brightness(1.04);
+    -webkit-backdrop-filter: var(--skin-overlay-backdrop);
+    backdrop-filter: var(--skin-overlay-backdrop);
     box-shadow:
         var(--skin-specular),
         0 4px 14px rgb(0 0 0 / 0.2);
 }
 
-[data-skin="glass"] .toast {
+[data-skin="glass"] .toast,
+[data-skin="frosted"] .toast {
     border-radius: 12px;
     box-shadow:
         var(--skin-specular),
@@ -652,7 +666,7 @@ dialog.palette {
         linear-gradient(to bottom,
             color-mix(in srgb, var(--c-pane) 55%, transparent),
             color-mix(in srgb, var(--c-pane) 55%, transparent)),
-        var(--swatch-backdrop);
+        var(--skin-preview-bg, var(--swatch-backdrop));
 }
 
 .skin-option__swatch[data-swatch="acrylic"] {
@@ -663,7 +677,7 @@ dialog.palette {
         linear-gradient(to bottom,
             color-mix(in srgb, var(--c-pane) 88%, transparent),
             color-mix(in srgb, var(--c-pane) 88%, transparent)),
-        var(--swatch-backdrop);
+        var(--skin-preview-bg, var(--swatch-backdrop));
 }
 
 .skin-option__swatch[data-swatch="glass"] {
@@ -674,7 +688,18 @@ dialog.palette {
         linear-gradient(to bottom,
             color-mix(in srgb, var(--c-ink) 6%, transparent),
             color-mix(in srgb, var(--c-ink) 6%, transparent)),
-        var(--swatch-backdrop);
+        var(--skin-preview-bg, var(--swatch-backdrop));
+}
+
+.skin-option__swatch[data-swatch="frosted"] {
+    background:
+        linear-gradient(to bottom,
+            color-mix(in srgb, white 7%, transparent),
+            transparent 55%),
+        linear-gradient(to bottom,
+            color-mix(in srgb, var(--c-ink) 12%, transparent),
+            color-mix(in srgb, var(--c-ink) 12%, transparent)),
+        var(--skin-preview-bg, var(--swatch-backdrop));
 }
 
 .skin-option__swatch[data-swatch="aero"] {
@@ -686,7 +711,7 @@ dialog.palette {
         linear-gradient(to bottom,
             color-mix(in srgb, var(--c-accent) 62%, transparent),
             color-mix(in srgb, var(--c-accent) 62%, transparent)),
-        var(--swatch-backdrop);
+        var(--skin-preview-bg, var(--swatch-backdrop));
 }
 
 /* -------------------------------------------------------------
@@ -694,7 +719,8 @@ dialog.palette {
    ------------------------------------------------------------- */
 
 @media (prefers-contrast: more) {
-    [data-skin="glass"] {
+    [data-skin="glass"],
+    [data-skin="frosted"] {
         --skin-window-backdrop: none;
         --skin-overlay-backdrop: none;
         --skin-specular: transparent;
@@ -706,7 +732,9 @@ dialog.palette {
     }
 
     [data-skin="glass"] .tip,
-    [data-skin="glass"] .browser__card {
+    [data-skin="glass"] .browser__card,
+    [data-skin="frosted"] .tip,
+    [data-skin="frosted"] .browser__card {
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
     }
@@ -747,7 +775,9 @@ dialog.palette {
 
     dialog::backdrop,
     [data-skin="glass"] .tip,
-    [data-skin="glass"] .browser__card {
+    [data-skin="glass"] .browser__card,
+    [data-skin="frosted"] .tip,
+    [data-skin="frosted"] .browser__card {
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
     }

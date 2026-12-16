@@ -16,6 +16,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const MAP_SCALE = 0.5;
 const DEFAULT_AMOUNT = 24;
 const DEFAULT_BLUR = 4;
+const DEFAULT_FROSTED_BLUR = 24;
 const DEFAULT_REFRACTION_HEIGHT = 24;
 
 export function sdRoundedRect(
@@ -168,7 +169,7 @@ export function enhanceLiquidGlass(
   if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
 
   const amount = options.amount ?? DEFAULT_AMOUNT;
-  const blur = options.blur ?? DEFAULT_BLUR;
+  const requestedBlur = options.blur;
   const depthEffect = options.depthEffect ?? 1;
   const filterId = `monolith-lg-${++filterCounter}`;
   const reduced = window.matchMedia?.('(prefers-reduced-transparency: reduce)');
@@ -183,7 +184,8 @@ export function enhanceLiquidGlass(
   let frame = 0;
 
   function glassActive(): boolean {
-    return document.documentElement.dataset.skin === 'glass'
+    const skin = document.documentElement.dataset.skin;
+    return (skin === 'glass' || skin === 'frosted')
       && !reduced?.matches
       && !contrast?.matches;
   }
@@ -255,6 +257,8 @@ export function enhanceLiquidGlass(
     imageEl?.setAttribute('href', uri);
     imageEl?.setAttribute('result', 'map');
 
+    const skin = document.documentElement.dataset.skin;
+    const blur = requestedBlur ?? (skin === 'frosted' ? DEFAULT_FROSTED_BLUR : DEFAULT_BLUR);
     const value = `saturate(170%) blur(${blur}px) brightness(1.04) url(#${filterId})`;
     el.style.setProperty('backdrop-filter', value);
     el.style.setProperty('-webkit-backdrop-filter', value);

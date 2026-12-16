@@ -4,6 +4,7 @@ import { closeContextMenu, installContextMenu } from './context-menu';
 import { installDiff } from './diff';
 import { installEditor } from './editor';
 import { installLiquidGlassDialogs } from './liquid-glass';
+import { installCardDrag, installNavDrag, installSegDrag, installSliderDrag, installSwitchDrag } from './motion';
 import { migrateTheme } from './migrate';
 import { palette } from './palette';
 import { startSession } from './session';
@@ -60,6 +61,11 @@ async function boot(): Promise<void> {
   installTheme().init(migrated);
   installContextMenu();
   installLiquidGlassDialogs();
+  installSwitchDrag();
+  installSliderDrag();
+  installSegDrag();
+  installNavDrag();
+  installCardDrag();
 
   const ptyInfo = ready ? await window.monolithApi.get_windows_pty_info() : null;
   if (ptyInfo) window.__monolithWindowsPty = ptyInfo;

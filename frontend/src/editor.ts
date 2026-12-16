@@ -1,4 +1,4 @@
-import { readClipboardText } from './clipboard';
+import { copyText, readClipboardText } from './clipboard';
 import { showContextMenu, type ContextMenuItem } from './context-menu';
 import { CSV_PREVIEW_ROW_LIMIT, createCsvTable, delimiterForPath, parseDelimited } from './csv';
 import { showChoice, showConfirm } from './dialog';
@@ -140,7 +140,7 @@ function mediaMenu(event: MouseEvent, tab: SurfaceTab, root: HTMLElement, path: 
     {
       label: 'Copy path',
       icon: 'i-copy',
-      run: () => { void navigator.clipboard.writeText(path); }
+      run: () => { void copyText(path); }
     },
     {
       label: 'Reveal in Explorer',
@@ -196,6 +196,10 @@ function createVisualMedia(
   status.className = 'media__status';
   status.textContent = 'Loading…';
 
+  const skeleton = document.createElement('div');
+  skeleton.className = 'media__skeleton';
+  skeleton.setAttribute('aria-hidden', 'true');
+
   const content = kind === 'video'
     ? document.createElement('video')
     : document.createElement('img');
@@ -230,7 +234,7 @@ function createVisualMedia(
   zoomIn.setAttribute('aria-label', 'Zoom in');
   zoom.append(zoomOut, zoomValue, zoomIn);
 
-  root.append(frame, status, zoom);
+  root.append(frame, skeleton, status, zoom);
   host.appendChild(root);
 
   let path = tab.path ?? '';
@@ -254,6 +258,7 @@ function createVisualMedia(
     frame.hidden = true;
     canvas.style.visibility = 'hidden';
     zoom.hidden = true;
+    skeleton.hidden = true;
     status.hidden = true;
     root.querySelector('.media__error')?.remove();
     root.appendChild(mediaError(message, path));
@@ -323,6 +328,7 @@ function createVisualMedia(
       return;
     }
     root.querySelector('.media__error')?.remove();
+    skeleton.hidden = true;
     status.hidden = true;
     applyFit();
   };
@@ -336,6 +342,7 @@ function createVisualMedia(
     errors = new AbortController();
     root.querySelector('.media__error')?.remove();
     frame.hidden = false;
+    skeleton.hidden = false;
     status.hidden = false;
     status.textContent = 'Loading…';
     zoom.hidden = true;
@@ -568,10 +575,11 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
           if (!current) return;
           const text = current.getSelection();
           if (!text) return;
-          void navigator.clipboard.writeText(text).then(() => {
+          void copyText(text, undefined, 'Could not cut').then((copied) => {
+            if (!copied) return;
             current.replaceSelection('');
             current.focus();
-          }).catch(() => showToast('Could not cut'));
+          });
         }
       },
       {
@@ -580,7 +588,7 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         disabled: selection.length === 0,
         run: () => {
           state.cm?.focus();
-          void navigator.clipboard.writeText(selection).catch(() => showToast('Could not copy'));
+          void copyText(selection);
         }
       },
       {
@@ -619,7 +627,7 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
           shortcut: 'Ctrl+C',
           disabled: !selection,
           run: () => {
-            void navigator.clipboard.writeText(selection).catch(() => showToast('Could not copy'));
+            void copyText(selection);
           }
         },
         {
@@ -677,7 +685,7 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         {
           label: 'Copy path',
           icon: 'i-copy',
-          run: () => { void navigator.clipboard.writeText(path); }
+          run: () => { void copyText(path); }
         },
         {
           label: 'Reveal in Explorer',

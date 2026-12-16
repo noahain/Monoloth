@@ -1,5 +1,5 @@
 import { imagePasteSequence } from './agent-paste';
-import { readClipboardText } from './clipboard';
+import { copyText, readClipboardText } from './clipboard';
 import { showContextMenu } from './context-menu';
 import { showChoice } from './dialog';
 import { surfaces, type SurfaceDefinition, type SurfaceInstance, type SurfaceTab } from './surfaces';
@@ -162,7 +162,7 @@ function openTerminalMenu(event: MouseEvent, context: TerminalMenuContext): void
         disabled: selection.length === 0,
         run: () => {
           context.term()?.focus();
-          void navigator.clipboard.writeText(selection).catch(() => showToast('Could not copy'));
+          void copyText(selection);
         }
       },
       {

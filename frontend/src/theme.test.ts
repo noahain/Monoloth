@@ -46,13 +46,21 @@ const GRAPHITE: ColorValues = {
 };
 
 describe('theme engine', () => {
-  it('defaults to solid/graphite and exposes five skins', () => {
+  it('defaults to solid/graphite and exposes six skins', () => {
     const h = createHarness();
     h.theme.init(null);
 
     expect(h.theme.getState().skin).toBe('solid');
     expect(h.theme.getState().color).toBe('graphite');
-    expect(h.theme.getSkins()).toHaveLength(5);
+    expect(h.theme.getSkins()).toHaveLength(6);
+    expect(h.theme.getSkins().map((skin) => skin.id)).toEqual([
+      'solid',
+      'transparent',
+      'acrylic',
+      'glass',
+      'frosted',
+      'aero'
+    ]);
     expect(h.dataset.skin).toBe('solid');
   });
 

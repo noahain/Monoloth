@@ -1,3 +1,4 @@
+import { copyText } from './clipboard';
 import { settings } from './settings';
 import { binding, matches } from './shortcuts';
 import { sidebar } from './sidebar';
@@ -113,7 +114,7 @@ function actionRows(): PaletteRow[] {
     void window.monolithApi.open_external_terminal('', workspace.activeRoot());
   });
   add('copy-path', 'Copy workspace path', '', () => {
-    void navigator.clipboard.writeText(workspace.activeRoot());
+    void copyText(workspace.activeRoot());
   });
   add('close-workspace', 'Close workspace', '', async () => {
     const entry = workspace.active();

@@ -1,3 +1,4 @@
+import { copyText } from './clipboard';
 import { closeContextMenu, isContextMenuOpen, showContextMenu, showMenuAt, type ContextMenuItem } from './context-menu';
 import { showConfirm, showPrompt } from './dialog';
 import { fileIconElement, type FileIconStyle } from './file-icons';
@@ -970,7 +971,8 @@ async function renameEntry(entry: Workspace, full: string, isDir: boolean): Prom
 async function deleteEntry(entry: Workspace, full: string, isDir: boolean): Promise<void> {
   const confirmed = await showConfirm(
     isDir ? 'Delete folder' : 'Delete file',
-    `Delete ${full}? This cannot be undone.`
+    `Delete ${full}? This cannot be undone.`,
+    { destructive: true }
   );
   if (!confirmed) return;
 
@@ -1038,7 +1040,7 @@ function fileRowMenu(
   ]);
 
   items.push([
-    { label: 'Copy path', icon: 'i-copy', run: () => { void navigator.clipboard.writeText(full); } },
+    { label: 'Copy path', icon: 'i-copy', run: () => { void copyText(full); } },
     {
       label: 'Reveal in Explorer',
       icon: 'i-external',
@@ -1069,7 +1071,7 @@ function fileRootMenu(event: MouseEvent, entry: Workspace): void {
     {
       label: 'Copy path',
       icon: 'i-copy',
-      run: () => { void navigator.clipboard.writeText(entry.root); }
+      run: () => { void copyText(entry.root); }
     },
     {
       label: 'Reveal in Explorer',
@@ -1153,7 +1155,7 @@ function changeMenu(event: MouseEvent, entry: Workspace, change: Change): void {
     },
     stageItem
   ], [
-    { label: 'Copy path', icon: 'i-copy', run: () => { void navigator.clipboard.writeText(full); } },
+    { label: 'Copy path', icon: 'i-copy', run: () => { void copyText(full); } },
     {
       label: 'Reveal in Explorer',
       icon: 'i-external',
@@ -1168,7 +1170,7 @@ function branchMenu(event: MouseEvent, branch: string): void {
       label: 'Copy branch name',
       icon: 'i-copy',
       disabled: !branch,
-      run: () => { void navigator.clipboard.writeText(branch); }
+      run: () => { void copyText(branch); }
     },
     { label: 'Refresh status', icon: 'i-refresh', run: refreshGit }
   ]], { footer: branch });
@@ -1179,12 +1181,12 @@ function commitMenu(event: MouseEvent, commit: { hash: string; subject: string }
     {
       label: 'Copy hash',
       icon: 'i-copy',
-      run: () => { void navigator.clipboard.writeText(commit.hash); }
+      run: () => { void copyText(commit.hash); }
     },
     {
       label: 'Copy message',
       icon: 'i-copy',
-      run: () => { void navigator.clipboard.writeText(commit.subject); }
+      run: () => { void copyText(commit.subject); }
     }
   ]], { footer: commit.hash });
 }
@@ -1475,7 +1477,7 @@ function pathActions(root: string, copyLabel = 'Copy path'): ContextMenuItem[] {
     {
       label: copyLabel,
       icon: 'i-copy',
-      run: () => { void navigator.clipboard.writeText(root); }
+      run: () => { void copyText(root); }
     }
   ];
 }
@@ -1934,7 +1936,7 @@ function init(): void {
         label: 'Copy branch name',
         icon: 'i-copy',
         disabled: !git.branch,
-        run: () => { void navigator.clipboard.writeText(git.branch); }
+        run: () => { void copyText(git.branch); }
       }
     ]], { footer: git.branch });
   });
@@ -1967,7 +1969,7 @@ function init(): void {
 }
 
 function copyBranch(): void {
-  if (git.branch) void navigator.clipboard.writeText(git.branch);
+  if (git.branch) void copyText(git.branch);
 }
 
 function filterGit(): void {

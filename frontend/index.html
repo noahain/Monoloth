@@ -466,9 +466,33 @@
                                 <span class="theme-section__title">Animation</span>
                                 <span class="theme-section__hint">Legacy is the current motion. Fluid is the spring engine.</span>
                             </div>
-                            <div class="seg seg--full" id="animation-type">
-                                <button data-motion-type="legacy" aria-pressed="false">Legacy</button>
-                                <button data-motion-type="fluid" aria-pressed="true">Fluid</button>
+                            <div class="skin-list" id="animation-type">
+                                <button type="button" class="skin-option motion-option" data-motion-type="legacy" aria-pressed="false">
+                                    <span class="motion-preview" aria-hidden="true">
+                                        <span class="motion-toggle"><span class="motion-toggle__thumb"></span></span>
+                                        <span class="motion-menu"><span class="motion-menu__row"></span><span class="motion-menu__row"></span><span class="motion-menu__row"></span></span>
+                                    </span>
+                                    <span class="skin-option__head">
+                                        <span class="skin-option__text">
+                                            <span class="skin-option__name">Legacy</span>
+                                            <span class="skin-option__hint">The original motion.</span>
+                                        </span>
+                                        <svg class="i i--sm skin-option__check"><use href="#i-check" /></svg>
+                                    </span>
+                                </button>
+                                <button type="button" class="skin-option motion-option" data-motion-type="fluid" aria-pressed="true">
+                                    <span class="motion-preview" aria-hidden="true">
+                                        <span class="motion-toggle"><span class="motion-toggle__thumb"></span></span>
+                                        <span class="motion-menu"><span class="motion-menu__row"></span><span class="motion-menu__row"></span><span class="motion-menu__row"></span></span>
+                                    </span>
+                                    <span class="skin-option__head">
+                                        <span class="skin-option__text">
+                                            <span class="skin-option__name">Fluid</span>
+                                            <span class="skin-option__hint">Spring engine with morphing menus.</span>
+                                        </span>
+                                        <svg class="i i--sm skin-option__check"><use href="#i-check" /></svg>
+                                    </span>
+                                </button>
                             </div>
                         </div>
                         <div class="theme-section">
@@ -580,7 +604,11 @@
                                 <span class="setting__hint">Lower fades the background.</span>
                             </div>
                             <div class="bg-slider">
-                                <input type="range" id="bg-opacity" min="0" max="100" step="1" aria-label="Background opacity">
+                                <span class="slider">
+                                    <input type="range" id="bg-opacity" min="0" max="100" step="1" aria-label="Background opacity">
+                                    <span class="slider__track" aria-hidden="true"><span class="slider__fill"></span></span>
+                                    <span class="slider__handle" aria-hidden="true"></span>
+                                </span>
                                 <span class="bg-slider__value" id="bg-opacity-value">75%</span>
                             </div>
                         </div>
@@ -589,7 +617,7 @@
                                 <span class="setting__label">Align to monitor</span>
                                 <span class="setting__hint">Size the background to the monitor and shift it as the window moves.</span>
                             </div>
-                            <label class="switch"><input type="checkbox" id="bg-align"><span class="switch__track"></span></label>
+                            <label class="switch"><input type="checkbox" id="bg-align"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
                         </div>
                         <div class="setting" id="bg-layer-row" hidden>
                             <div class="setting__text">
@@ -620,7 +648,11 @@
                                 <span class="setting__hint">Lower fades the brand colours toward mono.</span>
                             </div>
                             <div class="bg-slider">
-                                <input type="range" id="file-icon-saturation" min="0" max="100" step="1" aria-label="File icon saturation">
+                                <span class="slider">
+                                    <input type="range" id="file-icon-saturation" min="0" max="100" step="1" aria-label="File icon saturation">
+                                    <span class="slider__track" aria-hidden="true"><span class="slider__fill"></span></span>
+                                    <span class="slider__handle" aria-hidden="true"></span>
+                                </span>
                                 <span class="bg-slider__value" id="file-icon-saturation-value">100%</span>
                             </div>
                         </div>
@@ -629,7 +661,7 @@
                                 <span class="setting__label">Folder icons</span>
                                 <span class="setting__hint">Show the folder glyph beside the disclosure arrow.</span>
                             </div>
-                            <label class="switch"><input type="checkbox" id="folder-icons" aria-label="Show folder icons" checked><span class="switch__track"></span></label>
+                            <label class="switch"><input type="checkbox" id="folder-icons" aria-label="Show folder icons" checked><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
                         </div>
                         <div class="setting">
                             <div class="setting__text">
@@ -646,7 +678,7 @@
                                 <span class="setting__label">Hide sidebar scrollbar</span>
                                 <span class="setting__hint">Removes the scrollbar from the Files and Git views.</span>
                             </div>
-                            <label class="switch"><input type="checkbox" id="sidebar-scrollbar-hidden" aria-label="Hide sidebar scrollbar"><span class="switch__track"></span></label>
+                            <label class="switch"><input type="checkbox" id="sidebar-scrollbar-hidden" aria-label="Hide sidebar scrollbar"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
                         </div>
                     </section>
                     <section data-settings-panel="workspace" hidden>
@@ -655,7 +687,7 @@
                                 <span class="setting__label">Save workspace state</span>
                                 <span class="setting__hint">Restore open tabs, splits, and surfaces across launches. Off keeps the workspace list but starts each one empty.</span>
                             </div>
-                            <label class="switch"><input type="checkbox" id="workspace-save-state" aria-label="Save workspace state" checked><span class="switch__track"></span></label>
+                            <label class="switch"><input type="checkbox" id="workspace-save-state" aria-label="Save workspace state" checked><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
                         </div>
                         <div class="setting">
                             <div class="setting__text">
@@ -680,7 +712,7 @@
                                 <span class="setting__label">Hide file scrollbar</span>
                                 <span class="setting__hint">Removes the scrollbar from file tabs and diffs.</span>
                             </div>
-                            <label class="switch"><input type="checkbox" id="file-scrollbar-hidden" aria-label="Hide file scrollbar"><span class="switch__track"></span></label>
+                            <label class="switch"><input type="checkbox" id="file-scrollbar-hidden" aria-label="Hide file scrollbar"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
                         </div>
                         <div class="theme-section">
                             <div class="theme-section__head">
@@ -705,7 +737,7 @@
                         </div>
                         <div class="setting">
                             <div class="setting__text"><span class="setting__label">Hide terminal scrollbar</span><span class="setting__hint">Removes the scrollbar from terminal and agent tabs.</span></div>
-                            <label class="switch"><input type="checkbox" id="terminal-scrollbar-hidden" aria-label="Hide terminal scrollbar"><span class="switch__track"></span></label>
+                            <label class="switch"><input type="checkbox" id="terminal-scrollbar-hidden" aria-label="Hide terminal scrollbar"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
                         </div>
                     </section>
                     <section data-settings-panel="agent" hidden>
@@ -721,14 +753,14 @@
                                 <span class="setting__label">Agent picker on new tab</span>
                                 <span class="setting__hint">Show a chevron on the Agent row for picking another agent. The row itself launches the default.</span>
                             </div>
-                            <label class="switch"><input type="checkbox" id="setting-agent-picker"><span class="switch__track"></span></label>
+                            <label class="switch"><input type="checkbox" id="setting-agent-picker"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
                         </div>
                         <div class="setting">
                             <div class="setting__text">
                                 <span class="setting__label">WebGL rendering</span>
                                 <span class="setting__hint">Use GPU rendering for terminal and agent tabs. Applies to new tabs; off uses the DOM renderer.</span>
                             </div>
-                            <label class="switch"><input type="checkbox" id="setting-agent-webgl" aria-label="Use WebGL rendering"><span class="switch__track"></span></label>
+                            <label class="switch"><input type="checkbox" id="setting-agent-webgl" aria-label="Use WebGL rendering"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
                         </div>
                         <div class="theme-section">
                             <div class="theme-section__head">

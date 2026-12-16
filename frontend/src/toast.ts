@@ -9,6 +9,7 @@ export function show(message: string): void {
 
   const toast = document.createElement('div');
   toast.className = 'toast';
+  toast.setAttribute('role', 'status');
 
   const text = document.createElement('span');
   text.className = 'toast__msg';

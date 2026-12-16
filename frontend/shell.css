@@ -1091,6 +1091,36 @@ body.is-ws-dragging .ws-menu__item {
     font-variant-numeric: tabular-nums;
 }
 
+.media__skeleton {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: min(420px, 70%);
+    height: min(260px, 55%);
+    transform: translate(-50%, -50%);
+    border-radius: var(--radius-md);
+    background: var(--fill);
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.media__skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent,
+        color-mix(in srgb, var(--c-ink) 10%, transparent), transparent);
+    transform: translateX(-100%);
+    animation: media-skeleton-sweep 1.4s var(--ease-in-out) infinite;
+    will-change: transform;
+}
+
+@keyframes media-skeleton-sweep {
+    to {
+        transform: translateX(100%);
+    }
+}
+
 .media__status {
     position: absolute;
     top: var(--space-md);

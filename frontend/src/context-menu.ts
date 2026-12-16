@@ -1,4 +1,4 @@
-import { readClipboardText } from './clipboard';
+import { copyText, readClipboardText } from './clipboard';
 import { svgIcon } from './icons';
 import { enhanceLiquidGlass } from './liquid-glass';
 import {
@@ -196,7 +196,7 @@ export function showMenuAt(
   presentMenu(x, y, document.body, groups, options);
 }
 
-function startMenuMorph(
+export function startMenuMorph(
   menu: HTMLElement,
   menuLeft: number,
   menuTop: number,
@@ -758,9 +758,10 @@ function showFieldMenu(
       shortcut: 'Ctrl+X',
       disabled: !selection || locked,
       run: () => {
-        void navigator.clipboard.writeText(selection).then(() => {
+        void copyText(selection, undefined, 'Could not cut').then((copied) => {
+          if (!copied) return;
           replaceFieldSelection(field, start, end, '');
-        }).catch(() => showToast('Could not cut'));
+        });
       }
     },
     {
@@ -769,7 +770,7 @@ function showFieldMenu(
       disabled: !selection,
       run: () => {
         selectField(field, start, end);
-        void navigator.clipboard.writeText(selection).catch(() => showToast('Could not copy'));
+        void copyText(selection);
       }
     },
     {
