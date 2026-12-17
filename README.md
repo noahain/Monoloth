@@ -29,12 +29,32 @@ Monoloth gives the agent a place to work. It owns workspaces, tabs, splits, term
 
 ### Gallery
 
-| Liquid Glass | Frosted Glass |
-| :---: | :---: |
-| [![Liquid Glass skin over a desktop wallpaper](assets/screenshots/liquid-glass-121726.png)](assets/screenshots/liquid-glass-121726.png) | [![Frosted Glass skin over a desktop wallpaper](assets/screenshots/frosted-glass-121726.png)](assets/screenshots/frosted-glass-121726.png) |
-| **Liquid Glass**: clear glass with edge refraction | **Frosted Glass**: the same glass with heavier blur |
-| [![Settings appearance tab showing skins, fonts, and animation](assets/screenshots/settings-appearance-121726.png)](assets/screenshots/settings-appearance-121726.png) | [![Settings agent tab showing agent cards, fonts, and defaults](assets/screenshots/settings-agent-121726.png)](assets/screenshots/settings-agent-121726.png) |
-| **Settings → Appearance**: skins, fonts, and animation | **Settings → Agent**: agent defaults, fonts, and WebGL |
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <a href="assets/screenshots/liquid-glass-121726.png"><img src="assets/screenshots/liquid-glass-121726.png" alt="Liquid Glass skin over a desktop wallpaper" width="100%" /></a>
+      <br />
+      <b>Liquid Glass</b>: clear glass with edge refraction
+    </td>
+    <td align="center" width="50%">
+      <a href="assets/screenshots/frosted-glass-121726.png"><img src="assets/screenshots/frosted-glass-121726.png" alt="Frosted Glass skin over a desktop wallpaper" width="100%" /></a>
+      <br />
+      <b>Frosted Glass</b>: the same glass with heavier blur
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <a href="assets/screenshots/settings-appearance-121726.png"><img src="assets/screenshots/settings-appearance-121726.png" alt="Settings appearance tab showing skins, fonts, and animation" width="100%" /></a>
+      <br />
+      <b>Settings → Appearance</b>: skins, fonts, and animation
+    </td>
+    <td align="center" width="50%">
+      <a href="assets/screenshots/settings-agent-121726.png"><img src="assets/screenshots/settings-agent-121726.png" alt="Settings agent tab showing agent cards, fonts, and defaults" width="100%" /></a>
+      <br />
+      <b>Settings → Agent</b>: agent defaults, fonts, and WebGL
+    </td>
+  </tr>
+</table>
 
 ### Download
 
