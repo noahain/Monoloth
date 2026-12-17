@@ -1,4 +1,6 @@
 import { copyText } from './clipboard';
+import { cancelReveal, motionMode, revealElement } from './motion';
+import { closeDialogFusion, openDialogFusion } from './overlay-fusion';
 import { settings } from './settings';
 import { binding, matches } from './shortcuts';
 import { sidebar } from './sidebar';
@@ -18,10 +20,15 @@ let dialog: HTMLDialogElement | null = null;
 let input: HTMLInputElement | null = null;
 let list: HTMLElement | null = null;
 let trigger: HTMLElement | null = null;
+let closing = false;
 let rows: PaletteRow[] = [];
 let filtered: PaletteRow[] = [];
 let active = 0;
 let fileToken = 0;
+const rowEls = new Map<string, HTMLButtonElement>();
+let renderedNodes: HTMLButtonElement[] = [];
+let indicator: HTMLElement | null = null;
+let paletteMotionToken = 0;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -152,7 +159,7 @@ async function addRecentAndFiles(): Promise<void> {
 
   if (!root || token !== fileToken) {
     filtered = filterRows(rows, input?.value ?? '');
-    render();
+    render(true);
     return;
   }
 
@@ -179,7 +186,7 @@ async function addRecentAndFiles(): Promise<void> {
 
   if (token === fileToken) {
     filtered = filterRows(rows, input?.value ?? '');
-    render();
+    render(true);
   }
 }
 function groupRows(): Array<{ label: string; rows: PaletteRow[] }> {
@@ -189,41 +196,149 @@ function groupRows(): Array<{ label: string; rows: PaletteRow[] }> {
     .filter((group) => group.rows.length > 0);
 }
 
-function render(): void {
+function paletteButton(row: PaletteRow): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'palette__item';
+  button.dataset.rowId = row.id;
+
+  const label = document.createElement('span');
+  label.textContent = row.label;
+  button.appendChild(label);
+
+  if (row.hint) {
+    const hint = document.createElement('span');
+    hint.className = 'palette__path';
+    hint.textContent = row.hint;
+    button.appendChild(hint);
+  }
+
+  button.addEventListener('click', () => run(row));
+  return button;
+}
+
+function ensureIndicator(): HTMLElement {
+  if (!indicator) {
+    indicator = document.createElement('span');
+    indicator.className = 'palette__indicator';
+    indicator.setAttribute('aria-hidden', 'true');
+  }
+  return indicator;
+}
+
+function syncPaletteIndicator(instant: boolean): void {
+  const marker = ensureIndicator();
+  const node = renderedNodes[active];
+  if (!list || !node) {
+    marker.style.opacity = '0';
+    return;
+  }
+  marker.style.opacity = '';
+  const left = node.offsetLeft;
+  const top = node.offsetTop;
+  const width = node.offsetWidth;
+  const height = node.offsetHeight;
+  const place = (): void => {
+    marker.style.width = `${width}px`;
+    marker.style.height = `${height}px`;
+    marker.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+  };
+  if (!instant) {
+    marker.classList.remove('is-instant');
+    place();
+    return;
+  }
+  marker.classList.add('is-instant');
+  place();
+  marker.getBoundingClientRect();
+  window.requestAnimationFrame(() => marker.classList.remove('is-instant'));
+}
+
+function render(animateEnter = false): void {
   if (!list) return;
-  list.textContent = '';
+  const previousTops = new Map<string, number>();
+  renderedNodes.forEach((node) => {
+    const id = node.dataset.rowId;
+    if (id) previousTops.set(id, node.offsetTop);
+  });
+
   const grouped = groupRows();
   filtered = grouped.flatMap((group) => group.rows);
   if (active >= filtered.length) active = Math.max(0, filtered.length - 1);
 
+  const fragment = document.createDocumentFragment();
+  const ordered: HTMLButtonElement[] = [];
+  const fresh: HTMLButtonElement[] = [];
   let index = 0;
   for (const group of grouped) {
     const heading = document.createElement('div');
     heading.className = 'palette__group-label';
     heading.textContent = group.label;
-    list.appendChild(heading);
+    fragment.appendChild(heading);
 
     for (const row of group.rows) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = `palette__item${index === active ? ' is-active' : ''}`;
-      button.dataset.index = String(index);
-
-      const label = document.createElement('span');
-      label.textContent = row.label;
-      button.appendChild(label);
-
-      if (row.hint) {
-        const hint = document.createElement('span');
-        hint.className = 'palette__path';
-        hint.textContent = row.hint;
-        button.appendChild(hint);
+      let button = rowEls.get(row.id);
+      if (!button) {
+        button = paletteButton(row);
+        rowEls.set(row.id, button);
       }
-
-      button.addEventListener('click', () => run(row));
-      list.appendChild(button);
+      if (!previousTops.has(row.id)) fresh.push(button);
+      button.dataset.index = String(index);
+      button.classList.toggle('is-active', index === active);
+      fragment.appendChild(button);
+      ordered.push(button);
       index += 1;
     }
+  }
+
+  renderedNodes = ordered;
+  list.classList.add('has-indicator');
+  fragment.appendChild(ensureIndicator());
+  list.replaceChildren(fragment);
+  syncPaletteIndicator(true);
+
+  const motionToken = ++paletteMotionToken;
+  const moving: HTMLElement[] = [];
+  ordered.forEach((node) => {
+    cancelReveal(node);
+    node.style.transition = '';
+    node.style.transform = '';
+    const id = node.dataset.rowId ?? '';
+    const previous = previousTops.get(id);
+    if (previous == null) return;
+    const delta = previous - node.offsetTop;
+    if (Math.abs(delta) < 1) return;
+    node.style.transition = 'none';
+    node.style.transform = `translate3d(0, ${delta}px, 0)`;
+    moving.push(node);
+  });
+  if (moving.length > 0) {
+    void list.offsetWidth;
+    const fluid = motionMode() === 'fluid';
+    for (const node of moving) {
+      node.style.transition = fluid
+        ? 'transform .26s var(--spring-soft)'
+        : 'transform var(--dur) var(--ease-out)';
+      node.style.transform = 'none';
+    }
+    window.setTimeout(() => {
+      if (motionToken !== paletteMotionToken) return;
+      for (const node of moving) {
+        node.style.transition = '';
+        node.style.transform = '';
+      }
+    }, fluid ? 300 : 180);
+  }
+
+  if (animateEnter) {
+    const fluid = motionMode() === 'fluid';
+    fresh.forEach((node, freshIndex) => {
+      revealElement(node, {
+        y: 4,
+        delay: fluid ? Math.min(freshIndex * 16, 128) : 0,
+        duration: fluid ? 220 : 140
+      });
+    });
   }
 }
 
@@ -232,11 +347,22 @@ function run(row: PaletteRow): void {
   Promise.resolve(row.run()).catch((error: unknown) => showToast(String(error)));
 }
 
+function setActiveIndex(next: number): void {
+  if (filtered.length === 0) {
+    active = 0;
+    renderedNodes.forEach((node) => node.classList.remove('is-active'));
+    syncPaletteIndicator(false);
+    return;
+  }
+  active = Math.max(0, Math.min(next, filtered.length - 1));
+  renderedNodes.forEach((node, index) => node.classList.toggle('is-active', index === active));
+  syncPaletteIndicator(false);
+  renderedNodes[active]?.scrollIntoView({ block: 'nearest' });
+}
+
 function move(delta: number): void {
   if (filtered.length === 0) return;
-  active = (active + delta + filtered.length) % filtered.length;
-  render();
-  document.querySelector<HTMLElement>(`.palette__item[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
+  setActiveIndex((active + delta + filtered.length) % filtered.length);
 }
 
 function init(): void {
@@ -248,10 +374,11 @@ function init(): void {
   input.addEventListener('input', () => {
     active = 0;
     filtered = filterRows(rows, input?.value ?? '');
-    render();
+    render(true);
   });
 
   dialog.addEventListener('close', () => {
+    closing = false;
     trigger?.focus();
   });
 }
@@ -259,27 +386,44 @@ function init(): void {
 function open(): void {
   if (!dialog) init();
   if (!dialog || dialog.open) return;
+  closing = false;
 
   trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  rowEls.clear();
+  renderedNodes = [];
   rows = actionRows();
   filtered = rows;
   active = 0;
   if (input) input.value = '';
   render();
   dialog.showModal();
+  const triggerBox = trigger?.getBoundingClientRect();
+  const anchor = trigger && triggerBox && triggerBox.width > 0
+    && triggerBox.width <= 160 && triggerBox.height <= 80
+    ? trigger
+    : document.getElementById('btn-palette');
+  openDialogFusion(dialog, anchor);
+  syncPaletteIndicator(true);
   input?.focus();
-
-  const token = ++fileToken;
-  void addRecentAndFiles().then(() => {
-    if (token === fileToken) {
-      filtered = filterRows(rows, input?.value ?? '');
-      render();
-    }
+  const fluid = motionMode() === 'fluid';
+  renderedNodes.forEach((node, index) => {
+    revealElement(node, {
+      y: 4,
+      delay: Math.min(index * 18, 162),
+      duration: fluid ? 280 : 140
+    });
   });
+
+  fileToken += 1;
+  void addRecentAndFiles();
 }
 
 function close(): void {
-  if (dialog?.open) dialog.close();
+  if (!dialog?.open || closing) return;
+  closing = true;
+  if (closeDialogFusion(dialog, () => { dialog?.close(); })) return;
+  closing = false;
+  dialog.close();
 }
 
 function handleKeydown(event: KeyboardEvent): boolean {
@@ -297,8 +441,7 @@ function handleKeydown(event: KeyboardEvent): boolean {
   }
   if (event.key === 'Home' || event.key === 'End') {
     event.preventDefault();
-    active = event.key === 'Home' ? 0 : Math.max(0, filtered.length - 1);
-    render();
+    setActiveIndex(event.key === 'Home' ? 0 : Math.max(0, filtered.length - 1));
     return true;
   }
   if (event.key === 'Enter') {

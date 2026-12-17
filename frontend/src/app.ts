@@ -14,7 +14,9 @@ import { loadOverrides, matches } from './shortcuts';
 import { sidebar } from './sidebar';
 import { installTerminal } from './terminal';
 import { installTheme } from './theme';
+import { isWhatsNewOpen, prepareWhatsNew, showPreparedWhatsNew } from './whats-new';
 import { workspace } from './workspace';
+import { scheduleAnimationWarmup } from './warmup';
 import type { WindowsPtyInfo } from './tauri-bridge';
 
 const BRIDGE_TIMEOUT_MS = 5000;
@@ -93,8 +95,25 @@ async function boot(): Promise<void> {
   document.getElementById('btn-palette')?.addEventListener('click', () => palette.open());
   document.getElementById('btn-settings')?.addEventListener('click', () => settings.open());
   window.MonolothUpdater?.init();
+  window.requestAnimationFrame(() => {
+    void (async () => {
+      let showWhatsNew = false;
+      try {
+        showWhatsNew = await prepareWhatsNew();
+      } catch (error: unknown) {
+        console.error(error);
+      }
+      try {
+        await scheduleAnimationWarmup();
+      } catch (error: unknown) {
+        console.error(error);
+      }
+      if (showWhatsNew) showPreparedWhatsNew();
+    })();
+  });
 
   document.addEventListener('keydown', (event) => {
+    if (isWhatsNewOpen()) return;
     if (palette.isOpen()) {
       palette.handleKeydown(event);
       return;

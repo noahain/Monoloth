@@ -126,6 +126,13 @@ export interface MonolithApi {
   read_clipboard(): Promise<string>;
   write_clipboard_files(paths: string[]): Promise<void>;
   allow_asset_file(path: string): Promise<ApiResult<{ path: string }>>;
+  set_app_icon(data_url: string): Promise<ApiResult>;
+  import_app_icon(source_path: string): Promise<ApiResult<{ path: string }>>;
+  remove_app_icon(icon_path: string): Promise<ApiResult>;
+  read_image_as_data_url(image_path: string): Promise<ApiResult<{ dataUrl: string }>>;
+  import_font(source_path: string): Promise<ApiResult<{ path: string }>>;
+  read_font_as_data_url(font_path: string): Promise<ApiResult<{ dataUrl: string }>>;
+  remove_font(font_path: string): Promise<ApiResult>;
   open_external(target: string): Promise<ApiResult>;
   watch_tree(paths: string[], recursive: boolean): Promise<ApiResult>;
   run_git(cwd: string, args: string[]): Promise<ApiResult<GitResult>>;
@@ -323,6 +330,42 @@ const api: MonolithApi = {
     return callApi('allow_asset_file', { path }, (result) => ({
       path: typeof result === 'string' ? result : path
     }));
+  },
+
+  set_app_icon(data_url) {
+    return callApi('set_app_icon', { dataUrl: data_url });
+  },
+
+  import_app_icon(source_path) {
+    return callApi('import_app_icon', { sourcePath: source_path }, (result) => ({
+      path: typeof result === 'string' ? result : ''
+    }));
+  },
+
+  remove_app_icon(icon_path) {
+    return callApi('remove_app_icon', { iconPath: icon_path });
+  },
+
+  read_image_as_data_url(image_path) {
+    return callApi('read_image_as_data_url', { imagePath: image_path }, (result) => ({
+      dataUrl: typeof result === 'string' ? result : ''
+    }));
+  },
+
+  import_font(source_path) {
+    return callApi('import_font', { sourcePath: source_path }, (result) => ({
+      path: typeof result === 'string' ? result : ''
+    }));
+  },
+
+  read_font_as_data_url(font_path) {
+    return callApi('read_font_as_data_url', { fontPath: font_path }, (result) => ({
+      dataUrl: typeof result === 'string' ? result : ''
+    }));
+  },
+
+  remove_font(font_path) {
+    return callApi('remove_font', { fontPath: font_path });
   },
 
   open_external(target) {

@@ -1,16 +1,16 @@
 import { copyText } from './clipboard';
 import { closeContextMenu, isContextMenuOpen, showContextMenu, showMenuAt, type ContextMenuItem } from './context-menu';
-import { showConfirm, showPrompt } from './dialog';
+import { isDialogSuppressed, showConfirm, showPrompt } from './dialog';
 import { fileIconElement, type FileIconStyle } from './file-icons';
 import { svgIcon } from './icons';
-import { motionMode } from './motion';
+import { motionMode, readEasing, reducedMotion, revealElement, runAnim, settleGhost } from './motion';
 import { baseName, isPathUnder, joinPath, pathKey, replacePathPrefix } from './paths';
 import { matches } from './shortcuts';
 import { syncSegIndicator } from './seg';
 import { shell } from './shell';
 import { show as showToast } from './toast';
 import { middleEllipsis, watchMiddleEllipsis } from './truncate';
-import { rootKey, sameRoot, workspace, type Workspace } from './workspace';
+import { isPinnedRoot, rootKey, sameRoot, workspace, type Workspace } from './workspace';
 
 export { baseName, joinPath };
 
@@ -84,6 +84,7 @@ let gitChanges: Change[] = [];
 let gitEntry: Workspace | null = null;
 let gitWindowStart = -1;
 let gitWindowEnd = -1;
+let gitRenderSignature = '';
 let gitFrame = 0;
 const GIT_OVERSCAN = 8;
 
@@ -146,17 +147,28 @@ function cacheKey(workspaceId: string, dir: string): string {
   return `${workspaceId}\u0000${dir}`;
 }
 
-async function ignoredNames(entry: Workspace, dir: string, names: string[]): Promise<Set<string>> {
+export interface IgnoreGitResult {
+  code: number;
+  stdout: string;
+  stderr?: string;
+}
+
+export async function collectIgnoredNames(
+  workspaceId: string,
+  dir: string,
+  names: string[],
+  runGit: (cwd: string, args: string[]) => Promise<IgnoreGitResult | null>
+): Promise<Set<string>> {
   const ignored = new Set<string>();
-  if (names.length === 0 || gitlessWorkspaces.has(entry.id)) return ignored;
+  if (names.length === 0 || gitlessWorkspaces.has(workspaceId)) return ignored;
 
   for (let index = 0; index < names.length; index += 64) {
     const batch = names.slice(index, index + 64);
-    const result = await window.monolithApi
-      .run_git(dir, ['check-ignore', '--', ...batch])
-      .catch(() => null);
+    const result = await runGit(dir, ['check-ignore', '--', ...batch]).catch(() => null);
     if (!result || (result.code !== 0 && result.code !== 1)) {
-      gitlessWorkspaces.add(entry.id);
+      if (result && /not a git repository/i.test(result.stderr ?? '')) {
+        gitlessWorkspaces.add(workspaceId);
+      }
       return ignored;
     }
     for (const line of result.stdout.split('\n')) {
@@ -166,6 +178,15 @@ async function ignoredNames(entry: Workspace, dir: string, names: string[]): Pro
     }
   }
   return ignored;
+}
+
+async function ignoredNames(entry: Workspace, dir: string, names: string[]): Promise<Set<string>> {
+  return collectIgnoredNames(
+    entry.id,
+    dir,
+    names,
+    (cwd, args) => window.monolithApi.run_git(cwd, args)
+  );
 }
 
 async function loadDir(entry: Workspace, dir: string): Promise<DirEntry[]> {
@@ -541,6 +562,7 @@ function clearTree(entry: Workspace): void {
 }
 
 function refreshTree(entry: Workspace): void {
+  gitlessWorkspaces.delete(entry.id);
   clearTree(entry);
   void renderFiles();
 }
@@ -577,6 +599,7 @@ function onFsChange(): void {
     fsRefreshTimer = null;
     const entry = current();
     if (!entry) return;
+    gitlessWorkspaces.delete(entry.id);
     clearTree(entry);
     if (stateFor(entry).view === 'git') refreshGit();
     else void renderFiles(true);
@@ -691,7 +714,7 @@ function startFileDrag(event: PointerEvent): void {
 
   state.active = true;
   const ghost = document.createElement('div');
-  ghost.className = 'file-ghost';
+  ghost.className = 'file-ghost is-picked';
   const icon = state.row.querySelector<SVGElement>('.i:not(.row__chev)');
   if (icon) ghost.appendChild(icon.cloneNode(true));
   const label = document.createElement('span');
@@ -731,12 +754,19 @@ function finishFileDrag(commit: boolean): void {
 
   fileDrag = null;
   document.body.classList.remove('is-file-dragging');
-  state.ghost?.remove();
+  const ghost = state.ghost;
+  const targetRect = state.active
+    ? document.querySelector<HTMLElement>('#view-files .row.is-drop-target')?.getBoundingClientRect() ?? null
+    : null;
   clearDropHighlight();
   if (document.documentElement.hasPointerCapture(state.pointerId)) {
     document.documentElement.releasePointerCapture(state.pointerId);
   }
-  if (!state.active) return;
+  if (!state.active) {
+    ghost?.remove();
+    return;
+  }
+  if (ghost) settleGhost(ghost, targetRect);
 
   suppressRowClickUntil = Date.now() + 300;
   if (commit && state.targetDir) {
@@ -805,10 +835,11 @@ async function prepareRelocation(
       || (tab.root !== undefined && isPathUnder(tab.root, full))
     )
   );
-  if (terminals.length > 0) {
+  if (terminals.length > 0 && !isDialogSuppressed('confirmCloseFolderTabs')) {
     const confirmed = await showConfirm(
       `${action} folder`,
-      `Close ${terminals.length} terminal tab${terminals.length === 1 ? '' : 's'} inside this folder first?`
+      `Close ${terminals.length} terminal tab${terminals.length === 1 ? '' : 's'} inside this folder first?`,
+      { prefKey: 'confirmCloseFolderTabs' }
     );
     if (!confirmed) return false;
   }
@@ -969,12 +1000,14 @@ async function renameEntry(entry: Workspace, full: string, isDir: boolean): Prom
 }
 
 async function deleteEntry(entry: Workspace, full: string, isDir: boolean): Promise<void> {
-  const confirmed = await showConfirm(
-    isDir ? 'Delete folder' : 'Delete file',
-    `Delete ${full}? This cannot be undone.`,
-    { destructive: true }
-  );
-  if (!confirmed) return;
+  if (!isDialogSuppressed('confirmDeleteEntry')) {
+    const confirmed = await showConfirm(
+      isDir ? 'Delete folder' : 'Delete file',
+      `Delete ${full}? This cannot be undone.`,
+      { destructive: true, prefKey: 'confirmDeleteEntry' }
+    );
+    if (!confirmed) return;
+  }
 
   const groups = workspace.activeGroups();
   if (groups && !(await groups.closeTabsUnder(full))) return;
@@ -1028,7 +1061,7 @@ function fileRowMenu(
     { label: 'Copy', icon: 'i-copy', run: () => setClipboard(full, isDir, 'copy') },
     {
       label: 'Paste',
-      icon: 'i-copy',
+      icon: 'i-clipboard',
       disabled: !clipboardEntry || !canPasteInto(clipboardEntry, targetDir),
       run: () => { void pasteEntry(targetDir); }
     }
@@ -1063,7 +1096,7 @@ function fileRootMenu(event: MouseEvent, entry: Workspace): void {
     { label: 'Refresh', icon: 'i-refresh', run: () => refreshTree(entry) },
     {
       label: 'Paste',
-      icon: 'i-copy',
+      icon: 'i-clipboard',
       disabled: !clipboardEntry || !canPasteInto(clipboardEntry, entry.root),
       run: () => { void pasteEntry(entry.root); }
     }
@@ -1246,6 +1279,23 @@ function changeRow(entry: Workspace, change: Change): HTMLElement {
   return element;
 }
 
+function animateGitRows(container: HTMLElement): void {
+  if (container.hidden) return;
+  const rows = [
+    ...container.querySelectorAll<HTMLElement>(
+      ':scope > .row, :scope > .git__section > .git__head, :scope > .git__section > .git__list > .row, :scope > .git__section > .commit, :scope > .empty'
+    )
+  ];
+  const fluid = motionMode() === 'fluid';
+  rows.forEach((row, index) => {
+    revealElement(row, {
+      y: 4,
+      delay: fluid ? Math.min(index * 16, 128) : 0,
+      duration: fluid ? 260 : 140
+    });
+  });
+}
+
 function renderGit(): void {
   const container = document.getElementById('view-git');
   const entry = current();
@@ -1258,6 +1308,17 @@ function renderGit(): void {
   gitEntry = entry;
   gitWindowStart = -1;
   gitWindowEnd = -1;
+  const signature = JSON.stringify([
+    entry.id,
+    git.error,
+    git.branch,
+    git.ahead,
+    git.behind,
+    git.status,
+    filter,
+    git.changes.map((change) => `${change.x}${change.y}:${change.path}`),
+    git.log.map((commitEntry) => `${commitEntry.hash}:${commitEntry.subject}`)
+  ]);
 
   const commit = document.getElementById('git-commit');
   commit?.toggleAttribute('hidden', stateFor(entry).view !== 'git');
@@ -1273,6 +1334,10 @@ function renderGit(): void {
           .catch((error: unknown) => showToast(String(error)));
       }
     }));
+    if (signature !== gitRenderSignature) {
+      gitRenderSignature = signature;
+      animateGitRows(container);
+    }
     return;
   }
 
@@ -1350,6 +1415,10 @@ function renderGit(): void {
   container.scrollTop = scrollTop;
   updateCommitStatus();
   paintGitWindow(true);
+  if (signature !== gitRenderSignature) {
+    gitRenderSignature = signature;
+    animateGitRows(container);
+  }
 }
 
 function gitRowHeight(host: HTMLElement): number {
@@ -1396,6 +1465,7 @@ function updateCommitStatus(): void {
   if (!status) return;
   const staged = git.changes.filter((change) => change.x !== ' ' && change.x !== '?').length;
   status.textContent = git.status || (staged ? `${staged} staged` : 'Nothing staged');
+  document.getElementById('git-stage-status-row')?.classList.toggle('is-staged', staged > 0);
 }
 
 function refreshGit(): void {
@@ -1450,16 +1520,15 @@ export function withoutRecentRoot(roots: string[], root: string): string[] {
   return roots.filter((path) => rootKey(path) !== rootKey(root));
 }
 
-function removeRecent(root: string): void {
-  void window.monolithApi.get_recent_directories().then((recent) => {
-    const next = withoutRecentRoot(recent, root);
-    if (next.length === recent.length) return;
-    return window.monolithApi.set_recent_directories(next);
-  });
+async function removeRecent(root: string): Promise<void> {
+  const recent = await window.monolithApi.get_recent_directories();
+  const next = withoutRecentRoot(recent, root);
+  if (next.length === recent.length) return;
+  await window.monolithApi.set_recent_directories(next);
 }
 
 async function dismissWorkspace(item: Workspace): Promise<void> {
-  if (await workspace.close(item.id)) removeRecent(item.root);
+  if (await workspace.close(item.id)) await removeRecent(item.root);
 }
 
 function pathActions(root: string, copyLabel = 'Copy path'): ContextMenuItem[] {
@@ -1482,7 +1551,113 @@ function pathActions(root: string, copyLabel = 'Copy path'): ContextMenuItem[] {
   ];
 }
 
+interface MenuRowSnapshot {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+interface WorkspaceMenuSnapshot {
+  rows: Map<string, MenuRowSnapshot>;
+  height: number;
+}
+
+let pendingWorkspaceMenuSnapshot: WorkspaceMenuSnapshot | null = null;
+let pendingWorkspaceIconKey: string | null = null;
+
+function captureWorkspaceMenuSnapshot(): void {
+  const menu = document.querySelector<HTMLElement>('.ws-menu.context-menu--wide');
+  if (!menu) {
+    pendingWorkspaceMenuSnapshot = null;
+    return;
+  }
+  const rows = new Map<string, MenuRowSnapshot>();
+  menu.querySelectorAll<HTMLElement>('[data-menu-key]').forEach((element) => {
+    const key = element.dataset.menuKey;
+    if (!key) return;
+    const rect = element.getBoundingClientRect();
+    rows.set(key, { left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+  });
+  pendingWorkspaceMenuSnapshot = { rows, height: menu.getBoundingClientRect().height };
+}
+
+function animateWorkspaceMenuUpdate(): void {
+  const snapshot = pendingWorkspaceMenuSnapshot;
+  const iconKey = pendingWorkspaceIconKey;
+  pendingWorkspaceMenuSnapshot = null;
+  pendingWorkspaceIconKey = null;
+  if (!snapshot || reducedMotion()) return;
+  const menu = document.querySelector<HTMLElement>('.ws-menu.context-menu--wide');
+  if (!menu) return;
+  const fluid = motionMode() === 'fluid';
+  const easing = fluid
+    ? readEasing('--spring-soft', 'cubic-bezier(0.22, 1, 0.36, 1)')
+    : readEasing('--ease-out', 'cubic-bezier(0.23, 1, 0.32, 1)');
+  const rows = [...menu.querySelectorAll<HTMLElement>('[data-menu-key]')];
+  for (const row of rows) {
+    const key = row.dataset.menuKey;
+    if (!key) continue;
+    const previous = snapshot.rows.get(key);
+    const current = row.getBoundingClientRect();
+    if (!previous) {
+      runAnim(row, [
+        { opacity: '0', transform: 'translate3d(0, -4px, 0)' },
+        { opacity: '1', transform: 'translate3d(0, 0, 0)' }
+      ], { duration: fluid ? 220 : 140, easing });
+      continue;
+    }
+    const dx = previous.left - current.left;
+    const dy = previous.top - current.top;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+    runAnim(row, [
+      { transform: `translate3d(${dx}px, ${dy}px, 0)` },
+      { transform: 'translate3d(0, 0, 0)' }
+    ], { duration: fluid ? 340 : 180, easing });
+  }
+
+  const oldHeight = snapshot.height;
+  const newHeight = menu.getBoundingClientRect().height;
+  if (Math.abs(oldHeight - newHeight) > 1) {
+    menu.style.overflow = 'hidden';
+    const animation = runAnim(menu, [
+      { height: `${oldHeight}px` },
+      { height: `${newHeight}px` }
+    ], { duration: fluid ? 280 : 180, easing, fill: 'both' });
+    if (!animation) {
+      menu.style.overflow = '';
+    } else {
+      const cleanup = (): void => {
+        animation.onfinish = null;
+        animation.oncancel = null;
+        animation.cancel();
+        menu.style.overflow = '';
+      };
+      animation.onfinish = cleanup;
+      animation.oncancel = cleanup;
+    }
+  }
+
+  if (iconKey) {
+    const row = rows.find((element) => element.dataset.menuKey === iconKey);
+    const icon = row?.querySelector<HTMLElement>('.ws-menu__icon');
+    if (icon) {
+      runAnim(icon, [
+        { transform: 'scale(0.3) rotate(-28deg)', opacity: '0.3' },
+        { transform: 'scale(1.18) rotate(6deg)', opacity: '1', offset: 0.6 },
+        { transform: 'none', opacity: '1' }
+      ], {
+        duration: fluid ? 440 : 220,
+        easing: fluid
+          ? readEasing('--spring-hero', 'cubic-bezier(0.34, 1.56, 0.64, 1)')
+          : easing
+      });
+    }
+  }
+}
+
 function showStackedItemMenu(event: MouseEvent, groups: ContextMenuItem[][], footer: string): void {
+  captureWorkspaceMenuSnapshot();
   const target = event.target instanceof Element ? event.target : null;
   const row = target?.closest<HTMLElement>('.ws-menu__row')
     ?? target?.closest<HTMLElement>('.ws-menu__item') ?? null;
@@ -1503,6 +1678,14 @@ function showWorkspaceItemMenu(event: MouseEvent, item: Workspace): void {
       icon: 'i-folder',
       disabled: isCurrent,
       run: () => workspace.activate(item.id)
+    },
+    {
+      label: item.pinned ? 'Unpin' : 'Pin',
+      icon: 'i-star',
+      run: () => {
+        workspace.togglePinned(item.id);
+        reopenWorkspaceMenu(`workspace:${item.id}`);
+      }
     },
     {
       label: 'Unload',
@@ -1529,57 +1712,83 @@ function showWorkspaceItemMenu(event: MouseEvent, item: Workspace): void {
 
   groups.push(pathActions(item.root));
 
-  groups.push([{
-    label: 'Remove from recent',
-    icon: 'i-x',
-    danger: true,
-    run: () => { void dismissWorkspace(item); }
-  }]);
+  if (!item.pinned) {
+    groups.push([{
+      label: 'Remove from recent',
+      icon: 'i-x',
+      danger: true,
+      run: () => {
+        void dismissWorkspace(item).then(
+          () => reopenWorkspaceMenu(),
+          () => reopenWorkspaceMenu()
+        );
+      }
+    }]);
+  }
 
   showStackedItemMenu(event, groups, item.root);
 }
 
 function showRecentItemMenu(event: MouseEvent, path: string): void {
-  showStackedItemMenu(event, [
+  const pinned = isPinnedRoot(path);
+  const groups: ContextMenuItem[][] = [
     [{
       label: 'Open',
-      icon: 'i-folder',
+      icon: pinned ? 'i-star-fill' : 'i-folder',
       run: () => { void workspace.open(path); }
     }],
-    pathActions(path),
-    [{
+    pathActions(path)
+  ];
+  if (!pinned) {
+    groups.push([{
       label: 'Remove from recent',
       icon: 'i-x',
       danger: true,
-      run: () => removeRecent(path)
-    }]
-  ], path);
+      run: () => {
+        void removeRecent(path).then(
+          () => reopenWorkspaceMenu(),
+          () => reopenWorkspaceMenu()
+        );
+      }
+    }]);
+  }
+  showStackedItemMenu(event, groups, path);
 }
 
-function workspaceMenuGroups(entry: Workspace): ContextMenuItem[][] {
-  const openGroup: ContextMenuItem[] = workspace.list().map((item) => ({
-    label: baseName(item.root),
-    icon: 'i-folder',
-    current: item.id === entry.id,
-    run: () => workspace.activate(item.id),
-    draggable: true,
-    onReorder: (toIndex) => workspace.reorder(item.id, toIndex),
-    onContextMenu: (event) => showWorkspaceItemMenu(event, item),
-    action: item.mounted && item.id !== entry.id
-      ? {
-          icon: 'i-x',
-          label: `Unload ${baseName(item.root)}`,
-          run: () => workspace.unload(item.id)
-        }
-      : undefined
-  }));
+function workspaceMenuGroups(entry: Workspace): { groups: ContextMenuItem[][]; openGroupCount: number } {
+  const workspaces = workspace.list();
+  const pinnedCount = workspaces.filter((item) => item.pinned).length;
+  const groups: ContextMenuItem[][] = [];
 
-  const groups: ContextMenuItem[][] = [openGroup];
+  for (const pinned of [true, false]) {
+    const items = workspaces.filter((item) => item.pinned === pinned);
+    if (items.length === 0) continue;
+    const offset = pinned ? 0 : pinnedCount;
+    groups.push(items.map((item) => ({
+      label: baseName(item.root),
+      key: `workspace:${item.id}`,
+      icon: item.pinned ? 'i-star-fill' : 'i-folder',
+      current: item.id === entry.id,
+      run: () => workspace.activate(item.id),
+      draggable: true,
+      onReorder: (toIndex) => workspace.reorder(item.id, offset + toIndex),
+      onContextMenu: (event) => showWorkspaceItemMenu(event, item),
+      action: item.mounted && item.id !== entry.id
+        ? {
+            icon: 'i-x',
+            label: `Unload ${baseName(item.root)}`,
+            run: () => workspace.unload(item.id)
+          }
+        : undefined
+    })));
+  }
+  const openGroupCount = groups.length;
 
   const buttons = window.__monolithWorkspaceSettings?.customButtons ?? [];
   if (buttons.length > 0) {
     groups.push(buttons.map((button) => ({
       label: button.name,
+      key: `button:${button.name}`,
       icon: 'i-command',
       run: () => {
         void window.monolithApi.execute_background(button.command, entry.root)
@@ -1598,10 +1807,15 @@ function workspaceMenuGroups(entry: Workspace): ContextMenuItem[][] {
     { label: 'Close workspace', icon: 'i-x', run: () => { void workspace.close(entry.id); } }
   ]);
 
-  return groups;
+  return { groups, openGroupCount };
 }
 
-async function openWorkspaceMenu(point?: { x: number; y: number }): Promise<void> {
+function reopenWorkspaceMenu(iconKey?: string): void {
+  pendingWorkspaceIconKey = iconKey ?? null;
+  void openWorkspaceMenu({ instant: true });
+}
+
+async function openWorkspaceMenu(point?: { x?: number; y?: number; instant?: boolean }): Promise<void> {
   if (!point && isContextMenuOpen()) {
     closeContextMenu(true);
     return;
@@ -1618,13 +1832,14 @@ async function openWorkspaceMenu(point?: { x: number; y: number }): Promise<void
     .slice(0, 5)
     .map((path): ContextMenuItem => ({
       label: baseName(path),
-      icon: 'i-folder',
+      key: `recent:${rootKey(path)}`,
+      icon: isPinnedRoot(path) ? 'i-star-fill' : 'i-folder',
       run: () => { void workspace.open(path); },
       onContextMenu: (event) => showRecentItemMenu(event, path)
     }));
 
-  const groups = workspaceMenuGroups(entry);
-  if (missing.length > 0) groups.splice(1, 0, missing);
+  const { groups, openGroupCount } = workspaceMenuGroups(entry);
+  if (missing.length > 0) groups.splice(openGroupCount, 0, missing);
 
   const footer = document.createElement('div');
   footer.className = 'ws-menu__path trunc';
@@ -1632,20 +1847,28 @@ async function openWorkspaceMenu(point?: { x: number; y: number }): Promise<void
 
   const chip = document.getElementById('ws-chip');
   const rect = chip?.getBoundingClientRect();
-  const anchor = point ?? (rect
-    ? { x: rect.left + rect.width / 2, y: rect.bottom + 4 }
-    : { x: 0, y: 0 });
+  const hasPoint = typeof point?.x === 'number' && typeof point?.y === 'number';
+  const anchor = hasPoint && point
+    ? { x: point.x!, y: point.y! }
+    : rect
+      ? { x: rect.left + rect.width / 2, y: rect.bottom + 4 }
+      : { x: 0, y: 0 };
 
+  const instant = point?.instant === true;
+  if (!instant) pendingWorkspaceMenuSnapshot = null;
   showMenuAt(anchor.x, anchor.y, groups, {
     footerElement: footer,
     className: 'context-menu context-menu--wide',
     trigger: chip ?? undefined,
+    fuseAnchor: true,
+    instant,
     anchorRect: rect
       ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
       : undefined,
     onClose: () => chip?.setAttribute('aria-expanded', 'false')
   });
   chip?.setAttribute('aria-expanded', 'true');
+  if (instant) animateWorkspaceMenuUpdate();
 }
 
 async function openFolder(): Promise<void> {
@@ -1677,6 +1900,7 @@ function setView(view: 'files' | 'git'): void {
   syncSideviewIndicator();
 
   if (view === 'git') {
+    gitRenderSignature = '';
     syncWatch(entry);
     refreshGit();
   } else {
@@ -1739,7 +1963,7 @@ function syncWorkspace(): void {
 
   const chipName = document.querySelector<HTMLElement>('.ws-chip__name');
   if (chipName) middleEllipsis(chipName, baseName(entry.root));
-  document.title = `${baseName(entry.root)} — Monoloth`;
+  document.title = `${baseName(entry.root)} - Monoloth`;
 
   const state = stateFor(entry);
   document.getElementById('view-files')?.toggleAttribute('hidden', state.view !== 'files');
@@ -1752,6 +1976,7 @@ function syncWorkspace(): void {
   });
   syncSideviewIndicator();
 
+  gitlessWorkspaces.delete(entry.id);
   clearTree(entry);
   syncActiveFile();
   syncWatch(entry);
@@ -1959,6 +2184,7 @@ function init(): void {
     const id = (event as CustomEvent<string>).detail;
     if (!id) return;
     states.delete(id);
+    gitlessWorkspaces.delete(id);
     const prefix = `${id}\u0000`;
     for (const key of [...treeCache.keys()]) {
       if (key.startsWith(prefix)) treeCache.delete(key);

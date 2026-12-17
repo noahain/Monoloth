@@ -17,6 +17,30 @@
         return _tooltipEl;
     }
 
+    function prefersReducedMotion() {
+        return typeof window.matchMedia === 'function'
+            && window.matchMedia('(prefers-reduced-motion: reduce)').matches === true;
+    }
+
+    function delayMs() {
+        try {
+            if (typeof getComputedStyle !== 'function' || !document.documentElement) return 350;
+            var raw = getComputedStyle(document.documentElement).getPropertyValue('--delay-tooltip');
+            var value = parseFloat(raw);
+            if (!isFinite(value) || value <= 0) return 350;
+            return String(raw).indexOf('ms') >= 0 ? value : value * 1000;
+        } catch (_) {
+            return 350;
+        }
+    }
+
+    function exitMs() {
+        if (prefersReducedMotion()) return 0;
+        var fluid = document.documentElement && document.documentElement.dataset
+            && document.documentElement.dataset.motion === 'fluid';
+        return fluid ? 220 : 120;
+    }
+
     function position(e) {
         var x = e ? e.clientX + 14 : _lastX + 14;
         var y = e ? e.clientY + 10 : _lastY + 10;
@@ -25,6 +49,10 @@
         var h = tt.offsetHeight;
         if (x + w > window.innerWidth - 8) x = window.innerWidth - w - 8;
         if (y + h > window.innerHeight - 8) y = window.innerHeight - h - 8;
+        if ('translate' in tt.style) {
+            tt.style.translate = x + 'px ' + y + 'px';
+            return;
+        }
         tt.style.left = x + 'px';
         tt.style.top = y + 'px';
     }
@@ -42,10 +70,10 @@
         _tooltipTimer = setTimeout(function () {
             if (!_tooltipTarget) return;
             position(null);
-            // Force reflow so the new left/top commit before .visible activates the position transition
+            // Force reflow so the position commits before .is-open activates the pop transition
             void tt.offsetWidth;
             tt.classList.add('is-open');
-        }, 500);
+        }, delayMs());
     }
 
     function move(e) {
@@ -70,7 +98,7 @@
                 if (el.parentNode && !el.classList.contains('is-open')) {
                     el.parentNode.removeChild(el);
                 }
-            }, 120);
+            }, exitMs());
         }
     }
 

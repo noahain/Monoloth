@@ -1,0 +1,194 @@
+import { svgIcon } from './icons';
+import { closeDialogFusion, openDialogFusion } from './overlay-fusion';
+
+export interface WhatsNewItem {
+  icon: string;
+  title: string;
+  body: string;
+}
+
+export interface WhatsNewRelease {
+  version: string;
+  items: WhatsNewItem[];
+}
+
+const RELEASES: Record<string, WhatsNewItem[]> = {
+  '3.1.0': [
+    {
+      icon: 'i-panel',
+      title: 'A cleaner look all around',
+      body: 'Rounder tabs and menus, pill-shaped buttons, and switches that use your accent color make the app feel more consistent.'
+    },
+    {
+      icon: 'i-eye',
+      title: 'Liquid Glass',
+      body: 'A new clear glass skin with real edge refraction lets your desktop show through, with Frosted Glass as a heavier blur option.'
+    },
+    {
+      icon: 'i-command',
+      title: 'Menus and dialogs that move with you',
+      body: 'Menus now grow out of the button you clicked, tabs and selectors glide into place, and dialogs open and close smoothly.'
+    },
+    {
+      icon: 'i-text-select',
+      title: 'Fonts, your way',
+      body: 'Pick fonts for the app, terminal, and agent tabs from the dropdown, or add your own custom font files.'
+    },
+    {
+      icon: 'i-check',
+      title: 'Fewer repeated prompts',
+      body: 'Turn off any confirmation from Settings → Dialogs, or tick "Don\'t ask again" the next time a dialog appears.'
+    },
+    {
+      icon: 'i-split',
+      title: 'Better tabs and sidebar tools',
+      body: 'The Agent picker and WebGL rendering are on by default for new tabs, menus have clearer icons, and the sidebar supports cut, copy, and paste.'
+    },
+    {
+      icon: 'i-panel',
+      title: 'Workspace button that stays put',
+      body: 'Collapsing the sidebar no longer hides the workspace button. It moves into the top bar next to the toggle, so you can still switch workspaces.'
+    },
+    {
+      icon: 'i-star-fill',
+      title: 'Pin the workspaces you use most',
+      body: 'Right-click a workspace to pin it to the top of the menu. Pinned folders stay in their own section and keep their place across restarts.'
+    },
+    {
+      icon: 'i-file-image',
+      title: 'Pick your own app icon',
+      body: 'Settings → About now lets you switch the app icon, choose from the included presets, or add a custom image.'
+    }
+  ]
+};
+
+let dialog: HTMLDialogElement | null = null;
+let activeVersion = '';
+let closing = false;
+
+export function releaseForVersion(version: string): WhatsNewRelease | null {
+  const key = version.trim();
+  const items = RELEASES[key];
+  if (!items || items.length === 0) return null;
+  return { version: key, items: items.map((item) => ({ ...item })) };
+}
+
+export function shouldShowWhatsNew(currentVersion: string, seenVersion: unknown): boolean {
+  const version = currentVersion.trim();
+  if (!version || !releaseForVersion(version)) return false;
+  const seen = typeof seenVersion === 'string' ? seenVersion.trim() : '';
+  return seen !== version;
+}
+
+function requireElement<T extends Element>(root: ParentNode, selector: string): T {
+  const element = root.querySelector<T>(selector);
+  if (!element) throw new Error(`what's new dialog is missing ${selector}`);
+  return element;
+}
+
+function renderRelease(target: HTMLDialogElement, release: WhatsNewRelease): void {
+  requireElement<HTMLElement>(target, '#whats-new-version').textContent = `v${release.version}`;
+  const list = requireElement<HTMLElement>(target, '#whats-new-list');
+  list.textContent = '';
+  for (const item of release.items) {
+    const row = document.createElement('div');
+    row.className = 'whats-new__item';
+    const icon = document.createElement('span');
+    icon.className = 'whats-new__icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.appendChild(svgIcon(item.icon, 'i'));
+    const text = document.createElement('div');
+    text.className = 'whats-new__text';
+    const title = document.createElement('div');
+    title.className = 'whats-new__title';
+    title.textContent = item.title;
+    const body = document.createElement('div');
+    body.className = 'whats-new__desc';
+    body.textContent = item.body;
+    text.append(title, body);
+    row.append(icon, text);
+    list.appendChild(row);
+  }
+}
+
+function closeWhatsNew(): void {
+  if (!dialog?.open || closing) return;
+  closing = true;
+  const target = dialog;
+  const version = activeVersion;
+  const finish = (): void => {
+    target.close();
+    if (version && window.monolithApi) {
+      void window.monolithApi.set_config_strict('whats_new_seen_version', version).catch(() => {});
+    }
+    document.getElementById('btn-settings')?.focus();
+  };
+  if (closeDialogFusion(target, finish)) return;
+  closing = false;
+  finish();
+}
+
+function initDialog(): HTMLDialogElement | null {
+  if (dialog) return dialog;
+  const existing = document.getElementById('whats-new-dialog');
+  if (!(existing instanceof HTMLDialogElement)) return null;
+  dialog = existing;
+  existing.querySelectorAll<HTMLElement>('[data-close-whats-new]').forEach((button) => {
+    button.addEventListener('click', () => { closeWhatsNew(); });
+  });
+  existing.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    closeWhatsNew();
+  });
+  let downOnBackdrop = false;
+  existing.addEventListener('pointerdown', (event) => {
+    downOnBackdrop = event.target === existing;
+  });
+  existing.addEventListener('click', (event) => {
+    if (downOnBackdrop && event.target === existing) closeWhatsNew();
+  });
+  existing.addEventListener('close', () => {
+    closing = false;
+  });
+  return existing;
+}
+
+export async function prepareWhatsNew(): Promise<boolean> {
+  if (!window.monolithApi) return false;
+  let rawVersion: unknown = null;
+  try {
+    rawVersion = await window.monolithApi.get_current_version();
+  } catch {
+    return false;
+  }
+  const version = typeof rawVersion === 'string' ? rawVersion.trim() : '';
+  const release = releaseForVersion(version);
+  if (!release) return false;
+
+  let seen: unknown = null;
+  try {
+    seen = await window.monolithApi.get_config('whats_new_seen_version');
+  } catch {
+    return false;
+  }
+  if (!shouldShowWhatsNew(version, seen)) return false;
+
+  const target = initDialog();
+  if (!target || target.open) return false;
+  renderRelease(target, release);
+  activeVersion = version;
+  closing = false;
+  return true;
+}
+
+export function showPreparedWhatsNew(): void {
+  const target = dialog;
+  if (!target || target.open || closing) return;
+  if (!releaseForVersion(activeVersion)) return;
+  target.showModal();
+  openDialogFusion(target, document.getElementById('btn-settings'));
+}
+
+export function isWhatsNewOpen(): boolean {
+  return Boolean(dialog?.open);
+}

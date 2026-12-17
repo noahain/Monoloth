@@ -1,6 +1,6 @@
 import { agentPickerChoices, defaultAgentKey, setDefaultAgent, BUILTIN_AGENTS } from './agents';
 import { refreshBackground } from './background';
-import { showConfirm } from './dialog';
+import { isDialogSuppressed, showConfirm } from './dialog';
 import {
   GRADIENT_MAX_COLORS,
   GRADIENT_MIN_COLORS,
@@ -11,9 +11,13 @@ import {
   type CustomGradient,
   type GradientStop
 } from './gradients';
+import { initAppIconPicker, loadAppIconSettings } from './app-icon';
+import { createFontPicker } from './font-picker';
+import { loadFontSettings } from './fonts';
 import { usageReport, formatDuration, type HistorySessionLike, type UsageRange } from './history';
 import { svgIcon } from './icons';
-import { syncSlider } from './motion';
+import { cancelReveal, motionMode, reducedMotion, revealElement, syncSlider } from './motion';
+import { closeDialogFusion, openDialogFusion } from './overlay-fusion';
 import { syncCardIndicator, syncCardIndicators, syncNavIndicator, syncSegIndicator } from './seg';
 import {
   ACTIONS,
@@ -74,10 +78,13 @@ const COLOR_KEYS: Array<keyof ColorValues> = [
 ];
 
 let initialized = false;
+let prewarmed = false;
 let dialog: HTMLDialogElement | null = null;
 let trigger: HTMLElement | null = null;
+let closing = false;
 let editingColorId: string | null = null;
 let deleteTimer: number | null = null;
+let colorEditorTimer = 0;
 let capturingId: string | null = null;
 let shortcutConflict: string | null = null;
 let activeTab = 'appearance';
@@ -86,7 +93,7 @@ let terminalLoaded = false;
 let agentLoaded = false;
 let shellValue = '';
 let agentEdit: AgentEdit | null = null;
-let agentWebgl = false;
+let agentWebgl = true;
 let shortcutFilter = '';
 let historyRange: UsageRange = 'month';
 let historyData: HistoryData | null = null;
@@ -326,6 +333,10 @@ function openColorEditor(set?: ColorSetSummary): void {
   const colors = set?.colors ?? theme.readCurrentColors();
   const name = set ? `${set.name}${set.builtin ? ' copy' : ''}` : '';
   editingColorId = set?.builtin ? null : (set?.id ?? null);
+  if (colorEditorTimer) {
+    window.clearTimeout(colorEditorTimer);
+    colorEditorTimer = 0;
+  }
 
   requireElement<HTMLElement>('#color-editor-title').textContent = set
     ? (set.builtin ? 'Duplicate color set' : 'Edit color set')
@@ -334,18 +345,20 @@ function openColorEditor(set?: ColorSetSummary): void {
   setEditorColors(colors);
   updateContrast();
 
-  requireElement<HTMLElement>('#color-editor').hidden = false;
+  const editor = requireElement<HTMLElement>('#color-editor');
+  editor.classList.remove('is-leaving');
+  editor.hidden = false;
   requireElement<HTMLElement>('#color-delete').hidden = !editingColorId;
   requireElement<HTMLElement>('#color-note').hidden = true;
   dialog?.classList.add('is-editing-colors');
   theme.previewColors(colors);
   requireElement<HTMLInputElement>('#color-name').focus();
+  revealElement(editor, { x: 12, y: 0, duration: motionMode() === 'fluid' ? 340 : 160 });
 }
 
 function closeColorEditor(): void {
-  requireElement<HTMLElement>('#color-editor').hidden = true;
-  dialog?.classList.remove('is-editing-colors');
-  syncBackgroundRows();
+  const editor = requireElement<HTMLElement>('#color-editor');
+  if (editor.hidden || editor.classList.contains('is-leaving')) return;
   editingColorId = null;
   if (deleteTimer) clearTimeout(deleteTimer);
   const remove = requireElement<HTMLButtonElement>('#color-delete');
@@ -353,10 +366,28 @@ function closeColorEditor(): void {
   remove.classList.remove('is-confirming');
   remove.hidden = true;
   requireElement<HTMLElement>('#color-note').hidden = true;
+  cancelReveal(editor);
+  const finish = (): void => {
+    if (colorEditorTimer) {
+      window.clearTimeout(colorEditorTimer);
+      colorEditorTimer = 0;
+    }
+    editor.classList.remove('is-leaving');
+    editor.hidden = true;
+    dialog?.classList.remove('is-editing-colors');
+    syncBackgroundRows();
+  };
+  if (reducedMotion()) {
+    finish();
+    return;
+  }
+  editor.classList.add('is-leaving');
+  colorEditorTimer = window.setTimeout(finish, motionMode() === 'fluid' ? 220 : 150);
 }
 
 function cancelColorEditor(): void {
-  if (requireElement<HTMLElement>('#color-editor').hidden) return;
+  const editor = requireElement<HTMLElement>('#color-editor');
+  if (editor.hidden || editor.classList.contains('is-leaving')) return;
   requireTheme().cancelPreview();
   closeColorEditor();
   renderColorSets();
@@ -1177,8 +1208,8 @@ async function loadAgent(): Promise<void> {
         && entry.command.trim().length > 0)
     : [];
 
-  const pickOnNewTab = config.pickOnNewTab === true;
-  agentWebgl = config.webgl === true;
+  const pickOnNewTab = config.pickOnNewTab !== false;
+  agentWebgl = config.webgl !== false;
   requireElement<HTMLInputElement>('#setting-agent-picker').checked = pickOnNewTab;
   requireElement<HTMLInputElement>('#setting-agent-webgl').checked = agentWebgl;
   window.__monolithAgentSettings = {
@@ -1917,7 +1948,7 @@ function onCapture(event: KeyboardEvent): void {
   if (!(event.ctrlKey || event.altKey || event.metaKey) && !/^F\d{1,2}$/.test(event.key)) {
     note(
       requireElement<HTMLElement>('#shortcut-note'),
-      'Hold Ctrl, Alt, or Cmd — or use a function key'
+      'Hold Ctrl, Alt, or Cmd (or use a function key)'
     );
     return;
   }
@@ -1959,7 +1990,12 @@ async function resetShortcut(id: string): Promise<void> {
 
 async function resetShortcuts(): Promise<void> {
   endCapture();
-  if (!(await showConfirm('Reset shortcuts', 'Restore every shortcut to its default?'))) return;
+  if (!isDialogSuppressed('confirmResetShortcuts')
+    && !(await showConfirm(
+      'Reset shortcuts',
+      'Restore every shortcut to its default?',
+      { prefKey: 'confirmResetShortcuts' }
+    ))) return;
   applyOverrides({});
   await window.monolithApi.set_config('shortcut_overrides', {});
   renderShortcuts();
@@ -2070,7 +2106,12 @@ async function setHistoryRetention(retention: string): Promise<void> {
 }
 
 async function clearHistory(): Promise<void> {
-  if (!(await showConfirm('Clear history', 'Delete all history data? This cannot be undone.', { destructive: true }))) return;
+  if (!isDialogSuppressed('confirmClearHistory')
+    && !(await showConfirm(
+      'Clear history',
+      'Delete all history data? This cannot be undone.',
+      { destructive: true, prefKey: 'confirmClearHistory' }
+    ))) return;
   await window.monolithApi.clear_history();
   await loadHistory();
 }
@@ -2082,6 +2123,30 @@ async function loadAbout(): Promise<void> {
 
 function checkForUpdates(): void {
   window.MonolothUpdater?.checkFromFooter();
+}
+
+function syncDialogPrefs(): void {
+  const prefs = window.__monolithGuardPrefs ?? {};
+  document.querySelectorAll<HTMLInputElement>('[data-dialog-pref]').forEach((input) => {
+    const key = input.dataset.dialogPref;
+    if (key) input.checked = prefs[key] !== false;
+  });
+}
+
+async function saveDialogPrefs(): Promise<void> {
+  const prefs = window.__monolithGuardPrefs ?? {};
+  const record: Record<string, boolean> = {};
+  for (const [key, value] of Object.entries(prefs)) {
+    if (typeof value === 'boolean') record[key] = value;
+  }
+  document.querySelectorAll<HTMLInputElement>('[data-dialog-pref]').forEach((input) => {
+    const key = input.dataset.dialogPref;
+    if (!key) return;
+    prefs[key] = input.checked;
+    record[key] = input.checked;
+  });
+  window.__monolithGuardPrefs = prefs;
+  await window.monolithApi.set_config('confirm_dialog_prefs', record);
 }
 
 const TAB_INDICATORS: Record<string, () => void> = {
@@ -2104,6 +2169,8 @@ const TAB_INDICATORS: Record<string, () => void> = {
 
 function showTab(tab: string): void {
   if (capturingId && tab !== 'shortcuts') endCapture();
+  const wasOpen = dialog?.open === true;
+  const previous = activeTab;
   activeTab = tab;
   document.querySelectorAll<HTMLElement>('[data-settings-tab]').forEach((button) => {
     button.classList.toggle('is-active', button.dataset.settingsTab === tab);
@@ -2119,9 +2186,57 @@ function showTab(tab: string): void {
     requestAnimationFrame(() => syncSegIndicator(document.getElementById('history-range'), true));
   }
   if (tab === 'about') void loadAbout();
+  if (tab === 'dialogs') syncDialogPrefs();
+
+  if (wasOpen && previous !== tab) {
+    const panel = document.querySelector<HTMLElement>(`[data-settings-panel="${tab}"]`);
+    if (panel) {
+      const rows = [...panel.children].filter(
+        (child): child is HTMLElement =>
+          child instanceof HTMLElement && !child.hidden && child.id !== 'color-editor'
+      );
+      const fluid = motionMode() === 'fluid';
+      if (rows.length > 0) {
+        rows.forEach((row, index) => {
+          revealElement(row, {
+            y: 5,
+            delay: fluid ? Math.min(index * 22, 132) : 0,
+            duration: fluid ? 300 : 150
+          });
+        });
+      } else {
+        revealElement(panel, { y: 5, duration: fluid ? 300 : 150 });
+      }
+    }
+  }
 
   const indicators = TAB_INDICATORS[tab];
   if (indicators) requestAnimationFrame(indicators);
+}
+
+export async function prewarmSettings(): Promise<void> {
+  if (!window.monolithApi || prewarmed) return;
+  init();
+  if (!dialog || dialog.open) return;
+  try {
+    showTab(activeTab);
+    requireTheme();
+    renderSkins();
+    renderColorSets();
+    scanTips();
+    renderShortcuts();
+    const loaded = await Promise.allSettled([
+      loadBackground(),
+      loadTerminal(),
+      loadAgent(),
+      loadSidebar(),
+      loadWorkspaceSettings()
+    ]);
+    if (loaded.some((result) => result.status === 'rejected')) return;
+  } catch {
+    return;
+  }
+  if (!dialog.open) prewarmed = true;
 }
 
 export async function bootstrapSettings(): Promise<void> {
@@ -2129,12 +2244,24 @@ export async function bootstrapSettings(): Promise<void> {
 
   const prefs = await window.monolithApi.get_config('confirm_dialog_prefs');
   const record: Record<string, unknown> = isRecord(prefs) ? prefs : {};
+  const saved: Record<string, boolean> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (typeof value === 'boolean') saved[key] = value;
+  }
   window.__monolithGuardPrefs = {
+    ...saved,
     confirmDirtyClose: record.confirmDirtyClose !== false,
     confirmAgentClose: record.confirmAgentClose !== false
   };
 
-  await Promise.all([loadTerminal(), loadAgent(), loadSidebar(), loadWorkspaceSettings()]);
+  await Promise.all([
+    loadTerminal(),
+    loadAgent(),
+    loadSidebar(),
+    loadWorkspaceSettings(),
+    loadFontSettings(),
+    loadAppIconSettings()
+  ]);
 }
 
 function init(): void {
@@ -2148,8 +2275,13 @@ function init(): void {
     if (button?.dataset.settingsTab) showTab(button.dataset.settingsTab);
   });
   document.querySelectorAll<HTMLElement>('[data-close-settings]').forEach((button) => {
-    button.addEventListener('click', () => dialog?.close());
+    button.addEventListener('click', () => close());
   });
+
+  createFontPicker(requireElement<HTMLButtonElement>('#app-font-picker'), 'app');
+  createFontPicker(requireElement<HTMLButtonElement>('#agent-font-picker'), 'agent');
+  createFontPicker(requireElement<HTMLButtonElement>('#terminal-font-picker'), 'terminal');
+  initAppIconPicker();
 
   document.getElementById('color-new')?.addEventListener('click', () => openColorEditor());
   document.getElementById('color-back')?.addEventListener('click', cancelColorEditor);
@@ -2370,7 +2502,22 @@ function init(): void {
   document.getElementById('history-clear')?.addEventListener('click', () => { void clearHistory(); });
   document.getElementById('check-update-btn')?.addEventListener('click', checkForUpdates);
 
+  document.querySelectorAll<HTMLInputElement>('[data-dialog-pref]').forEach((input) => {
+    input.addEventListener('change', () => {
+      void saveDialogPrefs().catch(() => showToast('Could not save dialog settings'));
+    });
+  });
+  window.addEventListener('monolith:dialogprefschange', () => {
+    if (dialog?.open && activeTab === 'dialogs') syncDialogPrefs();
+  });
+
+  shell.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    close();
+  });
+
   shell.addEventListener('close', () => {
+    closing = false;
     if (!requireElement<HTMLElement>('#color-editor').hidden) cancelColorEditor();
     agentEdit = null;
     workspaceButtonEdit = null;
@@ -2383,21 +2530,39 @@ function init(): void {
 function open(): void {
   init();
   if (dialog?.open) return;
+  const restore = prewarmed;
+  prewarmed = false;
+  closing = false;
   trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   showTab(activeTab);
 
   requireTheme();
-  renderSkins();
-  renderColorSets();
-  scanTips();
-  void loadBackground();
-  void loadTerminal();
-  void loadAgent();
-  void loadSidebar();
-  void loadWorkspaceSettings();
-  renderShortcuts();
+  if (restore) {
+    syncSkinSelection();
+    syncColorSelection();
+    syncAgentSelection();
+    syncDialogPrefs();
+  } else {
+    renderSkins();
+    renderColorSets();
+    scanTips();
+    void loadBackground();
+    void loadTerminal();
+    void loadAgent();
+    void loadSidebar();
+    void loadWorkspaceSettings();
+    renderShortcuts();
+  }
 
   dialog?.showModal();
+  if (dialog) {
+    const triggerBox = trigger?.getBoundingClientRect();
+    const anchor = trigger && triggerBox && triggerBox.width > 0
+      && triggerBox.width <= 160 && triggerBox.height <= 80
+      ? trigger
+      : document.getElementById('btn-settings');
+    openDialogFusion(dialog, anchor);
+  }
   window.requestAnimationFrame(() => {
     syncNavIndicator(document.getElementById('settings-nav'), true);
     syncCardIndicators(true);
@@ -2425,7 +2590,11 @@ function openAt(tab: string): void {
 }
 
 function close(): void {
-  if (dialog?.open) dialog.close();
+  if (!dialog?.open || closing) return;
+  closing = true;
+  if (closeDialogFusion(dialog, () => { dialog?.close(); })) return;
+  closing = false;
+  dialog.close();
 }
 
 export const settings = {

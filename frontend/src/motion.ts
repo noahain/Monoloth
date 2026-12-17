@@ -35,6 +35,84 @@ export function reducedMotion(): boolean {
     && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 }
 
+const revealAnims = new WeakMap<HTMLElement, Animation>();
+
+export function cancelReveal(el: HTMLElement): void {
+  const animation = revealAnims.get(el);
+  if (!animation) return;
+  animation.cancel();
+  revealAnims.delete(el);
+}
+
+export interface RevealOptions {
+  x?: number;
+  y?: number;
+  scale?: number;
+  duration?: number;
+  delay?: number;
+  easing?: 'spring' | 'out';
+}
+
+export function revealElement(el: HTMLElement, options: RevealOptions = {}): Animation | null {
+  if (reducedMotion() || typeof el.animate !== 'function') return null;
+  const previous = revealAnims.get(el);
+  if (previous) previous.cancel();
+  const fluid = motionMode() === 'fluid';
+  const x = options.x ?? 0;
+  const y = options.y ?? 4;
+  const scale = options.scale ?? 1;
+  const from = `translate3d(${x}px, ${y}px, 0)${scale === 1 ? '' : ` scale(${scale})`}`;
+  const duration = options.duration ?? (fluid ? 320 : 150);
+  const easing = fluid
+    ? readEasing(
+        options.easing === 'out' ? '--ease-out-panel' : '--spring-soft',
+        options.easing === 'out'
+          ? 'cubic-bezier(0.215, 0.61, 0.355, 1)'
+          : 'cubic-bezier(0.22, 1, 0.36, 1)'
+      )
+    : readEasing('--ease-out', 'cubic-bezier(0.23, 1, 0.32, 1)');
+  const animation = runAnim(el, [
+    { opacity: '0', transform: from },
+    { opacity: '1', transform: 'none' }
+  ], { duration, delay: options.delay ?? 0, easing, fill: 'backwards' });
+  if (animation) {
+    revealAnims.set(el, animation);
+    animation.onfinish = () => {
+      if (revealAnims.get(el) === animation) revealAnims.delete(el);
+    };
+    animation.oncancel = () => {
+      if (revealAnims.get(el) === animation) revealAnims.delete(el);
+    };
+  }
+  return animation;
+}
+
+export function settleGhost(ghost: HTMLElement, target: { left: number; top: number } | null): void {
+  if (!ghost.isConnected) return;
+  if (reducedMotion() || motionMode() !== 'fluid' || typeof ghost.animate !== 'function') {
+    ghost.remove();
+    return;
+  }
+  ghost.classList.remove('is-picked');
+  const from = ghost.getBoundingClientRect();
+  ghost.style.transform = 'none';
+  ghost.style.left = `${from.left}px`;
+  ghost.style.top = `${from.top}px`;
+  const dx = target ? target.left - from.left : 0;
+  const dy = target ? target.top - from.top : 10;
+  const easing = readEasing('--spring-soft', 'cubic-bezier(0.22, 1, 0.36, 1)');
+  const animation = runAnim(ghost, [
+    { transform: 'translate3d(0px, 0px, 0)', opacity: '1' },
+    { transform: `translate3d(${dx}px, ${dy}px, 0) scale(0.96)`, opacity: '0' }
+  ], { duration: target ? 240 : 160, easing });
+  if (!animation) {
+    ghost.remove();
+    return;
+  }
+  animation.onfinish = () => ghost.remove();
+  animation.oncancel = () => ghost.remove();
+}
+
 const easingCache = new Map<string, string>();
 
 export function readEasing(varName: string, fallback: string): string {

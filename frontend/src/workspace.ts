@@ -1,4 +1,4 @@
-import { showChoice } from './dialog';
+import { isDialogSuppressed, showChoice } from './dialog';
 import {
   createGroups,
   emptyGroup,
@@ -12,14 +12,17 @@ import {
   type Tab
 } from './groups';
 import { limitPreparedWorkspaces, prepareSession, type PreparedWorkspace, type SessionPayload } from './session';
+import { motionMode, revealElement } from './motion';
 import { shell } from './shell';
 import { matches } from './shortcuts';
 import { surfaces } from './surfaces';
+import { show as showToast } from './toast';
 
 export interface Workspace {
   id: string;
   root: string;
   missing: boolean;
+  pinned: boolean;
   layout: LayoutNode;
   activeGroup: string;
   groups: GroupsApi | null;
@@ -47,6 +50,7 @@ export interface WorkspaceApi {
   open(root?: string): Promise<void>;
   close(id: string): Promise<boolean>;
   reorder(id: string, toIndex: number): void;
+  togglePinned(id: string): void;
   relocate(id: string, newRoot: string): Promise<boolean>;
   activate(id: string): void;
   unload(id: string): void;
@@ -62,6 +66,7 @@ export interface WorkspaceApi {
 }
 
 let list: Workspace[] = [];
+let pinnedRoots: string[] = [];
 let activeId = '';
 let stage: HTMLElement | null = null;
 let settings: WorkspaceSettings = { ...DEFAULT_SETTINGS };
@@ -133,6 +138,33 @@ export function sameRoot(first: string, second: string): boolean {
   return rootKey(first) === rootKey(second);
 }
 
+export function isPinnedRoot(root: string): boolean {
+  return pinnedRoots.some((path) => sameRoot(path, root));
+}
+
+function persistPinnedRoots(): void {
+  if (!window.monolithApi) return;
+  void window.monolithApi.set_config_strict('pinned_workspaces', pinnedRoots)
+    .catch(() => showToast('Could not save pinned workspaces'));
+}
+
+async function loadPinnedRoots(): Promise<void> {
+  pinnedRoots = [];
+  if (!window.monolithApi) return;
+  try {
+    const raw = await window.monolithApi.get_config('pinned_workspaces');
+    if (!Array.isArray(raw)) return;
+    for (const entry of raw) {
+      if (typeof entry !== 'string') continue;
+      const path = entry.trim();
+      if (!path || pinnedRoots.some((existing) => sameRoot(existing, path))) continue;
+      pinnedRoots.push(path);
+    }
+  } catch {
+    pinnedRoots = [];
+  }
+}
+
 function tabFromSaved(entry: SerializedTab, root: string): Tab | null {
   if (entry.type === 'diff' || entry.type === 'browser') return null;
   if (!surfaces.get(entry.type)) return null;
@@ -187,6 +219,8 @@ function activate(id: string): void {
 
   const previous = activeId;
   const previousWorkspace = list.find((entry) => entry.id === previous);
+  const previousIndex = list.findIndex((entry) => entry.id === previous);
+  const nextIndex = list.findIndex((entry) => entry.id === id);
   if (previousWorkspace) previousWorkspace.lastActive = Date.now();
   activeId = id;
   workspace.lastActive = Date.now();
@@ -194,6 +228,13 @@ function activate(id: string): void {
   if (!workspace.mounted) mount(workspace);
   for (const entry of list) {
     if (entry.mounted) entry.container.hidden = entry.id !== id;
+  }
+  if (previous && previous !== id) {
+    revealElement(workspace.container, {
+      x: previousIndex >= 0 && nextIndex >= 0 && nextIndex < previousIndex ? -10 : 10,
+      y: 0,
+      duration: motionMode() === 'fluid' ? 420 : 160
+    });
   }
 
   const bar = workspace.container.querySelector<HTMLElement>('.group__bar');
@@ -217,12 +258,17 @@ async function unloadGuard(workspace: Workspace): Promise<boolean> {
   const busy = tabs.filter((tab) => tab.surface?.isBusy?.());
   if (dirty.length === 0 && busy.length === 0) return true;
 
+  if (isDialogSuppressed('confirmWorkspaceUnload')) return true;
   const labels = dirty.length > 0 && busy.length > 0
     ? ['Save and stop all', 'Discard and stop', 'Cancel']
     : dirty.length > 0
       ? ['Save all', 'Discard all', 'Cancel']
       : ['Stop and unload', 'Cancel'];
-  const choice = await showChoice(`Unload ${workspaceName(workspace)}?`, labels);
+  const choice = await showChoice(
+    `Unload ${workspaceName(workspace)}?`,
+    labels,
+    { prefKey: 'confirmWorkspaceUnload' }
+  );
   if (choice === labels.length - 1) return false;
 
   if (choice === 0 && dirty.length > 0) {
@@ -313,7 +359,7 @@ function removeWorkspace(workspace: Workspace): void {
 async function enforceLimit(): Promise<void> {
   while (list.length > settings.cacheLimit) {
     const candidates = list
-      .filter((workspace) => workspace.id !== activeId)
+      .filter((workspace) => workspace.id !== activeId && !workspace.pinned)
       .sort((a, b) => a.lastActive - b.lastActive);
     let removed = false;
 
@@ -348,10 +394,12 @@ async function open(root?: string): Promise<void> {
     return;
   }
 
+  const pinned = isPinnedRoot(target);
   const workspace: Workspace = {
     id: nextWorkspaceId(),
     root: target,
     missing: false,
+    pinned,
     layout: emptyGroup(),
     activeGroup: '',
     groups: null,
@@ -363,7 +411,10 @@ async function open(root?: string): Promise<void> {
 
   const info = await window.monolithApi.get_path_info(target);
   workspace.missing = !info.exists;
-  list.push(workspace);
+  const insertAt = pinned
+    ? 0
+    : list.filter((entry) => entry.pinned).length;
+  list.splice(insertAt, 0, workspace);
   activate(workspace.id);
   queuePolicy(enforceLimit);
 
@@ -380,10 +431,12 @@ async function guard(workspaces: Workspace[]): Promise<boolean> {
     ? []
     : tabs.filter((tab) => tab.surface?.isBusy?.());
   if (dirty.length === 0 && busy.length === 0) return true;
+  if (isDialogSuppressed('confirmWorkspaceClose')) return true;
 
   const choice = await showChoice(
     `Close ${dirty.length + busy.length} active item${dirty.length + busy.length === 1 ? '' : 's'}?`,
-    ['Save all', 'Discard all', 'Cancel']
+    ['Save all', 'Discard all', 'Cancel'],
+    { prefKey: 'confirmWorkspaceClose' }
   );
   if (choice === 2) return false;
 
@@ -433,12 +486,45 @@ async function close(id: string): Promise<boolean> {
   return true;
 }
 
+export function reorderWithinGroup<T extends { pinned: boolean }>(
+  items: readonly T[],
+  from: number,
+  toIndex: number
+): T[] {
+  const entry = items[from];
+  if (!entry) return [...items];
+  const pinnedCount = items.filter((item) => item.pinned).length;
+  const minimum = entry.pinned ? 0 : pinnedCount;
+  const maximum = entry.pinned ? pinnedCount - 1 : items.length - 1;
+  const target = Math.min(Math.max(toIndex, minimum), maximum);
+  return moved(items, from, target);
+}
+
 function reorder(id: string, toIndex: number): void {
   const from = list.findIndex((entry) => entry.id === id);
   if (from < 0) return;
-  const next = moved(list, from, toIndex);
+  const next = reorderWithinGroup(list, from, toIndex);
   if (next.every((entry, index) => entry === list[index])) return;
   list = next;
+  emit('monolith:uichange');
+}
+
+function togglePinned(id: string): void {
+  const workspace = list.find((entry) => entry.id === id);
+  if (!workspace) return;
+  const nextPinned = !workspace.pinned;
+  workspace.pinned = nextPinned;
+  if (nextPinned) {
+    pinnedRoots = [workspace.root, ...pinnedRoots.filter((path) => !sameRoot(path, workspace.root))];
+    list = [workspace, ...list.filter((entry) => entry !== workspace)];
+  } else {
+    pinnedRoots = pinnedRoots.filter((path) => !sameRoot(path, workspace.root));
+    const remaining = list.filter((entry) => entry !== workspace);
+    const pinnedCount = remaining.filter((entry) => entry.pinned).length;
+    remaining.splice(pinnedCount, 0, workspace);
+    list = remaining;
+  }
+  persistPinnedRoots();
   emit('monolith:uichange');
 }
 
@@ -453,6 +539,10 @@ async function relocate(id: string, newRoot: string): Promise<boolean> {
   const oldRoot = workspace.root;
   workspace.root = target;
   workspace.missing = false;
+  if (workspace.pinned) {
+    pinnedRoots = pinnedRoots.map((path) => sameRoot(path, oldRoot) ? target : path);
+    persistPinnedRoots();
+  }
 
   const tabs = workspace.groups?.tabs()
     ?? groups(workspace.layout).flatMap((group) => group.tabs);
@@ -484,6 +574,7 @@ async function init(raw: unknown): Promise<void> {
     return;
   }
 
+  await loadPinnedRoots();
   settings = parseSettings(window.__monolithWorkspaceSettings);
   window.addEventListener('monolith:workspacesettings', (event) => {
     const detail = (event as CustomEvent<{ keepLoadedChanged?: boolean; cacheLimitChanged?: boolean }>).detail;
@@ -506,12 +597,17 @@ async function init(raw: unknown): Promise<void> {
     if (match) workspaceCounter = Math.max(workspaceCounter, Number(match[1]));
   }
 
-  const selected = limitPreparedWorkspaces(prepared.workspaces, prepared.activeWorkspace, settings.cacheLimit);
-  list = selected.map((saved) => savedToWorkspace(settings.saveState ? saved : {
+  const withPins = prepared.workspaces.map((saved) => ({
+    ...saved,
+    pinned: isPinnedRoot(saved.root)
+  }));
+  const selected = limitPreparedWorkspaces(withPins, prepared.activeWorkspace, settings.cacheLimit);
+  const restored = selected.map((saved) => savedToWorkspace(settings.saveState ? saved : {
     ...saved,
     layout: blankLayout(saved.id),
     activeGroup: ''
   }));
+  list = [...restored.filter((entry) => entry.pinned), ...restored.filter((entry) => !entry.pinned)];
 
   const now = Date.now();
   list.forEach((workspace, index) => {
@@ -535,6 +631,7 @@ function savedToWorkspace(saved: PreparedWorkspace): Workspace {
     id: saved.id,
     root: saved.root,
     missing: saved.missing,
+    pinned: saved.pinned === true,
     layout,
     activeGroup,
     groups: null,
@@ -573,6 +670,7 @@ export const workspace: WorkspaceApi = {
   open,
   close,
   reorder,
+  togglePinned,
   relocate,
   activate,
   unload: unloadById,

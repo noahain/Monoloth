@@ -33,6 +33,8 @@ export function createShell(): ShellApi {
   let collapsed = false;
   let lead: HTMLElement | null = null;
   let slot: HTMLElement | null = null;
+  let slotRule: HTMLElement | null = null;
+  let wsWrap: HTMLElement | null = null;
   let work: HTMLElement | null = null;
   let app: HTMLElement | null = null;
   let groupBar: HTMLElement | null = null;
@@ -69,6 +71,8 @@ export function createShell(): ShellApi {
   function cache(): void {
     lead = document.querySelector<HTMLElement>('.sidebar__lead');
     slot = document.getElementById('collapse-slot');
+    slotRule = document.querySelector<HTMLElement>('.collapse-slot__rule');
+    wsWrap = document.querySelector<HTMLElement>('.sidebar__lead > .ws');
     work = document.getElementById('work');
     app = document.getElementById('app');
     groupBar = document.getElementById('group-bar-1');
@@ -96,20 +100,21 @@ export function createShell(): ShellApi {
     collapsed = next;
     work?.classList.toggle('is-collapsed', next);
     app?.classList.toggle('is-collapsed', next);
-    slot?.classList.toggle('is-detached', next);
 
     /* Terminal surfaces hold their redraws while the sidebar travels. */
     if (changed) {
       holdTerminalResizes();
     }
 
-    /* Keep the toggle in the DOM exactly once. The lead is the
-       resting home; the first group's strip is the detached home. */
+    /* Keep the toggle and workspace switcher in the DOM exactly once. The
+       lead is their resting home; the first group's strip is the detached home. */
     const home = next ? (groupBar ?? document.querySelector<HTMLElement>('.group__bar')) : lead;
     const bar = groupBar ?? document.querySelector<HTMLElement>('.group__bar');
     bar?.classList.toggle('has-collapse-slot', next);
-    if (slot && home && slot.parentNode !== home) {
+    if (slot && home) {
       home.insertBefore(slot, home.firstChild);
+      if (wsWrap) home.insertBefore(wsWrap, slot.nextSibling);
+      if (slotRule) home.insertBefore(slotRule, wsWrap ? wsWrap.nextSibling : slot.nextSibling);
     }
   }
 

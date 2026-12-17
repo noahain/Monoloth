@@ -102,6 +102,13 @@ describe('workspace cache limit', () => {
       .toEqual(['w3', 'w4', 'w5']);
   });
 
+  it('keeps pinned workspaces even when they sit at the top of the list', () => {
+    const workspaces = ['w1', 'w2', 'w3', 'w4', 'w5'].map(workspace);
+    workspaces[0] = { ...workspaces[0]!, pinned: true };
+    expect(limitPreparedWorkspaces(workspaces, 'w5', 3).map((entry) => entry.id))
+      .toEqual(['w1', 'w4', 'w5']);
+  });
+
   it('leaves a list that fits untouched', () => {
     const workspaces = ['w1', 'w2'].map(workspace);
     expect(limitPreparedWorkspaces(workspaces, 'w1', 10)).toHaveLength(2);

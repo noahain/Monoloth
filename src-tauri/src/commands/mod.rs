@@ -1,8 +1,10 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+mod app_icons;
 mod clipboard;
 mod config;
+mod fonts;
 mod fs;
 mod git;
 mod history;
@@ -15,8 +17,10 @@ mod version;
 mod watcher;
 mod window;
 
+pub use app_icons::*;
 pub use clipboard::*;
 pub use config::*;
+pub use fonts::*;
 pub use fs::*;
 pub use git::*;
 pub use history::*;

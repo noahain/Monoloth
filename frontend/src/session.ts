@@ -18,6 +18,7 @@ export interface SessionPayload {
 
 export interface PreparedWorkspace extends SerializedWorkspace {
   missing: boolean;
+  pinned?: boolean;
 }
 
 export interface PreparedSession {
@@ -183,7 +184,9 @@ export function limitPreparedWorkspaces(
   if (workspaces.length <= limit) return workspaces;
 
   const keep = new Set<string>();
-  if (workspaces.some((workspace) => workspace.id === active)) keep.add(active);
+  for (const workspace of workspaces) {
+    if (workspace.id === active || workspace.pinned === true) keep.add(workspace.id);
+  }
   for (let index = workspaces.length - 1; index >= 0 && keep.size < limit; index -= 1) {
     const workspace = workspaces[index];
     if (workspace) keep.add(workspace.id);

@@ -39,7 +39,7 @@
             var defaults = {
                 allowTransparency: opts.allowTransparency !== false,
                 theme: opts.theme || {},
-                fontFamily: '"Cascadia Mono", "Consolas", "Segoe UI Emoji", "Lucida Console", "Courier New", monospace',
+                fontFamily: opts.fontFamily || '"Cascadia Mono", "Consolas", "Segoe UI Emoji", "Lucida Console", "Courier New", monospace',
                 fontSize: opts.fontSize || 14,
                 cursorBlink: true,
                 cursorStyle: 'block',

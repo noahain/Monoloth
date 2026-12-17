@@ -18,6 +18,8 @@ const DEFAULT_AMOUNT = 24;
 const DEFAULT_BLUR = 4;
 const DEFAULT_FROSTED_BLUR = 24;
 const DEFAULT_REFRACTION_HEIGHT = 24;
+const MAP_CACHE_LIMIT = 16;
+const mapCache = new Map<string, string>();
 
 export function sdRoundedRect(
   x: number,
@@ -135,6 +137,41 @@ function displacementMapUri(
   return canvas.toDataURL();
 }
 
+function cachedDisplacementMapUri(
+  cssWidth: number,
+  cssHeight: number,
+  radius: number,
+  amount: number,
+  refractionHeight: number,
+  depthEffect: number
+): string {
+  const key = [cssWidth, cssHeight, radius, amount, refractionHeight, depthEffect]
+    .map((value) => Math.round(value * 100) / 100)
+    .join('|');
+  const cached = mapCache.get(key);
+  if (cached !== undefined) {
+    mapCache.delete(key);
+    mapCache.set(key, cached);
+    return cached;
+  }
+  const uri = displacementMapUri(
+    cssWidth,
+    cssHeight,
+    radius,
+    amount,
+    refractionHeight,
+    depthEffect
+  );
+  if (!uri) return uri;
+  mapCache.set(key, uri);
+  while (mapCache.size > MAP_CACHE_LIMIT) {
+    const oldest = mapCache.keys().next().value;
+    if (oldest === undefined) break;
+    mapCache.delete(oldest);
+  }
+  return uri;
+}
+
 let filterCounter = 0;
 let svgHost: SVGSVGElement | null = null;
 let svgDefs: SVGDefsElement | null = null;
@@ -221,7 +258,7 @@ export function enhanceLiquidGlass(
       options.refractionHeight ?? DEFAULT_REFRACTION_HEIGHT,
       Math.min(w, h) / 2
     );
-    const uri = displacementMapUri(w, h, radius, amount, refractionHeight, depthEffect);
+    const uri = cachedDisplacementMapUri(w, h, radius, amount, refractionHeight, depthEffect);
     if (!uri) {
       clearStyle();
       return;

@@ -51,13 +51,59 @@
         armStallTimer();
     }
 
+    function dialogHost() {
+        if (typeof document.querySelectorAll !== 'function') return document.body;
+        var dialogs = document.querySelectorAll('dialog[open]');
+        return dialogs.length ? dialogs[dialogs.length - 1] : document.body;
+    }
+
+    function syncContainerHost(c) {
+        if (!c) return;
+        var host = dialogHost();
+        if (c.parentNode !== host) {
+            try { if (typeof c.hidePopover === 'function') c.hidePopover(); } catch (_) {}
+            host.appendChild(c);
+            try { if (typeof c.showPopover === 'function') c.showPopover(); } catch (_) {}
+            return;
+        }
+        if (typeof c.showPopover === 'function') {
+            try {
+                if (!c.matches || !c.matches(':popover-open')) c.showPopover();
+            } catch (_) {}
+        }
+    }
+
+    function refreshContainerHost() {
+        var c = document.getElementById('monolith-updater-container');
+        if (c) syncContainerHost(c);
+    }
+
+    var hostWatchersInstalled = false;
+    function watchContainerHost() {
+        if (hostWatchersInstalled) return;
+        hostWatchersInstalled = true;
+        document.addEventListener('toggle', refreshContainerHost, true);
+        if (typeof MutationObserver === 'function' && document.body) {
+            var listObserver = new MutationObserver(refreshContainerHost);
+            listObserver.observe(document.body, { childList: true });
+            var openObserver = new MutationObserver(refreshContainerHost);
+            openObserver.observe(document.body, {
+                attributes: true,
+                attributeFilter: ['open'],
+                subtree: true
+            });
+        }
+    }
+
     function ensureContainer() {
         var c = document.getElementById('monolith-updater-container');
         if (!c) {
             c = document.createElement('div');
             c.id = 'monolith-updater-container';
-            document.body.appendChild(c);
+            c.setAttribute('popover', 'manual');
         }
+        watchContainerHost();
+        syncContainerHost(c);
         return c;
     }
 
@@ -152,16 +198,52 @@
         if (closeBtn) closeBtn.addEventListener('click', removeMounted);
     }
 
+    function prefersReducedMotion() {
+        return typeof window.matchMedia === 'function'
+            && window.matchMedia('(prefers-reduced-motion: reduce)').matches === true;
+    }
+
+    function motionExitMs() {
+        if (prefersReducedMotion()) return 0;
+        var fluid = document.documentElement && document.documentElement.dataset
+            && document.documentElement.dataset.motion === 'fluid';
+        return fluid ? 260 : 220;
+    }
+
+    function enterMounted(el) {
+        if (!el || prefersReducedMotion()) return;
+        el.classList.add('is-entering');
+        void el.offsetWidth;
+        el.classList.remove('is-entering');
+    }
+
     function removeMounted() {
         clearStallTimer();
         if (state.abortController) {
             try { state.abortController.abort(); } catch (_) {}
             state.abortController = null;
         }
-        if (state.mounted && state.mounted.parentNode) {
-            state.mounted.parentNode.removeChild(state.mounted);
-        }
+        var mounted = state.mounted;
         state.mounted = null;
+        if (!mounted || !mounted.parentNode) return;
+        var delay = motionExitMs();
+        if (delay <= 0) {
+            var parent = mounted.parentNode;
+            parent.removeChild(mounted);
+            if (parent.id === 'monolith-updater-container' && parent.children && parent.children.length === 0) {
+                try { if (typeof parent.hidePopover === 'function') parent.hidePopover(); } catch (_) {}
+            }
+            return;
+        }
+        mounted.classList.add('is-leaving');
+        setTimeout(function () {
+            if (!mounted.parentNode) return;
+            var parent = mounted.parentNode;
+            parent.removeChild(mounted);
+            if (parent.id === 'monolith-updater-container' && parent.children && parent.children.length === 0) {
+                try { if (typeof parent.hidePopover === 'function') parent.hidePopover(); } catch (_) {}
+            }
+        }, delay);
     }
 
     function cancelDownload() {
@@ -203,6 +285,7 @@
         state.current = 'AVAILABLE';
         state.update = update;
         wireToastEvents(el);
+        enterMounted(el);
         return el;
     }
 
@@ -219,6 +302,7 @@
         state.current = 'MINI_PILL';
         state.update = update;
         wirePillEvents(el);
+        enterMounted(el);
         return el;
     }
 

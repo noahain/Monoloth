@@ -8,12 +8,14 @@ import {
   reducedMotion,
   remapWindow,
   runAnim,
+  settleGhost,
   springStep
 } from './motion';
 import { show as showToast } from './toast';
 
 export interface ContextMenuItem {
   label: string;
+  key?: string;
   icon?: string;
   shortcut?: string;
   danger?: boolean;
@@ -44,6 +46,8 @@ export interface ContextMenuOptions {
   className?: string;
   trigger?: HTMLElement;
   stacked?: boolean;
+  fuseAnchor?: boolean;
+  instant?: boolean;
   onClose?: () => void;
 }
 
@@ -60,8 +64,11 @@ interface MenuEntry {
   options: ContextMenuOptions;
   previousFocus: HTMLElement | null;
   exitTimer: number | null;
+  closing: boolean;
   glassCleanup: (() => void) | null;
   morphAnims: Animation[];
+  fuseClose: ((done: () => void) => void) | null;
+  fuseCleanup: (() => void) | null;
 }
 
 interface RowDrag {
@@ -102,7 +109,7 @@ export function placeContextMenu(
 }
 
 function isLeaving(entry: MenuEntry): boolean {
-  return entry.menu.classList.contains('is-leaving');
+  return entry.closing || entry.menu.classList.contains('is-leaving');
 }
 
 function openEntries(): MenuEntry[] {
@@ -125,6 +132,8 @@ function removeEntry(entry: MenuEntry): void {
   entry.exitTimer = null;
   for (const anim of entry.morphAnims) anim.cancel();
   entry.morphAnims = [];
+  entry.fuseCleanup?.();
+  entry.fuseCleanup = null;
   entry.glassCleanup?.();
   entry.glassCleanup = null;
   entry.menu.remove();
@@ -141,11 +150,17 @@ function clearMenus(): void {
 
 function dismissEntry(entry: MenuEntry, restoreFocus: boolean): void {
   if (isLeaving(entry)) return;
+  entry.closing = true;
   const target = entry.options.trigger ?? entry.previousFocus;
-  entry.menu.classList.add('is-leaving');
   notifyClosed(entry);
-  const exitMs = motionMode() === 'fluid' && !reducedMotion() ? 300 : MENU_EXIT_MS;
-  entry.exitTimer = window.setTimeout(() => removeEntry(entry), exitMs);
+  if (entry.fuseClose) {
+    entry.exitTimer = window.setTimeout(() => removeEntry(entry), 420);
+    entry.fuseClose(() => removeEntry(entry));
+  } else {
+    entry.menu.classList.add('is-leaving');
+    const exitMs = motionMode() === 'fluid' && !reducedMotion() ? 300 : MENU_EXIT_MS;
+    entry.exitTimer = window.setTimeout(() => removeEntry(entry), exitMs);
+  }
   if (restoreFocus && target?.isConnected && !entry.menu.contains(target)) {
     window.requestAnimationFrame(() => target.focus());
   }
@@ -248,6 +263,155 @@ export function startMenuMorph(
   return anims;
 }
 
+export interface MenuFusionOptions {
+  menu: HTMLElement;
+  content: HTMLElement;
+  trigger: HTMLElement;
+  anchor: MenuAnchorRect;
+  menuLeft: number;
+  menuTop: number;
+  onSettle?: () => void;
+}
+
+export interface MenuFusion {
+  close(done: () => void): void;
+  cleanup(): void;
+}
+
+export function createMenuFusion(options: MenuFusionOptions): MenuFusion {
+  const { menu, content, trigger, anchor, menuLeft, menuTop, onSettle } = options;
+  const fullWidth = menu.offsetWidth;
+  const fullHeight = menu.offsetHeight;
+  const contentWidth = content.offsetWidth;
+  const endRadius = Number.parseFloat(window.getComputedStyle(menu).borderTopLeftRadius) || 12;
+  const triggerRadius = Number.parseFloat(window.getComputedStyle(trigger).borderTopLeftRadius) || 0;
+  const startRadius = Math.min(
+    Math.min(anchor.width, anchor.height) / 2,
+    triggerRadius > 0 ? triggerRadius : 10
+  );
+  const previousTrigger = {
+    transition: trigger.style.transition,
+    opacity: trigger.style.opacity
+  };
+  const offsetX = anchor.left - menuLeft;
+  const offsetY = anchor.top - menuTop;
+  const contentRect = content.getBoundingClientRect();
+  const originX = anchor.left + anchor.width / 2 - contentRect.left;
+  const originY = anchor.top + anchor.height / 2 - contentRect.top;
+  let frame = 0;
+  let settleTimer = 0;
+  let revealTimer = 0;
+  let closeTimer = 0;
+  let closing = false;
+
+  trigger.style.transition = 'none';
+  trigger.style.opacity = '0';
+
+  menu.style.transition = 'none';
+  menu.style.width = `${anchor.width}px`;
+  menu.style.height = `${anchor.height}px`;
+  menu.style.minWidth = '0';
+  menu.style.borderRadius = `${startRadius}px`;
+  menu.style.transform = `translate3d(${offsetX}px, ${offsetY}px, 0)`;
+  menu.style.transformOrigin = 'top left';
+  menu.style.overflow = 'hidden';
+  menu.style.willChange = 'width, height, border-radius, transform';
+  content.style.width = `${contentWidth}px`;
+  content.style.transformOrigin = `${originX}px ${originY}px`;
+  content.style.transition = 'none';
+  content.style.opacity = '0';
+  content.style.transform = 'scale(0.86)';
+  void menu.offsetHeight;
+
+  const settle = (): void => {
+    settleTimer = 0;
+    if (closing) return;
+    menu.style.transition = 'none';
+    menu.style.width = '';
+    menu.style.height = '';
+    menu.style.minWidth = '';
+    menu.style.borderRadius = '';
+    menu.style.transform = '';
+    menu.style.overflow = '';
+    menu.style.willChange = '';
+    void menu.offsetHeight;
+    menu.style.transition = '';
+    content.style.width = '';
+    content.style.transition = '';
+    content.style.opacity = '';
+    content.style.transform = '';
+    content.style.transformOrigin = '';
+    onSettle?.();
+  };
+
+  frame = window.requestAnimationFrame(() => {
+    frame = 0;
+    if (closing) return;
+    menu.style.transition =
+      'width 0.5s var(--spring-hero), height 0.5s var(--spring-hero), border-radius 0.34s ease-out, transform 0.5s var(--spring-hero)';
+    menu.style.width = `${fullWidth}px`;
+    menu.style.height = `${fullHeight}px`;
+    menu.style.borderRadius = `${endRadius}px`;
+    menu.style.transform = 'translate3d(0px, 0px, 0px)';
+    content.style.transition =
+      'opacity 0.22s ease-out 0.06s, transform 0.46s var(--spring-soft) 0.03s';
+    content.style.opacity = '1';
+    content.style.transform = 'scale(1)';
+    settleTimer = window.setTimeout(settle, 520);
+  });
+
+  const revealTrigger = (): void => {
+    trigger.style.opacity = previousTrigger.opacity;
+    trigger.style.transition = previousTrigger.transition;
+  };
+
+  const cleanup = (): void => {
+    closing = true;
+    if (frame) window.cancelAnimationFrame(frame);
+    if (settleTimer) window.clearTimeout(settleTimer);
+    if (revealTimer) window.clearTimeout(revealTimer);
+    if (closeTimer) window.clearTimeout(closeTimer);
+    frame = settleTimer = revealTimer = closeTimer = 0;
+    revealTrigger();
+  };
+
+  const close = (done: () => void): void => {
+    if (closing) return;
+    closing = true;
+    if (frame) window.cancelAnimationFrame(frame);
+    if (settleTimer) window.clearTimeout(settleTimer);
+    frame = settleTimer = 0;
+    const current = menu.getBoundingClientRect();
+    const radius = Number.parseFloat(window.getComputedStyle(menu).borderTopLeftRadius) || endRadius;
+    menu.style.transition = 'none';
+    menu.style.width = `${current.width}px`;
+    menu.style.height = `${current.height}px`;
+    menu.style.minWidth = '0';
+    menu.style.borderRadius = `${radius}px`;
+    menu.style.transform =
+      `translate3d(${current.left - menuLeft}px, ${current.top - menuTop}px, 0)`;
+    menu.style.overflow = 'hidden';
+    menu.style.willChange = 'width, height, border-radius, transform, opacity';
+    content.style.width = `${contentWidth}px`;
+    content.style.transformOrigin = `${originX}px ${originY}px`;
+    content.style.transition = 'opacity 0.1s ease-in, transform 0.22s ease-in';
+    content.style.opacity = '0';
+    content.style.transform = 'scale(0.86)';
+    void menu.offsetHeight;
+    menu.style.transition =
+      'width 0.3s var(--spring-close), height 0.3s var(--spring-close), border-radius 0.26s ease-out, transform 0.3s var(--spring-close), opacity 0.1s ease-out 0.2s';
+    menu.style.width = `${anchor.width}px`;
+    menu.style.height = `${anchor.height}px`;
+    menu.style.borderRadius = `${startRadius}px`;
+    menu.style.transform = `translate3d(${offsetX}px, ${offsetY}px, 0)`;
+    menu.style.opacity = '0';
+    revealTimer = window.setTimeout(revealTrigger, 190);
+    closeTimer = window.setTimeout(done, 310);
+  };
+
+  return { close, cleanup };
+}
+
 function presentMenu(
   x: number,
   y: number,
@@ -312,9 +476,12 @@ function presentMenu(
     if (moving.length === 0) return;
 
     void menu.offsetWidth;
+    const fluid = motionMode() === 'fluid';
 
     for (const row of moving) {
-      row.style.transition = 'transform var(--dur) var(--ease-in-out)';
+      row.style.transition = fluid
+        ? 'transform .3s var(--spring-soft)'
+        : 'transform var(--dur) var(--ease-in-out)';
       row.style.transform = 'none';
     }
 
@@ -325,7 +492,7 @@ function presentMenu(
         row.style.transition = '';
         row.style.transform = '';
       }
-    }, 220);
+    }, fluid ? 340 : 220);
   }
 
   function placePlaceholder(state: RowDrag, index: number): void {
@@ -365,7 +532,7 @@ function presentMenu(
 
     const ghost = state.row.cloneNode(true) as HTMLElement;
     ghost.removeAttribute('style');
-    ghost.classList.add('ws-menu__ghost');
+    ghost.classList.add('ws-menu__ghost', 'is-picked');
     ghost.style.width = `${rect.width}px`;
     ghost.style.height = `${rect.height}px`;
     ghost.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0)`;
@@ -393,19 +560,23 @@ function presentMenu(
     document.removeEventListener('keydown', onRowDragKey, true);
     window.removeEventListener('blur', onRowDragBlur);
     document.body.classList.remove('is-ws-dragging');
-    state.ghost?.remove();
 
     if (document.documentElement.hasPointerCapture(state.pointerId)) {
       document.documentElement.releasePointerCapture(state.pointerId);
     }
-    if (!state.active) return;
+    if (!state.active) {
+      state.ghost?.remove();
+      return;
+    }
 
     suppressDragClickUntil = Date.now() + 300;
     if (!commit && state.placeholder) placePlaceholder(state, state.fromIndex);
 
+    const targetRect = state.placeholder?.getBoundingClientRect() ?? null;
     const placeholder = state.placeholder;
     if (placeholder?.isConnected) placeholder.before(state.row);
     placeholder?.remove();
+    if (state.ghost) settleGhost(state.ghost, targetRect);
     if (state.wasFocused && state.main.isConnected) state.main.focus({ preventScroll: true });
 
     if (commit && state.index !== state.fromIndex) {
@@ -487,6 +658,8 @@ function presentMenu(
           + (item.current ? ' is-current' : '');
         button.setAttribute('role', 'menuitem');
         button.disabled = item.disabled === true;
+        const menuKey = item.key ?? item.label;
+        if (menuKey) button.dataset.menuKey = menuKey;
 
         const iconSlot = document.createElement('span');
         iconSlot.className = 'ws-menu__icon';
@@ -559,6 +732,8 @@ function presentMenu(
       const row = document.createElement('div');
       row.className = 'ws-menu__row';
       const main = createButton(' ws-menu__item--main');
+      delete main.dataset.menuKey;
+      row.dataset.menuKey = item.key ?? item.label;
       const action = document.createElement('button');
       action.type = 'button';
       action.className = 'ws-menu__item ws-menu__item--action';
@@ -601,40 +776,111 @@ function presentMenu(
     menu.appendChild(section);
   }
 
+  const useFusion = options.fuseAnchor === true
+    && motionMode() === 'fluid'
+    && !reducedMotion()
+    && Boolean(options.trigger)
+    && Boolean(options.anchorRect);
+  let fusionContent: HTMLElement | null = null;
+  if (useFusion) {
+    fusionContent = document.createElement('div');
+    fusionContent.className = 'ws-menu__content';
+    while (menu.firstChild) fusionContent.appendChild(menu.firstChild);
+    menu.appendChild(fusionContent);
+  }
+
   host.appendChild(menu);
   if (host.tagName === 'DIALOG') {
     host.addEventListener('close', () => closeContextMenu(false), { once: true });
   }
 
-  const placement = placeContextMenu(
-    x,
-    y,
-    menu.offsetWidth,
-    menu.offsetHeight,
-    window.innerWidth,
-    window.innerHeight
-  );
+  let placement: MenuPlacement;
+  if (useFusion && options.anchorRect) {
+    const anchor = options.anchorRect;
+    const width = menu.offsetWidth;
+    const height = menu.offsetHeight;
+    placement = {
+      left: Math.min(
+        Math.max(VIEWPORT_EDGE, anchor.left),
+        Math.max(VIEWPORT_EDGE, window.innerWidth - width - VIEWPORT_EDGE)
+      ),
+      top: Math.min(
+        Math.max(VIEWPORT_EDGE, anchor.top),
+        Math.max(VIEWPORT_EDGE, window.innerHeight - height - VIEWPORT_EDGE)
+      )
+    };
+  } else {
+    placement = placeContextMenu(
+      x,
+      y,
+      menu.offsetWidth,
+      menu.offsetHeight,
+      window.innerWidth,
+      window.innerHeight
+    );
+  }
   menu.style.left = `${placement.left}px`;
   menu.style.top = `${placement.top}px`;
   menu.style.transformOrigin = `${x - placement.left}px ${y - placement.top}px`;
 
-  const anchor = options.anchorRect ?? { left: x - 12, top: y - 12, width: 24, height: 24 };
-  const morph = motionMode() === 'fluid' && !reducedMotion()
-    ? startMenuMorph(menu, placement.left, placement.top, anchor)
-    : null;
-  if (!morph) {
-    menu.classList.add('is-entering');
-    void menu.offsetWidth;
-    menu.classList.remove('is-entering');
+  if (options.instant && options.trigger) {
+    const trigger = options.trigger;
+    const previousOpacity = trigger.style.opacity;
+    const previousTransition = trigger.style.transition;
+    const previousOnClose = options.onClose;
+    trigger.style.transition = 'none';
+    trigger.style.opacity = '0';
+    options.onClose = () => {
+      trigger.style.opacity = previousOpacity;
+      trigger.style.transition = previousTransition;
+      previousOnClose?.();
+    };
   }
-  menuStack.push({
+
+  const entry: MenuEntry = {
     menu,
     options: { ...options },
     previousFocus,
     exitTimer: null,
-    glassCleanup: enhanceLiquidGlass(menu),
-    morphAnims: morph ?? []
-  });
+    closing: false,
+    glassCleanup: null,
+    morphAnims: [],
+    fuseClose: null,
+    fuseCleanup: null
+  };
+  menuStack.push(entry);
+
+  if (useFusion && fusionContent && options.trigger && options.anchorRect) {
+    if (options.instant) {
+      entry.glassCleanup = enhanceLiquidGlass(menu);
+    } else {
+      const fusion = createMenuFusion({
+        menu,
+        content: fusionContent,
+        trigger: options.trigger,
+        anchor: options.anchorRect,
+        menuLeft: placement.left,
+        menuTop: placement.top,
+        onSettle: () => {
+          if (!entry.closing) entry.glassCleanup = enhanceLiquidGlass(menu);
+        }
+      });
+      entry.fuseClose = fusion.close;
+      entry.fuseCleanup = fusion.cleanup;
+    }
+  } else {
+    const anchor = options.anchorRect ?? { left: x - 12, top: y - 12, width: 24, height: 24 };
+    const morph = !options.instant && motionMode() === 'fluid' && !reducedMotion()
+      ? startMenuMorph(menu, placement.left, placement.top, anchor)
+      : null;
+    if (!morph && !options.instant) {
+      menu.classList.add('is-entering');
+      void menu.offsetWidth;
+      menu.classList.remove('is-entering');
+    }
+    entry.morphAnims = morph ?? [];
+    entry.glassCleanup = enhanceLiquidGlass(menu);
+  }
 
   wireMenuKeys(menu, {
     close: () => closeTopMenu(true),
@@ -755,6 +1001,7 @@ function showFieldMenu(
   showContextMenu(event, [[
     {
       label: 'Cut',
+      icon: 'i-cut',
       shortcut: 'Ctrl+X',
       disabled: !selection || locked,
       run: () => {
@@ -766,6 +1013,7 @@ function showFieldMenu(
     },
     {
       label: 'Copy',
+      icon: 'i-copy',
       shortcut: 'Ctrl+C',
       disabled: !selection,
       run: () => {
@@ -775,6 +1023,7 @@ function showFieldMenu(
     },
     {
       label: 'Paste',
+      icon: 'i-clipboard',
       shortcut: 'Ctrl+V',
       disabled: locked,
       run: () => {
@@ -785,6 +1034,7 @@ function showFieldMenu(
     },
     {
       label: 'Select all',
+      icon: 'i-text-select',
       shortcut: 'Ctrl+A',
       disabled: field.value.length === 0,
       run: () => {

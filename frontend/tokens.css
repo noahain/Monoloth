@@ -113,7 +113,7 @@
     --skin-window-controls-border: transparent;
     --skin-window-controls-shadow: none;
     --skin-tab-indicator: var(--fill-active);
-    --skin-seg-indicator: color-mix(in srgb, var(--c-raised) 85%, var(--c-ink) 15%);
+    --skin-seg-indicator: var(--fill-active);
     --skin-dialog-bg: var(--surface-bg);
     --skin-dialog-border: var(--surface-line);
     --swatch-backdrop: linear-gradient(135deg, var(--surface-raised), var(--surface-canvas));
@@ -156,7 +156,8 @@
     --radius-sm: 6px;
     --radius-md: 10px;
     --radius-lg: 16px;
-    --radius-xl: 22px;
+    --radius-xl: 26px;
+    --radius-menu: 12px;
     --radius-pill: 999px;
 
     /* ---------- sizing ---------- */
@@ -193,6 +194,10 @@
     --w-gutter: 34px;
     --w-menu: 268px;
     --w-menu-sm: 200px;
+    --w-font-picker: 190px;
+    --w-font-menu: 248px;
+    --h-font-menu: 360px;
+    --w-whats-new: 520px;
     --w-modal: 680px;
     --w-palette: 560px;
     --w-tooltip: 260px;

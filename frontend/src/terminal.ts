@@ -1,7 +1,8 @@
 import { imagePasteSequence } from './agent-paste';
 import { copyText, readClipboardText } from './clipboard';
-import { showContextMenu } from './context-menu';
+import { showContextMenu, type ContextMenuItem } from './context-menu';
 import { showChoice } from './dialog';
+import { agentFontFamily, terminalFontFamily } from './fonts';
 import { surfaces, type SurfaceDefinition, type SurfaceInstance, type SurfaceTab } from './surfaces';
 import { show as showToast } from './toast';
 import { workspace } from './workspace';
@@ -27,6 +28,7 @@ interface TerminalViewOptions {
   sessionId: string;
   dir: string;
   fontSize: number;
+  fontFamily?: string;
   scrollback?: number;
   webgl?: boolean;
   focus?: boolean;
@@ -154,45 +156,52 @@ function openTerminalMenu(event: MouseEvent, context: TerminalMenuContext): void
     if (currentGroups && currentGroupId) void currentGroups.closeTab(currentGroupId, context.tab.id);
   };
 
-  showContextMenu(event, [
-    [
-      {
-        label: 'Copy',
-        icon: 'i-copy',
-        disabled: selection.length === 0,
-        run: () => {
-          context.term()?.focus();
-          void copyText(selection);
-        }
-      },
-      {
-        label: 'Paste',
-        run: () => context.paste()
-      },
-      {
-        label: 'Select all',
-        run: () => {
-          const term = context.term();
-          term?.selectAll();
-          term?.focus();
-        }
-      },
-      {
-        label: 'Clear',
-        run: () => {
-          const term = context.term();
-          term?.clear();
-          term?.focus();
-        }
+  const clipItems: ContextMenuItem[] = [
+    {
+      label: 'Copy',
+      icon: 'i-copy',
+      disabled: selection.length === 0,
+      run: () => {
+        context.term()?.focus();
+        void copyText(selection);
       }
-    ],
+    },
+    {
+      label: 'Paste',
+      icon: 'i-clipboard',
+      run: () => context.paste()
+    },
+    {
+      label: 'Select all',
+      icon: 'i-text-select',
+      run: () => {
+        const term = context.term();
+        term?.selectAll();
+        term?.focus();
+      }
+    }
+  ];
+  if (context.tab.type !== 'agent') {
+    clipItems.push({
+      label: 'Clear',
+      icon: 'i-eraser',
+      run: () => {
+        const term = context.term();
+        term?.clear();
+        term?.focus();
+      }
+    });
+  }
+
+  showContextMenu(event, [
+    clipItems,
     [
       { label: 'Split right', icon: 'i-split', disabled: !groups || !groupId, run: () => split('row') },
       { label: 'Split down', icon: 'i-split-down', disabled: !groups || !groupId, run: () => split('column') }
     ],
     [
       {
-        label: context.tab.type === 'agent' ? 'Restart agent' : 'Restart terminal',
+        label: context.tab.type === 'agent' ? 'Reload agent' : 'Reload terminal',
         icon: 'i-refresh',
         run: context.reload
       },
@@ -309,8 +318,11 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         sessionId: activeSessionId,
         dir: cwd,
         fontSize: window.__monolithTerminalSettings?.fontSize ?? 12,
+        fontFamily: tab.type === 'agent'
+          ? agentFontFamily()
+          : tab.type === 'terminal' ? terminalFontFamily() : undefined,
         scrollback: window.__monolithTerminalSettings?.scrollback ?? 2000,
-        webgl: window.__monolithAgentSettings?.webgl === true,
+        webgl: window.__monolithAgentSettings?.webgl !== false,
         focus: false,
         theme: terminalTheme(),
         startLabel: tab.type === 'agent' ? (tab.agent ?? 'agent') : 'shell',
@@ -399,8 +411,11 @@ function definition(type: 'terminal' | 'agent'): SurfaceDefinition {
       if (window.__monolithGuardPrefs?.confirmAgentClose === false) return Promise.resolve(true);
       const state = sessions.get(tab.sessionId ?? tab.id);
       if (!state?.pty) return Promise.resolve(true);
-      return showChoice('Agent is running', ['Close and stop the process', 'Cancel'])
-        .then((choice) => choice === 0);
+      return showChoice(
+        'Agent is running',
+        ['Close and stop the process', 'Cancel'],
+        { prefKey: 'confirmAgentClose' }
+      ).then((choice) => choice === 0);
     },
     serialize: (tab) => ({ type, agent: tab.agent ?? null, cwd: tab.cwd ?? '' })
   };

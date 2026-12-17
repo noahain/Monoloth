@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moved } from './workspace';
+import { moved, reorderWithinGroup } from './workspace';
 
 describe('moved', () => {
   it('moves an item forward using after-removal indexing', () => {
@@ -30,5 +30,28 @@ describe('moved', () => {
     const items = ['a', 'b', 'c'];
     moved(items, 0, 2);
     expect(items).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('reorderWithinGroup', () => {
+  const items = [
+    { id: 'p1', pinned: true },
+    { id: 'p2', pinned: true },
+    { id: 'u1', pinned: false },
+    { id: 'u2', pinned: false }
+  ];
+
+  it('reorders pinned workspaces only inside the pinned block', () => {
+    expect(reorderWithinGroup(items, 0, 3).map((item) => item.id))
+      .toEqual(['p2', 'p1', 'u1', 'u2']);
+    expect(reorderWithinGroup(items, 1, 0).map((item) => item.id))
+      .toEqual(['p2', 'p1', 'u1', 'u2']);
+  });
+
+  it('reorders unpinned workspaces only inside the unpinned block', () => {
+    expect(reorderWithinGroup(items, 3, 0).map((item) => item.id))
+      .toEqual(['p1', 'p2', 'u2', 'u1']);
+    expect(reorderWithinGroup(items, 2, 3).map((item) => item.id))
+      .toEqual(['p1', 'p2', 'u2', 'u1']);
   });
 });

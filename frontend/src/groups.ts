@@ -8,11 +8,25 @@ import {
   setDefaultAgent
 } from './agents';
 import { copyText } from './clipboard';
-import { showContextMenu, startMenuMorph, wireMenuKeys, type ContextMenuItem } from './context-menu';
-import { showChoice } from './dialog';
+import {
+  createMenuFusion,
+  showContextMenu,
+  startMenuMorph,
+  wireMenuKeys,
+  type ContextMenuItem,
+  type MenuFusion
+} from './context-menu';
+import { isDialogSuppressed, showChoice } from './dialog';
 import { activeFileIconStyle, fileIconForPath, type FileIconStyle } from './file-icons';
 import { svgIcon } from './icons';
-import { motionMode, placePillFluid, reducedMotion } from './motion';
+import {
+  motionMode,
+  readEasing,
+  reducedMotion,
+  revealElement,
+  runAnim,
+  settleGhost
+} from './motion';
 import { isPathUnder, replacePathPrefix } from './paths';
 import { matches } from './shortcuts';
 import { shell, indicatorStyle, holdTerminalResizes } from './shell';
@@ -588,6 +602,11 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     return options.container.querySelector<HTMLElement>(`.group[data-group="${id}"]`);
   }
 
+  function revealGroupHost(id: string): void {
+    const host = groupElement(id)?.querySelector<HTMLElement>('.group__host');
+    if (host) revealElement(host, { y: 6, scale: 0.995 });
+  }
+
   function notify(): void {
     options.onChange?.();
   }
@@ -601,16 +620,14 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     notify();
   }
 
+  const tabPulseTimers = new WeakMap<HTMLElement, number>();
+
   function updateIndicator(section: HTMLElement): void {
     const tabsEl = section.querySelector<HTMLElement>('.tabs');
-    const indicator = tabsEl?.querySelector<HTMLElement>('.tab-indicator');
-    const active = tabsEl?.querySelector<HTMLElement>('.tab.is-active');
-    if (!tabsEl || !indicator || !active) return;
-
-    if (
-      indicator.style.width
-      && placePillFluid(indicator, active.offsetLeft, active.offsetWidth, false)
-    ) return;
+    if (!tabsEl || tabsEl.classList.contains('is-pulsing')) return;
+    const indicator = tabsEl.querySelector<HTMLElement>('.tab-indicator');
+    const active = tabsEl.querySelector<HTMLElement>('.tab.is-active');
+    if (!indicator || !active) return;
 
     /* a freshly rendered strip has no position yet; place the pill without
        sliding it in from the left, then re-enable the transition */
@@ -625,6 +642,35 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       void indicator.offsetWidth;
       indicator.classList.remove('is-instant');
     }
+  }
+
+  function pulseIndicator(section: HTMLElement): void {
+    if (motionMode() !== 'fluid' || reducedMotion()) return;
+    const tabsEl = section.querySelector<HTMLElement>('.tabs');
+    const indicator = tabsEl?.querySelector<HTMLElement>('.tab-indicator');
+    const active = tabsEl?.querySelector<HTMLElement>('.tab.is-active');
+    if (!tabsEl || !indicator || !active) return;
+
+    const pending = tabPulseTimers.get(tabsEl);
+    if (pending !== undefined) window.clearTimeout(pending);
+    tabsEl.classList.add('is-pulsing');
+    indicator.classList.add('is-pulsing');
+    indicator.style.top = '0px';
+    indicator.style.bottom = '0px';
+    indicator.style.left = `${active.offsetLeft - 6}px`;
+    indicator.style.width = `${active.offsetWidth + 12}px`;
+
+    const timer = window.setTimeout(() => {
+      tabPulseTimers.delete(tabsEl);
+      tabsEl.classList.remove('is-pulsing');
+      indicator.classList.remove('is-pulsing');
+      indicator.style.top = '';
+      indicator.style.bottom = '';
+      if (!tabsEl.isConnected) return;
+      const group = tabsEl.closest<HTMLElement>('.group');
+      if (group) updateIndicator(group);
+    }, 300);
+    tabPulseTimers.set(tabsEl, timer);
   }
 
   /* the strip narrows while the sidebar, a split, or the window moves;
@@ -720,8 +766,10 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       if (!touched.has(group.id)) continue;
       if ((nextCounts.get(group.id) ?? 0) >= (previousCounts.get(group.id) ?? 0)) continue;
       const tabsEl = groupElement(group.id)?.querySelector<HTMLElement>('.tabs');
-      const from = previousWidths.get(group.id);
-      if (!tabsEl || from == null) continue;
+      const previous = previousWidths.get(group.id);
+      if (!tabsEl || previous == null) continue;
+      const paddingRight = Number.parseFloat(window.getComputedStyle(tabsEl).paddingRight) || 0;
+      const from = previous + paddingRight;
       const to = tabsEl.offsetWidth;
       if (from - to > TAB_SHIFT_STEP) strips.set(group.id, { element: tabsEl, from, to });
     }
@@ -1003,8 +1051,11 @@ export function createGroups(options: GroupsOptions): GroupsApi {
 
     void options.container.offsetWidth;
 
+    const fluid = motionMode() === 'fluid';
     for (const tab of moved) {
-      tab.style.transition = 'transform var(--dur) var(--ease-out)';
+      tab.style.transition = fluid
+        ? 'transform .3s var(--spring-soft)'
+        : 'transform var(--dur) var(--ease-out)';
       tab.style.transform = 'none';
     }
   }
@@ -1174,7 +1225,8 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     state.offsetY = event.clientY - rect.top;
 
     const ghost = state.element.cloneNode(true) as HTMLElement;
-    ghost.classList.add('tab-ghost');
+    ghost.removeAttribute('style');
+    ghost.classList.add('tab-ghost', 'is-picked');
     ghost.style.width = `${rect.width}px`;
     ghost.style.height = `${rect.height}px`;
     ghost.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0)`;
@@ -1199,7 +1251,8 @@ export function createGroups(options: GroupsOptions): GroupsApi {
 
     drag = null;
     document.body.classList.remove('is-tab-dragging');
-    state.ghost?.remove();
+    const ghost = state.ghost;
+    const landing = state.active ? state.placeholder?.getBoundingClientRect() ?? null : null;
     state.placeholder?.remove();
     clearPaneOverlay();
     clearSplitOverlay();
@@ -1208,7 +1261,11 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       document.documentElement.releasePointerCapture(state.pointerId);
     }
 
-    if (!state.active) return;
+    if (!state.active) {
+      ghost?.remove();
+      return;
+    }
+    if (ghost) settleGhost(ghost, landing);
 
     const target = commit ? state.target : null;
     let done = false;
@@ -1396,6 +1453,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
         { label: 'New terminal tab', icon: 'i-terminal', run: () => { api.openTab(groupId, { type: 'terminal', cwd: '' }); } }
       ]]);
     });
+    revealElement(empty, { y: 0, scale: 0.985 });
     return empty;
   }
 
@@ -1437,7 +1495,10 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     ];
 
     if (tab.type !== 'diff') {
-      layoutActions.push({ label: 'Reload', icon: 'i-refresh', run: () => api.reload(tab.id) });
+      const reloadLabel = tab.type === 'agent'
+        ? 'Reload agent'
+        : tab.type === 'terminal' ? 'Reload terminal' : 'Reload';
+      layoutActions.push({ label: reloadLabel, icon: 'i-refresh', run: () => api.reload(tab.id) });
     }
 
     const pathActions: ContextMenuItem[] = [];
@@ -1658,7 +1719,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
   }
 
   function chooseAgent(groupId: string): void {
-    if (window.__monolithAgentSettings?.pickOnNewTab !== true) {
+    if (window.__monolithAgentSettings?.pickOnNewTab === false) {
       void api.openTab(groupId, { type: 'agent', agent: defaultAgentCommand(), cwd: '' });
       return;
     }
@@ -1690,9 +1751,12 @@ export function createGroups(options: GroupsOptions): GroupsApi {
 
     let submenu: HTMLElement | null = null;
     let subMorph: Animation[] = [];
+    let menuMorph: Animation[] = [];
+    let fusion: MenuFusion | null = null;
+    let closing = false;
     let openTimer = 0;
     let closeTimer = 0;
-    const picker = window.__monolithAgentSettings?.pickOnNewTab === true;
+    const picker = window.__monolithAgentSettings?.pickOnNewTab !== false;
 
     const agentRow = document.createElement('button');
     agentRow.type = 'button';
@@ -1744,10 +1808,20 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     };
 
     const close = (): void => {
-      if (menu.classList.contains('is-leaving')) return;
+      if (closing) return;
+      closing = true;
       closeSubmenu(false);
+      for (const anim of menuMorph) anim.cancel();
+      menuMorph = [];
       document.removeEventListener('mousedown', dismiss);
       trigger.focus();
+      if (fusion) {
+        fusion.close(() => {
+          fusion = null;
+          menu.remove();
+        });
+        return;
+      }
       leaveMenu(menu);
     };
 
@@ -1810,7 +1884,19 @@ export function createGroups(options: GroupsOptions): GroupsApi {
         star.addEventListener('click', (event) => {
           event.stopPropagation();
           const key = star.dataset.star;
-          if (key) void setDefaultAgent(key).then(syncStars);
+          if (!key) return;
+          void setDefaultAgent(key).then(() => {
+            syncStars();
+            if (motionMode() !== 'fluid' || reducedMotion()) return;
+            runAnim(star, [
+              { transform: 'scale(0.7) rotate(-18deg)' },
+              { transform: 'scale(1.18) rotate(4deg)', offset: 0.6 },
+              { transform: 'none' }
+            ], {
+              duration: 440,
+              easing: readEasing('--spring-hero', 'cubic-bezier(0.34, 1.56, 0.64, 1)')
+            });
+          });
         });
 
         row.append(pick, star);
@@ -1904,8 +1990,39 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       }
     });
 
+    const useFusion = motionMode() === 'fluid' && !reducedMotion();
+    let fusionContent: HTMLElement | null = null;
+    if (useFusion) {
+      fusionContent = document.createElement('div');
+      fusionContent.className = 'ws-menu__content';
+      while (menu.firstChild) fusionContent.appendChild(menu.firstChild);
+      menu.appendChild(fusionContent);
+    }
     document.body.appendChild(menu);
-    enterMenu(menu);
+    if (useFusion && fusionContent) {
+      const width = menu.offsetWidth;
+      const height = menu.offsetHeight;
+      const placedLeft = Math.min(
+        Math.max(8, rect.left),
+        Math.max(8, window.innerWidth - width - 8)
+      );
+      const placedTop = Math.min(
+        Math.max(8, rect.top),
+        Math.max(8, window.innerHeight - height - 8)
+      );
+      menu.style.left = `${placedLeft}px`;
+      menu.style.top = `${placedTop}px`;
+      fusion = createMenuFusion({
+        menu,
+        content: fusionContent,
+        trigger,
+        anchor: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+        menuLeft: placedLeft,
+        menuTop: placedTop
+      });
+    } else {
+      enterMenu(menu);
+    }
 
     const dismiss = (event: MouseEvent): void => {
       const target = event.target as Node;
@@ -1996,6 +2113,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     const tab = group?.tabs.find((entry) => entry.id === tabId);
     if (!group || !tab) return;
 
+    const changed = group.activeTab !== tabId;
     group.activeTab = tabId;
     setActive(groupId);
 
@@ -2009,16 +2127,30 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     });
 
     const host = section.querySelector<HTMLElement>('.group__host');
+    const surfaceNode = tab.surface?.node;
+    const revealSurface = Boolean(surfaceNode && surfaceNode.hidden);
     if (host) {
       for (const entry of group.tabs) {
         if (entry.surface) entry.surface.node.hidden = entry.id !== tabId;
       }
       const empty = host.querySelector<HTMLElement>('.stage-empty');
-      if (empty) empty.hidden = group.tabs.length > 0;
+      if (empty) {
+        const wasHidden = empty.hidden;
+        empty.hidden = group.tabs.length > 0;
+        if (wasHidden && !empty.hidden) revealElement(empty, { y: 0, scale: 0.985 });
+      }
+    }
+    if (revealSurface && surfaceNode) {
+      revealElement(surfaceNode, {
+        y: 2,
+        scale: 0.997,
+        duration: motionMode() === 'fluid' ? 260 : 130
+      });
     }
 
     tab.surface?.focus();
     updateIndicator(section);
+    if (changed) pulseIndicator(section);
     tab.surface?.fit();
     notify();
   }
@@ -2045,6 +2177,27 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     render();
   }
 
+  function animateClosedTab(ghost: HTMLElement | null, rect: DOMRect | null): void {
+    if (!ghost || !rect) return;
+    ghost.removeAttribute('style');
+    ghost.classList.add('tab-ghost');
+    ghost.style.width = `${rect.width}px`;
+    ghost.style.height = `${rect.height}px`;
+    ghost.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0)`;
+    document.body.appendChild(ghost);
+    const fluid = motionMode() === 'fluid';
+    const animation = runAnim(ghost, [
+      { opacity: '1', transform: `translate3d(${rect.left}px, ${rect.top}px, 0) scale(1)` },
+      { opacity: '0', transform: `translate3d(${rect.left}px, ${rect.top + (fluid ? 2 : 0)}px, 0) scale(${fluid ? '0.94' : '1'})` }
+    ], { duration: fluid ? 200 : 120, easing: 'ease-in' });
+    if (!animation) {
+      ghost.remove();
+      return;
+    }
+    animation.onfinish = () => ghost.remove();
+    animation.oncancel = () => ghost.remove();
+  }
+
   async function closeTab(groupId: string, tabId: string): Promise<boolean> {
     const group = findGroup(layout, groupId);
     const tab = group?.tabs.find((entry) => entry.id === tabId);
@@ -2056,11 +2209,17 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       if (!allowed) return false;
     }
 
+    const closingEl = options.container.querySelector<HTMLElement>(`.tab[data-tab="${tabId}"]`);
+    const closingRect = closingEl?.getBoundingClientRect() ?? null;
+    const closingGhost = closingEl && closingRect && !reducedMotion()
+      ? closingEl.cloneNode(true) as HTMLElement
+      : null;
     const placements = captureTabPlacements();
     tab.surface?.dispose();
     removeTab(layout, tabId);
     render();
     animateTabChange(placements);
+    animateClosedTab(closingGhost, closingRect);
 
     const next = findGroup(layout, groupId);
     if (next?.activeTab) activateTab(groupId, next.activeTab);
@@ -2173,6 +2332,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
 
     render();
     animateTabChange(placements);
+    if (created) revealGroupHost(created.id);
     if (created?.activeTab) activateTab(created.id, created.activeTab);
   }
 
@@ -2191,6 +2351,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
 
     render();
     animateTabChange(placements);
+    revealGroupHost(created.id);
     if (created.activeTab) activateTab(created.id, created.activeTab);
     void settleEmptyGroup(source.id);
     return true;
@@ -2246,6 +2407,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     setActive(created.id);
     render();
     animateTabChange(placements);
+    revealGroupHost(created.id);
     animateSplitSizes(split, shares, index);
     if (created.activeTab) activateTab(created.id, created.activeTab);
     void settleEmptyGroup(source.id);
@@ -2273,8 +2435,12 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     const group = findGroup(layout, groupId);
     if (!group || groups(layout).length <= 1) return false;
 
-    if (group.tabs.length > 1) {
-      const choice = await showChoice('Close split?', ['Close split', 'Cancel']);
+    if (group.tabs.length > 1 && !isDialogSuppressed('confirmCloseSplit')) {
+      const choice = await showChoice(
+        'Close split?',
+        ['Close split', 'Cancel'],
+        { prefKey: 'confirmCloseSplit' }
+      );
       if (choice !== 0) return false;
     }
 
@@ -2497,15 +2663,36 @@ export function createGroups(options: GroupsOptions): GroupsApi {
   function onTabState(event: Event): void {
     const detail = (event as CustomEvent<{ tab?: { id?: string }; dirty?: boolean }>).detail;
     const tabId = detail?.tab?.id;
-    if (!detail?.dirty || !tabId) return;
+    if (typeof detail?.dirty !== 'boolean' || !tabId) return;
 
     const tab = allTabs().find((entry) => entry.id === tabId);
-    if (!tab || tab.pinned) return;
-    tab.pinned = true;
-    options.container
-      .querySelector<HTMLElement>(`.tab[data-tab="${tabId}"]`)
-      ?.classList.remove('is-preview');
-    notify();
+    if (!tab) return;
+    const tabEl = options.container.querySelector<HTMLElement>(`.tab[data-tab="${tabId}"]`);
+    if (!detail.dirty) {
+      tabEl?.querySelector('.tab__dot')?.remove();
+      return;
+    }
+
+    if (!tab.pinned) {
+      tab.pinned = true;
+      tabEl?.classList.remove('is-preview');
+      notify();
+    }
+    if (tabEl && !tabEl.querySelector('.tab__dot')) {
+      const dot = document.createElement('span');
+      dot.className = 'tab__dot';
+      const action = tabEl.querySelector('.tab__action');
+      tabEl.insertBefore(dot, action ?? null);
+      if (motionMode() === 'fluid' && !reducedMotion()) {
+        runAnim(dot, [
+          { transform: 'scale(0.2)', opacity: '0' },
+          { transform: 'scale(1)', opacity: '1' }
+        ], {
+          duration: 420,
+          easing: readEasing('--spring-hero', 'cubic-bezier(0.34, 1.56, 0.64, 1)')
+        });
+      }
+    }
   }
 
   window.addEventListener('monolith:tabstate', onTabState);

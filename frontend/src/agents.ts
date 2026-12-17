@@ -72,7 +72,8 @@ export async function setDefaultAgent(id: string): Promise<void> {
   const next = {
     default: id,
     custom: settings?.custom ?? [],
-    pickOnNewTab: settings?.pickOnNewTab === true
+    pickOnNewTab: settings?.pickOnNewTab !== false,
+    webgl: settings?.webgl !== false
   };
   window.__monolithAgentSettings = next;
   window.dispatchEvent(new CustomEvent('monolith:agentschange'));

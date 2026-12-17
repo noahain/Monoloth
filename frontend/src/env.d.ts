@@ -3,6 +3,7 @@ export {};
 declare global {
   interface Window {
     __monolithGuardPrefs?: {
+      [key: string]: boolean | undefined;
       confirmDirtyClose?: boolean;
       confirmAgentClose?: boolean;
     };

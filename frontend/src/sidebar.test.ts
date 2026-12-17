@@ -3,6 +3,7 @@ import {
   baseName,
   canMoveInto,
   canPasteInto,
+  collectIgnoredNames,
   joinPath,
   parseBranch,
   parsePorcelain,
@@ -47,6 +48,24 @@ describe('sidebar clipboard paste targets', () => {
     expect(canPasteInto(file, 'C:\\repo\\sub')).toBe(true);
     const folder = { path: 'C:\\repo\\src', isDir: true, mode: 'cut' as const };
     expect(canPasteInto(folder, 'C:\\repo\\src\\inner')).toBe(false);
+  });
+});
+
+describe('sidebar ignored files', () => {
+  it('retries ignore checks after a transient git failure', async () => {
+    let calls = 0;
+    const runGit = async () => {
+      calls += 1;
+      if (calls === 1) {
+        return { code: 128, stdout: '', stderr: 'fatal: unable to read .gitignore' };
+      }
+      return { code: 0, stdout: 'ignored.txt\n', stderr: '' };
+    };
+    const workspaceId = 'w-ignore-transient';
+    const first = await collectIgnoredNames(workspaceId, 'C:\\repo', ['ignored.txt'], runGit);
+    const second = await collectIgnoredNames(workspaceId, 'C:\\repo', ['ignored.txt'], runGit);
+    expect([...first]).toEqual([]);
+    expect([...second]).toEqual(['ignored.txt']);
   });
 });
 

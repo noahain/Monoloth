@@ -116,7 +116,7 @@ dialog.palette {
     --skin-window-controls-border: transparent;
     --skin-window-controls-shadow: none;
     --skin-tab-indicator: var(--fill-active);
-    --skin-seg-indicator: color-mix(in srgb, var(--c-raised) 85%, var(--c-ink) 15%);
+    --skin-seg-indicator: var(--fill-active);
 }
 
 /* -------------------------------------------------------------
@@ -156,7 +156,7 @@ dialog.palette {
     --skin-window-controls-border: transparent;
     --skin-window-controls-shadow: none;
     --skin-tab-indicator: var(--fill-active);
-    --skin-seg-indicator: color-mix(in srgb, var(--c-raised) 85%, var(--c-ink) 15%);
+    --skin-seg-indicator: var(--fill-active);
 }
 
 /* -------------------------------------------------------------
@@ -199,7 +199,7 @@ dialog.palette {
     --skin-window-controls-border: transparent;
     --skin-window-controls-shadow: none;
     --skin-tab-indicator: var(--fill-active);
-    --skin-seg-indicator: color-mix(in srgb, var(--c-raised) 85%, var(--c-ink) 15%);
+    --skin-seg-indicator: var(--fill-active);
 }
 
 /* -------------------------------------------------------------
@@ -350,7 +350,7 @@ dialog.palette {
     --skin-window-controls-border: transparent;
     --skin-window-controls-shadow: none;
     --skin-tab-indicator: var(--fill-active);
-    --skin-seg-indicator: color-mix(in srgb, var(--c-raised) 85%, var(--c-ink) 15%);
+    --skin-seg-indicator: var(--fill-active);
 }
 
 [data-skin="frosted"] {
@@ -634,6 +634,12 @@ dialog.palette {
         0 4px 14px rgb(0 0 0 / 0.2);
 }
 
+/* menus inside a glass dialog have a second glass layer behind them; keep labels readable */
+[data-skin="glass"] .font-menu,
+[data-skin="frosted"] .font-menu {
+    background-color: color-mix(in srgb, var(--c-overlay) 86%, transparent);
+}
+
 [data-skin="glass"] .tip,
 [data-skin="frosted"] .tip {
     background: var(--skin-liquid-tint);
@@ -647,7 +653,6 @@ dialog.palette {
 
 [data-skin="glass"] .toast,
 [data-skin="frosted"] .toast {
-    border-radius: 12px;
     box-shadow:
         var(--skin-specular),
         0 4px 14px rgb(0 0 0 / 0.2);

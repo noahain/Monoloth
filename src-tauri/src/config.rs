@@ -124,6 +124,18 @@ fn defaults() -> Map<String, Value> {
     m.insert("cmdPanelDock".into(), Value::String("bottom".into()));
 
     m.insert("tabBarPosition".into(), Value::String("titlebar".into()));
+    m.insert("fonts".into(), serde_json::json!({
+        "app": "default",
+        "agent": "default",
+        "terminal": "default",
+        "custom": []
+    }));
+    m.insert("whats_new_seen_version".into(), Value::String("".into()));
+    m.insert("app_icon".into(), serde_json::json!({
+        "selected": "default",
+        "custom": null
+    }));
+    m.insert("pinned_workspaces".into(), Value::Array(vec![]));
     m
 }
 
@@ -152,6 +164,7 @@ const GLOBAL_KEYS: &[&str] = &[
     "cmdPanelDock",
     "sideDockOpen", "sideDockWidth",
     "recent_directories", "confirm_dialog_prefs",
+    "fonts", "whats_new_seen_version", "app_icon", "pinned_workspaces",
     "tabBarPosition", "preset_cache",
 ];
 

@@ -1,7 +1,7 @@
 import { copyText, readClipboardText } from './clipboard';
 import { showContextMenu, type ContextMenuItem } from './context-menu';
 import { CSV_PREVIEW_ROW_LIMIT, createCsvTable, delimiterForPath, parseDelimited } from './csv';
-import { showChoice, showConfirm } from './dialog';
+import { isDialogSuppressed, showChoice, showConfirm } from './dialog';
 import { extOfPath } from './file-icons';
 import { isPreviewLinkMessage, rewriteHtmlResources } from './html-preview';
 import { svgIcon } from './icons';
@@ -15,6 +15,7 @@ import {
 } from './media';
 import { renderMarkdown } from './markdown';
 import { fitScale, formatZoom, nextZoomLevel, zoomScale } from './media-zoom';
+import { motionMode, readEasing, reducedMotion, revealElement, runAnim } from './motion';
 import { surfaces, type SurfaceInstance, type SurfaceTab } from './surfaces';
 import { show as showToast } from './toast';
 import { workspace } from './workspace';
@@ -274,17 +275,41 @@ function createVisualMedia(
     zoomIn.disabled = nextZoomLevel(zoomPercent, fitPercent, 1) === null;
   };
 
-  const applySize = (): void => {
+  const applySize = (animate = false): void => {
     if (naturalWidth <= 0 || naturalHeight <= 0) return;
+    const previousWidth = Number.parseFloat(canvas.style.width);
+    const previousHeight = Number.parseFloat(canvas.style.height);
     const scale = zoomScale(zoomPercent, fit);
-    canvas.style.width = `${Math.max(1, Math.round(naturalWidth * scale))}px`;
-    canvas.style.height = `${Math.max(1, Math.round(naturalHeight * scale))}px`;
+    const nextWidth = Math.max(1, Math.round(naturalWidth * scale));
+    const nextHeight = Math.max(1, Math.round(naturalHeight * scale));
+    canvas.style.width = `${nextWidth}px`;
+    canvas.style.height = `${nextHeight}px`;
+    if (
+      animate
+      && !reducedMotion()
+      && Number.isFinite(previousWidth)
+      && Number.isFinite(previousHeight)
+      && previousWidth > 0
+      && previousHeight > 0
+      && (previousWidth !== nextWidth || previousHeight !== nextHeight)
+    ) {
+      const fluid = motionMode() === 'fluid';
+      runAnim(canvas, [
+        { width: `${previousWidth}px`, height: `${previousHeight}px` },
+        { width: `${nextWidth}px`, height: `${nextHeight}px` }
+      ], {
+        duration: fluid ? 280 : 160,
+        easing: fluid
+          ? readEasing('--spring-soft', 'cubic-bezier(0.22, 1, 0.36, 1)')
+          : readEasing('--ease-out', 'cubic-bezier(0.23, 1, 0.32, 1)')
+      });
+    }
     canvas.style.visibility = 'visible';
     zoom.hidden = false;
     updateZoomUi();
   };
 
-  function applyFit(): void {
+  function applyFit(animate = false): void {
     if (disposed || naturalWidth <= 0 || naturalHeight <= 0) return;
     const previousWidth = canvas.style.width;
     const previousHeight = canvas.style.height;
@@ -299,7 +324,7 @@ function createVisualMedia(
     fit = fitScale(naturalWidth, naturalHeight, frameWidth, frameHeight);
     fitPercent = Math.round(fit * 100);
     zoomPercent = null;
-    applySize();
+    applySize(animate);
   }
 
   const stepZoom = (direction: 1 | -1): void => {
@@ -307,12 +332,12 @@ function createVisualMedia(
     const next = nextZoomLevel(zoomPercent, fitPercent, direction);
     if (next === null) return;
     zoomPercent = next;
-    applySize();
+    applySize(true);
   };
 
   zoomOut.addEventListener('click', () => stepZoom(-1));
   zoomIn.addEventListener('click', () => stepZoom(1));
-  zoomValue.addEventListener('click', applyFit);
+  zoomValue.addEventListener('click', () => applyFit(true));
 
   const ready = (): void => {
     if (disposed || token === 0) return;
@@ -331,6 +356,11 @@ function createVisualMedia(
     skeleton.hidden = true;
     status.hidden = true;
     applyFit();
+    revealElement(canvas, {
+      y: 0,
+      scale: 0.99,
+      duration: motionMode() === 'fluid' ? 360 : 180
+    });
   };
 
   if (content instanceof HTMLImageElement) content.addEventListener('load', ready);
@@ -568,6 +598,7 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     const items: ContextMenuItem[] = [
       {
         label: 'Cut',
+        icon: 'i-cut',
         shortcut: 'Ctrl+X',
         disabled: selection.length === 0,
         run: () => {
@@ -584,6 +615,7 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       },
       {
         label: 'Copy',
+        icon: 'i-copy',
         shortcut: 'Ctrl+C',
         disabled: selection.length === 0,
         run: () => {
@@ -593,6 +625,7 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       },
       {
         label: 'Paste',
+        icon: 'i-clipboard',
         shortcut: 'Ctrl+V',
         run: () => {
           void readClipboardText().then((text) => {
@@ -603,6 +636,7 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       },
       {
         label: 'Select all',
+        icon: 'i-text-select',
         shortcut: 'Ctrl+A',
         run: () => {
           state.cm?.execCommand('selectAll');
@@ -624,6 +658,7 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       items.push([
         {
           label: 'Copy',
+          icon: 'i-copy',
           shortcut: 'Ctrl+C',
           disabled: !selection,
           run: () => {
@@ -632,6 +667,7 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         },
         {
           label: 'Select all',
+          icon: 'i-text-select',
           shortcut: 'Ctrl+A',
           run: () => {
             const range = document.createRange();
@@ -647,6 +683,7 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     if (state.dirty) {
       items.push([{
         label: 'Save',
+        icon: 'i-save',
         shortcut: 'Ctrl+S',
         run: () => { void save(); }
       }]);
@@ -742,22 +779,20 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       });
     };
 
-    if (!state.dirty) {
+    if (!state.dirty || isDialogSuppressed('confirmReloadFile')) {
       read();
       return;
     }
 
-    void showChoice('Reload file?', ['Reload', 'Cancel']).then((choice) => {
-      if (choice === 0) read();
-    });
+    void showChoice('Reload file?', ['Reload', 'Cancel'], { prefKey: 'confirmReloadFile' })
+      .then((choice) => {
+        if (choice === 0) read();
+      });
   }
 
   function renderPreviewButton(): void {
     if (!previewButton) return;
-    const icon = svgIcon(previewing ? 'i-code' : 'i-eye');
-    const label = document.createElement('span');
-    label.textContent = previewing ? 'Edit' : 'Preview';
-    previewButton.replaceChildren(icon, label);
+    previewButton.classList.toggle('is-previewing', previewing);
     previewButton.setAttribute('aria-label', `${previewing ? 'Edit' : 'Preview'} ${fileName(path)}`);
   }
 
@@ -823,6 +858,11 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     code.hidden = next;
     previewPane.hidden = !next;
     renderPreviewButton();
+    revealElement(next ? previewPane : code, {
+      y: 4,
+      scale: 0.997,
+      duration: motionMode() === 'fluid' ? 260 : 140
+    });
     if (next) {
       void showPreview();
     } else {
@@ -840,6 +880,25 @@ function createEditor(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn editor__preview-btn';
+    const iconStack = document.createElement('span');
+    iconStack.className = 'editor__preview-icons';
+    iconStack.setAttribute('aria-hidden', 'true');
+    const eye = svgIcon('i-eye');
+    eye.classList.add('editor__preview-icon', 'editor__preview-icon--preview');
+    const codeIcon = svgIcon('i-code');
+    codeIcon.classList.add('editor__preview-icon', 'editor__preview-icon--edit');
+    iconStack.append(eye, codeIcon);
+    const labelStack = document.createElement('span');
+    labelStack.className = 'editor__preview-labels';
+    labelStack.setAttribute('aria-hidden', 'true');
+    const previewLabel = document.createElement('span');
+    previewLabel.className = 'editor__preview-label editor__preview-label--preview';
+    previewLabel.textContent = 'Preview';
+    const editLabel = document.createElement('span');
+    editLabel.className = 'editor__preview-label editor__preview-label--edit';
+    editLabel.textContent = 'Edit';
+    labelStack.append(previewLabel, editLabel);
+    button.append(iconStack, labelStack);
     button.addEventListener('click', () => setPreviewing(!previewing));
     root.appendChild(button);
     previewButton = button;
@@ -952,7 +1011,11 @@ function canClose(tab: SurfaceTab): Promise<boolean> {
   if (!state?.dirty) return Promise.resolve(true);
   if (window.__monolithGuardPrefs?.confirmDirtyClose === false) return Promise.resolve(true);
 
-  return showChoice('Unsaved changes', ['Save', 'Discard', 'Cancel']).then((choice) => {
+  return showChoice(
+    'Unsaved changes',
+    ['Save', 'Discard', 'Cancel'],
+    { prefKey: 'confirmDirtyClose' }
+  ).then((choice) => {
     if (choice === 0) {
       const editor = state.cm;
       if (!editor) return false;
