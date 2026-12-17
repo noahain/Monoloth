@@ -6,11 +6,11 @@ run, and submit changes.
 ## Prerequisites
 
 - [Rust](https://www.rust-lang.org/tools/install) 1.77.2 or newer
+- [Node.js](https://nodejs.org/) 24 and npm
 - [C++ Build Tools](https://learn.microsoft.com/en-us/cpp/build/vscpp-step-0-installation)
   (Windows)
 - [WebView2 runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)
   (preinstalled on Windows 11; the installer fetches it on Windows 10)
-- [Tauri CLI](https://tauri.app/start/): `cargo install tauri-cli`
 
 Linux and macOS builds work too. For Linux you also need the webkit2gtk
 development packages (see the dependency list in
@@ -18,35 +18,46 @@ development packages (see the dependency list in
 
 ## Build and run
 
-```bash
-cd src-tauri
-cargo check                    # fast typecheck
-cargo tauri dev                # run with hot reload
-cargo tauri build              # release build
-```
-
-Run the tests from `src-tauri/`:
+Run these from the repository root:
 
 ```bash
-cargo test                     # all Rust tests
-node --test ../frontend/*.test.cjs   # all frontend tests
+npm install
+
+npm run typecheck        # tsc --noEmit
+npm run test             # Vitest unit tests
+npm run test:legacy      # classic-script tests (must run from repo root)
+npm run build            # typecheck + Vite bundle into frontend/dist
+
+npm run tauri dev        # Vite dev server on :1420 + Tauri window
+npm run tauri build      # release build
 ```
 
-There is no Node build step. The frontend assets in `frontend/` are served
-directly.
+Rust checks and tests run from `src-tauri/`:
+
+```bash
+cargo check
+cargo test
+```
 
 ## Project layout
 
-The Rust backend lives in `src-tauri/` and the vanilla-JS frontend in
-`frontend/`. For how the pieces fit together, read
-[ARCHITECTURE.md](ARCHITECTURE.md).
+The Rust backend and Tauri configuration live in `src-tauri/`. The frontend is a
+TypeScript application built with Vite in `frontend/`; `frontend/src/app.ts` is
+the module entry point, and classic scripts in `frontend/lib/` (xterm,
+CodeMirror, and helpers) are copied into `frontend/dist` by the build. See
+[ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together.
 
 ## Code style
 
-- Match the surrounding style. The frontend is vanilla JavaScript with no
-  bundler — do not introduce a build tool or framework.
-- Run the tests before opening a PR: `cargo test` and
-  `node --test frontend/*.test.cjs`.
+- Match the surrounding style.
+- Keep frontend code in TypeScript under `frontend/src/`; the build is strict
+  (`npm run typecheck`). Classic files in `frontend/lib/` are not bundled.
+- Use existing CSS tokens and component classes rather than one-off styles; see
+  `frontend/tokens.css`, `frontend/components.css`, and `frontend/skins.css`.
+- No formatter or linter is configured; do not add one without discussing it
+  first.
+- Run `npm run typecheck`, `npm run test`, `npm run test:legacy`, and
+  `npm run build` before opening a PR.
 
 ## Reporting bugs and requesting features
 
@@ -58,11 +69,13 @@ CLI agent you run.
 
 ## Pull requests
 
-- Branch from `beta` with a descriptive name (`fix/pty-leak`,
-  `feat/split-pane`). The `beta` branch is the active development branch;
+- Branch from `beta` with a short, descriptive, hyphenated name (for example
+  `session-recovery`). The `beta` branch is the active development branch;
   `main` tracks released versions.
 - Keep each PR focused on one change.
+- Use commit messages in the form `type(scope): summary`.
 - Write a clear description of what changed and how you tested it.
+- By contributing, you agree that your contributions are licensed under the project's GPL-3.0-only license.
 - Make sure the test suites pass.
 
 Reviews check correctness, that the change stays scoped, cross-platform

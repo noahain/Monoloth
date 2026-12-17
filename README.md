@@ -8,14 +8,14 @@
 
   <p>
     <img src="https://img.shields.io/badge/version-3.1.0-blue" alt="version" />
-    <img src="https://img.shields.io/badge/license-MIT-green" alt="license" />
+    <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="license" />
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="platform" />
     <img src="https://img.shields.io/badge/rust-1.77.2-orange" alt="rust" />
     <img src="https://img.shields.io/badge/tauri-2.12.5-purple" alt="tauri" />
   </p>
 </div>
 
-[![Monoloth Main Window](assets/screenshots/main-app-120326.png)](https://github.com/noahain/Monoloth/releases/latest)
+[![Monoloth Main Window](assets/screenshots/main-app-121726.png)](https://github.com/noahain/Monoloth/releases/latest)
 
 ---
 
@@ -26,6 +26,15 @@ We built the backend with Tauri 2 and Rust, and the frontend with TypeScript on 
 ### What Monoloth owns
 
 Monoloth gives the agent a place to work. It owns workspaces, tabs, splits, terminals, files, git, the sidebar, themes, and shortcuts. Claude Code, Codex, OpenCode, and Cursor keep their own models, permissions, MCP servers, and prompts. Monoloth does not rebuild those controls.
+
+### Gallery
+
+| Liquid Glass | Frosted Glass |
+| :---: | :---: |
+| [![Liquid Glass skin over a desktop wallpaper](assets/screenshots/liquid-glass-121726.png)](assets/screenshots/liquid-glass-121726.png) | [![Frosted Glass skin over a desktop wallpaper](assets/screenshots/frosted-glass-121726.png)](assets/screenshots/frosted-glass-121726.png) |
+| **Liquid Glass**: clear glass with edge refraction | **Frosted Glass**: the same glass with heavier blur |
+| [![Settings appearance tab showing skins, fonts, and animation](assets/screenshots/settings-appearance-121726.png)](assets/screenshots/settings-appearance-121726.png) | [![Settings agent tab showing agent cards, fonts, and defaults](assets/screenshots/settings-agent-121726.png)](assets/screenshots/settings-agent-121726.png) |
+| **Settings → Appearance**: skins, fonts, and animation | **Settings → Agent**: agent defaults, fonts, and WebGL |
 
 ### Download
 
@@ -270,4 +279,6 @@ xterm.js, CodeMirror, Devicon, Tauri 2, portable-pty, notify, arboard, Vite, Typ
 
 ### License
 
-[MIT](LICENSE)
+Copyright (c) 2026 noahain. Licensed under [GPL-3.0-only](LICENSE).
+
+Releases up to v3.1.0 remain available under the MIT license.

@@ -7,8 +7,8 @@ before reporting a vulnerability.
 
 | Version | Supported |
 | --- | --- |
-| 2.2.x | Yes |
-| < 2.2 | No |
+| 3.1.x | Yes |
+| < 3.1 | No |
 
 ## Reporting a vulnerability
 
@@ -26,17 +26,26 @@ acknowledgment within a few days.
 Monoloth is a desktop shell for CLI coding agents, so it touches your system
 in ways worth stating plainly:
 
-- **Terminals and processes.** It spawns PTY sessions and runs the command you
-  configure (`opencode` by default) plus any secondary or background commands
-  you set up. It manages multiple terminal tabs (main and panel), hidden
-  headless sessions, and parallel processes — all running with your user
-  permissions.
-- **The project directory.** It reads the directory you pick: listing files,
-  generating previews, and analyzing image brightness for theming.
+- **Terminals and processes.** It spawns PTY sessions for terminal and agent
+  tabs and runs the agent commands you configure (`opencode` by default), plus
+  secondary before/parallel commands and background workspace commands. These
+  run with your user permissions.
+- **The project directory.** It reads the directory you pick: listing, creating,
+  renaming, deleting, copying, and moving files; generating previews (including
+  sandboxed HTML previews); and analyzing image brightness for theming. Git
+  operations run in the workspace root. External files dropped onto the sidebar
+  are copied or moved in when you choose to.
+- **Clipboard.** Copy, cut, and paste actions read from and write to the system
+  clipboard.
+- **Custom fonts and app icons.** Font files (TTF, OTF, WOFF, WOFF2) and app
+  icon images (PNG, JPG, WebP, BMP) you choose in Settings are copied into the
+  Monoloth config directory and loaded locally. The icon is resized in memory
+  and applied to the window and taskbar.
 - **Local config and history.** Settings, profiles, session history (start/end
-  times, command, directory), recent directories, shortcut bindings, and tab
-  state are stored under `%APPDATA%/Monoloth/` (or the platform config
-  directory). Nothing is sent anywhere.
+  times, command, directory), recent directories, shortcut bindings, pinned
+  workspaces, fonts, app icon selection, dialog preferences, What's New version,
+  and tab state are stored under `%APPDATA%/Monoloth/` (or the platform config
+  directory). No project files or history are uploaded.
 
 ## Auto-update
 
