@@ -7,14 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-17
+
 ### Added
-- Sidebar: right-click a file or folder to Cut, Copy, or Paste. Paste works on folder rows, file rows (into their parent folder), and the empty tree area (workspace root). Copying writes the file to the OS clipboard too; same-folder pastes auto-rename instead of overwriting.
-- Liquid Glass skin: floating surfaces (menus, dialogs, the palette, toasts) use pure Liquid Glass — near-clear tint, specular rim, and real edge refraction on WebView2 — over translucent panes that render the Background through. Frosted Glass is the same material with heavier blur. Other skins are unchanged.
-- Settings: Appearance gains an Animation choice — Legacy (the original motion) or Fluid (spring-based engine with morphing menus and liquid indicator pills). Fluid is the default for new installs; existing saves keep their saved choice, defaulting to Fluid.
-- Settings and shared controls adopt the BitChord design language: clearer type hierarchy and more legible hints, accent-tinted active nav icon, opaque segmented pills, white switch thumbs on solid green tracks, softer focus rings, and rounder modals (26px) and menus (12px).
-- Fluid interactions extend to switches, sliders, segmented controls, Settings navigation, and choice cards (skins, colors, gradients, and agents): press-and-drag controls expand into a liquid-glass lens, track the pointer 1:1, and spring or pulse into place on release. Choice cards glide across rows in 2D while dragging.
-- Settings: sliders gain styled tracks, clip-path fills, and pill handles, and the percentage value keeps a fixed width instead of shifting as digits change. Buttons, icon buttons, and shortcut bindings use pill shapes with spring press feedback; option cards and rows use 16px radii.
-- New tab menu: the Agent submenu now opens with the same spring clip-path menu morph as context menus.
+- Liquid Glass skin: a new clear glass skin with real edge refraction, plus Frosted Glass with a heavier blur. Menus, dialogs, the command palette, and toasts pick up the glass treatment while the background stays visible through your panes.
+- Settings → Appearance: new Animation choice between Fluid (spring-based motion with morphing menus, sliding tab and segment indicators, and springy controls) and Legacy (the original motion). Fluid is the default for new installs; existing saves keep their choice.
+- Refreshed interface: rounder tabs and menus, pill-shaped buttons, clearer type hierarchy, accent-colored switches, softer focus rings, and segmented controls with a solid selected state. Switches, sliders, segmented controls, Settings navigation, and option cards now respond with Fluid spring motion and drag feedback.
+- Settings: App, Terminal, and Agent font selectors with searchable dropdowns. Choose from the built-in Default, Bricolage Grotesk, Junicode, and JetBrains Mono options, or import custom TTF, OTF, WOFF, and WOFF2 font files that can be removed from the same menu.
+- Settings → Dialogs: a new tab to turn confirmation prompts back on, plus a "Don't ask again" checkbox on confirmation dialogs that support it. Suppressed prompts are remembered across restarts.
+- Settings → About: an App icon picker with the default icon, included presets, and custom images. Custom images can be added or removed from the picker and update the window and taskbar icon immediately.
+- What's New popup: the first launch of a new version shows a short highlight list of what changed. Dismissing it remembers the version so it does not show again.
+- Workspace menu: right-click a workspace to Pin or Unpin it. Pinned workspaces appear in their own top section, stay pinned across restarts even after closing, and keep their order; newly opened folders appear below them. Pin and unpin changes update the open menu in place.
+- Sidebar: right-click a file or folder to Cut, Copy, or Paste. Paste works on folder rows, file rows (into their parent folder), and empty tree space (the workspace root); Copy also writes the file to the system clipboard, and same-folder pastes are renamed instead of overwritten.
+- Sidebar: when collapsed, the workspace switcher moves to the top bar beside the sidebar toggle so you can still switch and manage workspaces.
+- Tab and menu improvements: tabs and the workspace switcher use pill shapes and spring indicators; the workspace switcher, New Tab menu, Settings dialog, and command palette open smoothly from their trigger; every context menu item has an icon; agent and terminal menus use Reload agent and Reload terminal.
+- Settings → Agent: the Agent picker on new tabs and WebGL rendering for terminal and agent tabs are now on by default. Existing saved choices are kept.
+
+### Fixed
+- Update toast: stays above the Settings dialog when one is open and remains clickable.
+- Sidebar files: ignored files and folders recover their dimmed styling after `.gitignore` changes without restarting the app.
+- Startup animations: the first Settings, menu, dialog, or font dropdown open after a cold start is smooth.
 
 ## [3.0.8] - 2026-12-13
 

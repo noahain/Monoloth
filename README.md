@@ -7,7 +7,7 @@
   <p>Your agent CLIs, terminals, files, git, and split panes in one window.</p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-3.0.8-blue" alt="version" />
+    <img src="https://img.shields.io/badge/version-3.1.0-blue" alt="version" />
     <img src="https://img.shields.io/badge/license-MIT-green" alt="license" />
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="platform" />
     <img src="https://img.shields.io/badge/rust-1.77.2-orange" alt="rust" />
@@ -77,18 +77,20 @@ npm run tauri build
 
 ### Usage
 
-1. Open a project folder from the workspace chip at the top of the sidebar.
+1. Open a project folder from the workspace chip at the top of the sidebar; when the sidebar is collapsed, the chip moves into the tab bar beside the sidebar toggle.
 2. Click `+` in a tab strip to open an Agent tab, a terminal, or a split. Clicking Agent launches the default; its chevron opens the picker.
 3. Drag a tab onto a pane edge to split, or right-click any surface for its menu.
 4. Press `Ctrl+P` for the command palette, `Ctrl+\` to split right, and `Ctrl+Alt+T` to open a terminal beside the current tab.
 
 ### Features
 
-- **Workspaces**: open several project roots, each with its own tabs, splits, active surface, and restore state; inactive workspaces can unload and remount, and the workspace menu unloads a loaded one on demand.
+- **Workspaces**: open several project roots, each with its own tabs, splits, active surface, and restore state; pin favorite workspaces to the top of the menu, and let inactive workspaces unload and remount or unload a loaded one on demand.
 - **Agent tabs and terminals**: run Claude Code, Codex, OpenCode, Cursor, or a custom agent in its own PTY surface, with per-launch before/parallel/hidden commands.
 - **Split panes and drag layout**: drag a tab onto a pane edge to split, onto a sash to create a third pane, or between strips to move it; the layout survives a restart.
 - **Files and git in the sidebar**: a lazy project tree that opens files as editor tabs, images and video in zoomable media tabs, and audio in player tabs, plus git status, diffs, stage/unstage, commit, push, and history. Drag rows onto folders to move them, drop files in from Explorer or Finder to copy or move them, and right-click to cut, copy, and paste files and folders (copies also go to the system clipboard). The tree and Git status refresh when files change on disk.
-- **Nine colour sets and five skins**: Graphite, Claude, Apple, Dragon, Nightfall, Fjord, Kiln, Harbor, and OLED; Solid, Transparent, Acrylic, Glass, and Aero; backgrounds, gradients, and wallpapers.
+- **Nine colour sets and six skins**: Graphite, Claude, Apple, Dragon, Nightfall, Fjord, Kiln, Harbor, and OLED; Solid, Transparent, Acrylic, Liquid Glass, Frosted Glass, and Aero; backgrounds, gradients, and wallpapers.
+- **Fluid motion or Legacy**: Settings → Appearance switches between the spring-based Fluid animations and the original Legacy motion; What's New shows release highlights on the first launch of a new version.
+- **Fonts, app icon, and dialogs**: pick app, terminal, and agent fonts from built-in or imported custom font files; choose an app icon preset or add a custom image from Settings → About; and manage confirmation prompts from Settings → Dialogs or with a "Don't ask again" checkbox.
 - **Right-click menus and a command palette**: every surface has a context menu, and `Ctrl+P` searches files and actions.
 - **Rebindable shortcuts and usage history**: a filterable shortcut editor and adaptive usage charts.
 
@@ -124,8 +126,10 @@ Monoloth/
 │   │   ├── main.rs             # Entry point
 │   │   ├── lib.rs              # Tauri setup, window events, update commands
 │   │   ├── commands/           # IPC command handlers
+│   │   │   ├── app_icons.rs    # App icon import, removal, and application
 │   │   │   ├── clipboard.rs    # Clipboard reads for paste
 │   │   │   ├── config.rs       # Configuration store and background settings
+│   │   │   ├── fonts.rs        # Custom font import, removal, and data URLs
 │   │   │   ├── fs.rs           # File system operations and previews
 │   │   │   ├── git.rs          # Git command execution
 │   │   │   ├── history.rs      # Session history queries
@@ -152,6 +156,12 @@ Monoloth/
 │   │   ├── sidebar.ts          # Files/Git views and workspace menu
 │   │   ├── settings.ts         # Settings dialog
 │   │   ├── theme.ts            # Skins and colour sets
+│   │   ├── fonts.ts            # Font settings and custom FontFace loading
+│   │   ├── font-picker.ts      # Searchable font dropdown
+│   │   ├── app-icon.ts         # App icon presets and custom icon picker
+│   │   ├── app-icons/          # Bundled PNG app icon presets
+│   │   ├── whats-new.ts        # Release highlights popup
+│   │   ├── warmup.ts           # Hidden animation warm-up after launch
 │   │   ├── terminal.ts         # PTY surfaces
 │   │   ├── context-menu.ts     # Shared right-click menu system
 │   │   └── icons.ts            # Shared SVG icon helper
@@ -185,19 +195,24 @@ Monoloth stores settings in `config.json` under the platform config directory:
 | macOS | `~/Library/Application Support/Monoloth/` |
 | Linux | `~/.config/Monoloth/` |
 
-The Settings dialog edits most of it. The app also writes window state, the last directory, recent directories, and the saved session. Theme, sidebar, terminal, agent, workspace, and shortcut settings each have their own object; background settings use the flat `bg_*` keys.
+The Settings dialog edits most of it. The app also writes window state, the last directory, recent directories, and the saved session. Theme, sidebar, terminal, agent, workspace, and shortcut settings each have their own object; fonts, app icon, and pinned workspaces use their own global entries, and background settings use the flat `bg_*` keys.
 
 #### Key Configuration Options
 
 | Parameter | Default | Description |
 | --------- | ------- | ----------- |
-| `theme.skin` | `solid` | `solid`, `transparent`, `acrylic`, `glass`, or `aero` |
+| `theme.skin` | `solid` | `solid`, `transparent`, `acrylic`, `glass` (Liquid Glass), `frosted` (Frosted Glass), or `aero` |
 | `theme.color` | `graphite` | Built-in set id: `graphite`, `clay` (Claude), `cupertino` (Apple), `dragon`, `nightfall`, `fjord`, `kiln`, `harbor`, `espresso` (OLED), or a custom set id |
+| `theme.motion` | `fluid` | `fluid` (spring-based animations) or `legacy` |
 | `terminal.shell` | platform default | Shell for new terminal tabs: `cmd` or PowerShell on Windows; the login shell on macOS and Linux |
 | `terminal.scrollback` | `5000` | Lines kept per terminal |
 | `terminal.fontSize` | `12` | Font size for new terminals |
 | `agent.default` | `opencode` | Agent launched by a new agent tab when you skip the picker |
-| `agent.webgl` | `false` | Use WebGL rendering for new terminal and agent tabs |
+| `agent.pickOnNewTab` | `true` | Show the agent picker in the New Tab menu; off launches the default directly |
+| `agent.webgl` | `true` | Use WebGL rendering for new terminal and agent tabs |
+| `fonts` | defaults, no custom fonts | App, agent, and terminal font selections plus imported custom font files |
+| `app_icon` | `{ selected: "default", custom: null }` | Chosen app icon preset or custom image path |
+| `pinned_workspaces` | `[]` | Workspace roots pinned to the top of the workspace menu |
 | `sidebar.fileIcons` | `mono` | `mono`, `color`, or `off` |
 | `sidebar.externalDrop` | `copy` | External drag/drop mode: `copy` or `move` |
 | `workspace.saveState` | `true` | Restore tabs, splits, and surfaces on launch |
@@ -205,14 +220,15 @@ The Settings dialog edits most of it. The app also writes window state, the last
 
 #### Settings Tabs
 
-- **Appearance**: skins, nine built-in colour sets plus custom sets, background type, custom gradients
+- **Appearance**: skins, nine built-in colour sets plus custom sets, background type, custom gradients, Animation (Fluid/Legacy), App font
 - **Sidebar**: file icon style (Mono/Color/Off), saturation, folder icons, external drop mode (Copy/Move), scrollbar visibility for the sidebar and file tabs
 - **Workspace**: save workspace state, cached-workspace limit, keep-loaded mode, custom command buttons
-- **Terminal**: shell, scrollback, font size, scrollbar visibility
-- **Agent**: default agent cards, custom agents, secondary commands, picker behavior, WebGL rendering
+- **Terminal**: shell, scrollback, font size, scrollbar visibility, Terminal font
+- **Agent**: default agent cards, custom agents, secondary commands, picker behavior, WebGL rendering, Agent font
 - **Shortcuts**: filterable rebindable shortcut list
+- **Dialogs**: re-enable confirmation prompts suppressed with "Don't ask again"
 - **History**: tracking toggle, retention, ranges, and the usage chart
-- **About**: version, update check, and the GitHub link
+- **About**: version, update check, app icon picker, GitHub link
 
 ### Tech Stack
 
