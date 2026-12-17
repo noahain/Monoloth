@@ -7,8 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-17
+
+### Added
+- Settings → Terminal: separate WebGL rendering switch for new terminal tabs, on by default and independent from the Agent tab WebGL setting.
+
 ### Changed
 - License changed to GPL-3.0-only. Releases through v3.1.0 remain available under the MIT license.
+- Settings → Sidebar: colored file icons are now the default, with 40% saturation.
+- Tooltips now use the same morph animation as menus, growing out of the control you hover, taking its place, and closing back into it. They also show up across Settings, including history chart bars, the ? hint beside Hidden on secondary commands, and icon buttons.
+
+### Fixed
+- Tooltips: now appear above open dialogs such as Settings instead of behind them.
+- App icon: the picker updates the runtime window icon used by the app window, Alt+Tab, and taskbar previews. On Windows 11, the combined taskbar button and pinned shortcuts keep using the app or shortcut icon, so edit or repin the shortcut to change that too. The App icon setting now has a hover hint explaining this.
+- Sidebar: switching views now animates once with the same row reveal in both Files and Git, following the selected Animation setting. The Git view no longer plays its entrance twice or shows content before animating.
+- Terminal: Ctrl+C copies the selected text when a selection exists, and still sends an interrupt when nothing is selected. Cmd+C on macOS and Ctrl+Shift+C copy as expected too.
 
 ## [3.1.0] - 2026-12-17
 

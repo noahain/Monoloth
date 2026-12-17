@@ -1,6 +1,6 @@
 [package]
 name = "monoloth"
-version = "3.1.0"
+version = "3.1.1"
 description = "Desktop launcher for TUI coding agents"
 authors = ["Noahain"]
 license = "GPL-3.0-only"
@@ -40,5 +40,5 @@ base64 = "0.22"
 shellexpand = "3"
 
 [target.'cfg(windows)'.dependencies]
-winapi = { version = "0.3", features = ["fileapi"] }
+winapi = { version = "0.3", features = ["fileapi", "minwinbase", "wingdi", "winnt", "winuser"] }
 winreg = "0.55"

@@ -280,9 +280,11 @@ export interface MenuFusion {
 
 export function createMenuFusion(options: MenuFusionOptions): MenuFusion {
   const { menu, content, trigger, anchor, menuLeft, menuTop, onSettle } = options;
-  const fullWidth = menu.offsetWidth;
-  const fullHeight = menu.offsetHeight;
-  const contentWidth = content.offsetWidth;
+  const menuRect = menu.getBoundingClientRect();
+  const contentRect = content.getBoundingClientRect();
+  const fullWidth = menuRect.width;
+  const fullHeight = menuRect.height;
+  const contentWidth = contentRect.width;
   const endRadius = Number.parseFloat(window.getComputedStyle(menu).borderTopLeftRadius) || 12;
   const triggerRadius = Number.parseFloat(window.getComputedStyle(trigger).borderTopLeftRadius) || 0;
   const startRadius = Math.min(
@@ -295,7 +297,6 @@ export function createMenuFusion(options: MenuFusionOptions): MenuFusion {
   };
   const offsetX = anchor.left - menuLeft;
   const offsetY = anchor.top - menuTop;
-  const contentRect = content.getBoundingClientRect();
   const originX = anchor.left + anchor.width / 2 - contentRect.left;
   const originY = anchor.top + anchor.height / 2 - contentRect.top;
   let frame = 0;

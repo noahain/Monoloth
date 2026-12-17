@@ -680,23 +680,23 @@
                                 <span class="setting__hint">Language marks in monochrome or brand colours, or the plain file icon.</span>
                             </div>
                             <div class="seg" id="file-icons">
-                                <button data-file-icons="mono" aria-pressed="true">Mono</button>
-                                <button data-file-icons="color" aria-pressed="false">Color</button>
+                                <button data-file-icons="mono" aria-pressed="false">Mono</button>
+                                <button data-file-icons="color" aria-pressed="true">Color</button>
                                 <button data-file-icons="off" aria-pressed="false">Off</button>
                             </div>
                         </div>
-                        <div class="setting" id="file-icon-saturation-row" hidden>
+                        <div class="setting" id="file-icon-saturation-row">
                             <div class="setting__text">
                                 <span class="setting__label">Saturation</span>
                                 <span class="setting__hint">Lower fades the brand colours toward mono.</span>
                             </div>
                             <div class="bg-slider">
                                 <span class="slider">
-                                    <input type="range" id="file-icon-saturation" min="0" max="100" step="1" aria-label="File icon saturation">
+                                    <input type="range" id="file-icon-saturation" min="0" max="100" step="1" value="40" aria-label="File icon saturation">
                                     <span class="slider__track" aria-hidden="true"><span class="slider__fill"></span></span>
                                     <span class="slider__handle" aria-hidden="true"></span>
                                 </span>
-                                <span class="bg-slider__value" id="file-icon-saturation-value">100%</span>
+                                <span class="bg-slider__value" id="file-icon-saturation-value">40%</span>
                             </div>
                         </div>
                         <div class="setting">
@@ -789,6 +789,13 @@
                             </button>
                         </div>
                         <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">WebGL rendering</span>
+                                <span class="setting__hint">Use GPU rendering for new terminal tabs. Agent tabs have their own setting; off uses the DOM renderer.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" id="setting-terminal-webgl" aria-label="Use WebGL rendering for terminal tabs" checked><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting">
                             <div class="setting__text"><span class="setting__label">Hide terminal scrollbar</span><span class="setting__hint">Removes the scrollbar from terminal and agent tabs.</span></div>
                             <label class="switch"><input type="checkbox" id="terminal-scrollbar-hidden" aria-label="Hide terminal scrollbar"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
                         </div>
@@ -821,9 +828,9 @@
                         <div class="setting">
                             <div class="setting__text">
                                 <span class="setting__label">WebGL rendering</span>
-                                <span class="setting__hint">Use GPU rendering for terminal and agent tabs. Applies to new tabs; off uses the DOM renderer.</span>
+                                <span class="setting__hint">Use GPU rendering for new agent tabs. Terminal tabs have their own setting; off uses the DOM renderer.</span>
                             </div>
-                            <label class="switch"><input type="checkbox" id="setting-agent-webgl" aria-label="Use WebGL rendering"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                            <label class="switch"><input type="checkbox" id="setting-agent-webgl" aria-label="Use WebGL rendering for agent tabs"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
                         </div>
                         <div class="theme-section">
                             <div class="theme-section__head">
@@ -980,8 +987,8 @@
                         </div>
                         <div class="theme-section">
                             <div class="theme-section__head">
-                                <span class="theme-section__title">App icon</span>
-                                <span class="theme-section__hint">Shown in the taskbar and app switcher.</span>
+                                <span class="theme-section__title">App icon <button type="button" class="hint-mark" data-tip="On Windows, this changes the runtime icon used by the app window, Alt+Tab, and taskbar previews. The taskbar button uses the app or shortcut icon, so edit or repin the shortcut to change that too." aria-label="About app icons on Windows">?</button></span>
+                                <span class="theme-section__hint">Shown in the app window, Alt+Tab, and taskbar previews.</span>
                             </div>
                             <div class="app-icon-grid" id="app-icon-grid"></div>
                         </div>

@@ -1132,7 +1132,7 @@ body.is-file-dragging .row {
 }
 
 .file-icon--color {
-    filter: saturate(var(--file-icon-saturation, 1));
+    filter: saturate(var(--file-icon-saturation, 0.4));
 }
 
 .file-icon--react {
@@ -2292,6 +2292,10 @@ dialog.whats-new {
     opacity: 0.45;
 }
 
+.secondary-row__hidden .hint-mark {
+    margin-left: 0;
+}
+
 .shortcut-head {
     display: grid;
     gap: var(--space-sm);
@@ -2557,6 +2561,34 @@ dialog.whats-new {
     font-size: var(--fs-sm);
     color: var(--fg-muted);
     text-align: left;
+}
+
+.hint-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    margin-left: 2px;
+    padding: 0;
+    border: 1px solid var(--line-default);
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--fg-muted);
+    font-family: var(--font-sans);
+    font-size: var(--fs-2xs);
+    font-weight: var(--fw-semibold);
+    line-height: 1;
+    vertical-align: middle;
+    cursor: help;
+    transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.hint-mark:hover,
+.hint-mark:focus-visible {
+    background: var(--fill-hover);
+    border-color: var(--line-strong);
+    color: var(--fg-strong);
 }
 
 .theme-section__head .btn {
@@ -3263,10 +3295,13 @@ input[type="color"]::-webkit-color-swatch {
 
 .tip {
     position: fixed;
+    inset: auto;
     top: 0;
     left: 0;
+    margin: 0;
     z-index: var(--z-tooltip);
     max-width: var(--w-tooltip);
+    overflow: visible;
     padding: var(--space-xs) var(--space-sm);
     border: 1px solid var(--line-default);
     border-radius: var(--radius-sm);
@@ -3284,6 +3319,10 @@ input[type="color"]::-webkit-color-swatch {
 .tip.is-open {
     opacity: 1;
     transform: none;
+}
+
+.tip__content {
+    display: block;
 }
 
 [data-motion="fluid"] .tip {

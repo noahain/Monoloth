@@ -90,6 +90,7 @@ let shortcutConflict: string | null = null;
 let activeTab = 'appearance';
 let secondaryCommands: SecondaryCommand[] = [];
 let terminalLoaded = false;
+let terminalWebgl = true;
 let agentLoaded = false;
 let shellValue = '';
 let agentEdit: AgentEdit | null = null;
@@ -97,8 +98,8 @@ let agentWebgl = true;
 let shortcutFilter = '';
 let historyRange: UsageRange = 'month';
 let historyData: HistoryData | null = null;
-let fileIcons: 'mono' | 'color' | 'off' = 'mono';
-let iconSaturation = 100;
+let fileIcons: 'mono' | 'color' | 'off' = 'color';
+let iconSaturation = 40;
 let folderIcons = true;
 let externalDrop: 'copy' | 'move' = 'copy';
 let sidebarScrollbarHidden = false;
@@ -299,6 +300,7 @@ function renderColorSets(): void {
     list.appendChild(row);
   }
   syncCardIndicator(list, true);
+  scanTips();
 }
 
 function setEditorColors(colors: ColorValues): void {
@@ -407,7 +409,6 @@ function saveColorEditor(): void {
 
   closeColorEditor();
   renderColorSets();
-  scanTips();
   document
     .querySelector<HTMLElement>(`#color-list [data-set="${requireTheme().getState().color}"]`)
     ?.scrollIntoView({ block: 'nearest' });
@@ -452,7 +453,6 @@ function renderGradients(): void {
     button.type = 'button';
     button.dataset.bgGradient = preset.value;
     button.setAttribute('aria-label', preset.label);
-    button.title = preset.label;
     button.style.backgroundImage = preset.value;
     list.appendChild(button);
   }
@@ -908,6 +908,7 @@ function renderCustomGradients(): void {
 
   syncCustomGradientSelection();
   syncCardIndicator(list, true);
+  scanTips();
 }
 
 async function applyCustomGradient(index: number): Promise<void> {
@@ -987,6 +988,7 @@ async function loadTerminal(): Promise<void> {
   const scrollback = typeof config.scrollback === 'number' ? config.scrollback : 5000;
   const fontSize = typeof config.fontSize === 'number' ? config.fontSize : 12;
   terminalScrollbarHidden = config.scrollbarHidden === true;
+  terminalWebgl = config.webgl !== false;
 
   secondaryCommands = normalizeSecondary(config.secondaryCommands);
   historyRange = typeof config.historyRange === 'string' && isUsageRange(config.historyRange)
@@ -996,7 +998,8 @@ async function loadTerminal(): Promise<void> {
   requireElement<HTMLInputElement>('#settings-scrollback').value = String(scrollback);
   requireElement<HTMLInputElement>('#settings-fontsize').value = String(fontSize);
   requireElement<HTMLInputElement>('#terminal-scrollbar-hidden').checked = terminalScrollbarHidden;
-  window.__monolithTerminalSettings = { shell: shellValue, scrollback, fontSize };
+  requireElement<HTMLInputElement>('#setting-terminal-webgl').checked = terminalWebgl;
+  window.__monolithTerminalSettings = { shell: shellValue, scrollback, fontSize, webgl: terminalWebgl };
   renderSecondaryCommands();
   terminalLoaded = true;
   applyScrollbarSettings();
@@ -1057,10 +1060,10 @@ async function saveTerminal(): Promise<void> {
   const fontSize = Math.min(32, Math.max(8, Number(requireElement<HTMLInputElement>('#settings-fontsize').value) || 12));
   const existing = await window.monolithApi.get_config('terminal');
   const record: Record<string, unknown> = isRecord(existing) ? existing : {};
-  const config = { ...record, shell, scrollback, fontSize, secondaryCommands, historyRange, scrollbarHidden: terminalScrollbarHidden };
+  const config = { ...record, shell, scrollback, fontSize, secondaryCommands, historyRange, scrollbarHidden: terminalScrollbarHidden, webgl: terminalWebgl };
 
   await window.monolithApi.set_config('terminal', config);
-  window.__monolithTerminalSettings = { shell, scrollback, fontSize };
+  window.__monolithTerminalSettings = { shell, scrollback, fontSize, webgl: terminalWebgl };
   applyScrollbarSettings();
 }
 
@@ -1093,6 +1096,7 @@ function renderSecondaryCommands(): void {
     empty.className = 'custom-agent__empty';
     empty.textContent = 'No secondary commands.';
     list.appendChild(empty);
+    scanTips();
     return;
   }
 
@@ -1147,9 +1151,14 @@ function renderSecondaryCommands(): void {
     hiddenWrap.className = 'secondary-row__hidden';
     const hiddenText = document.createElement('span');
     hiddenText.textContent = 'Hidden';
+    const hiddenHint = document.createElement('button');
+    hiddenHint.type = 'button';
+    hiddenHint.className = 'hint-mark';
+    hiddenHint.setAttribute('data-tip', 'On runs headless; off opens a console window.');
+    hiddenHint.setAttribute('aria-label', 'About the Hidden option');
+    hiddenHint.textContent = '?';
     const hiddenSwitch = document.createElement('label');
     hiddenSwitch.className = 'switch';
-    hiddenSwitch.title = 'On runs headless; off opens a console window.';
     const hidden = document.createElement('input');
     hidden.type = 'checkbox';
     hidden.checked = entry.hidden;
@@ -1161,7 +1170,7 @@ function renderSecondaryCommands(): void {
     thumb.className = 'switch__thumb';
     thumb.setAttribute('aria-hidden', 'true');
     hiddenSwitch.append(hidden, track, thumb);
-    hiddenWrap.append(hiddenText, hiddenSwitch);
+    hiddenWrap.append(hiddenText, hiddenHint, hiddenSwitch);
     hiddenWrap.classList.toggle('is-disabled', entry.mode === 'before');
 
     mode.addEventListener('click', (event) => {
@@ -1186,6 +1195,7 @@ function renderSecondaryCommands(): void {
     list.appendChild(row);
     window.requestAnimationFrame(() => syncSegIndicator(mode));
   }
+  scanTips();
 }
 
 function addSecondaryCommand(): void {
@@ -1449,6 +1459,7 @@ function renderAgentChoices(): void {
     });
   }
   syncCardIndicator(list, true);
+  scanTips();
 }
 
 async function saveAgents(
@@ -1557,8 +1568,8 @@ function syncFileIcons(): void {
 async function loadSidebar(): Promise<void> {
   const raw = await window.monolithApi.get_config('sidebar');
   const config: Record<string, unknown> = isRecord(raw) ? raw : {};
-  fileIcons = isFileIconStyle(config.fileIcons) ? config.fileIcons : 'mono';
-  iconSaturation = typeof config.iconSaturation === 'number' ? clampSaturation(config.iconSaturation) : 100;
+  fileIcons = isFileIconStyle(config.fileIcons) ? config.fileIcons : 'color';
+  iconSaturation = typeof config.iconSaturation === 'number' ? clampSaturation(config.iconSaturation) : 40;
   folderIcons = config.folderIcons !== false;
   externalDrop = config.externalDrop === 'move' ? 'move' : 'copy';
   sidebarScrollbarHidden = config.scrollbarHidden === true;
@@ -1761,6 +1772,7 @@ function renderWorkspaceButtons(): void {
       list.querySelector<HTMLInputElement>('.agent-choice--editing .field')?.focus();
     });
   }
+  scanTips();
 }
 
 async function commitWorkspaceButton(nameValue: string, commandValue: string): Promise<void> {
@@ -1879,6 +1891,7 @@ function renderShortcuts(): void {
   }
 
   applyShortcutFilter();
+  scanTips();
 }
 
 function applyShortcutFilter(): void {
@@ -2046,6 +2059,7 @@ function renderHistory(data: HistoryData): void {
     empty.className = 'custom-agent__empty';
     empty.textContent = 'No history data yet. Start a session to begin tracking.';
     legend.appendChild(empty);
+    scanTips();
     return;
   }
 
@@ -2053,7 +2067,7 @@ function renderHistory(data: HistoryData): void {
   for (const bucket of report.buckets) {
     const column = document.createElement('div');
     column.className = 'usage__col';
-    column.title = `${bucket.label} · ${formatDuration(bucket.minutes)}`;
+    column.setAttribute('data-tip', `${bucket.label} · ${formatDuration(bucket.minutes)}`);
     for (const segment of bucket.segments) {
       const index = Math.max(0, report.tools.findIndex((entry) => entry.tool === segment.tool));
       const bar = document.createElement('span');
@@ -2078,6 +2092,7 @@ function renderHistory(data: HistoryData): void {
     row.append(swatch, name, value);
     legend.appendChild(row);
   }
+  scanTips();
 }
 
 async function loadHistory(): Promise<void> {
@@ -2385,6 +2400,11 @@ function init(): void {
   requireElement<HTMLInputElement>('#terminal-scrollbar-hidden').addEventListener('change', (event) => {
     terminalScrollbarHidden = (event.target as HTMLInputElement).checked;
     applyScrollbarSettings();
+    void saveTerminal();
+  });
+
+  requireElement<HTMLInputElement>('#setting-terminal-webgl').addEventListener('change', (event) => {
+    terminalWebgl = (event.target as HTMLInputElement).checked;
     void saveTerminal();
   });
 

@@ -9,6 +9,55 @@ const MAX_ICON_SIZE: u64 = 10 * 1024 * 1024;
 const MAX_ICON_DIMENSION: u32 = 256;
 const ALLOWED_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "webp", "bmp"];
 
+#[cfg(windows)]
+fn window_icon_bits(rgba: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let pixel_count = rgba.len() / 4;
+    let mut xor_bits = Vec::with_capacity(pixel_count * 4);
+    let mut and_mask = Vec::with_capacity(pixel_count);
+    for pixel in rgba.chunks_exact(4) {
+        xor_bits.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
+        and_mask.push(pixel[3].wrapping_sub(u8::MAX));
+    }
+    (and_mask, xor_bits)
+}
+
+#[cfg(windows)]
+fn set_taskbar_icon(window: &tauri::WebviewWindow, rgba: &[u8], width: u32, height: u32) -> Result<(), String> {
+    use std::sync::Mutex;
+    use winapi::shared::minwindef::{LPARAM, WPARAM};
+    use winapi::shared::windef::{HICON, HWND};
+    use winapi::um::winuser::{CreateIcon, DestroyIcon, SendMessageW, ICON_BIG, WM_SETICON};
+
+    static CURRENT_ICON: Mutex<Option<isize>> = Mutex::new(None);
+
+    let (and_mask, xor_bits) = window_icon_bits(rgba);
+    let hicon = unsafe {
+        CreateIcon(
+            std::ptr::null_mut(),
+            width as i32,
+            height as i32,
+            1,
+            32,
+            and_mask.as_ptr(),
+            xor_bits.as_ptr(),
+        )
+    };
+    if hicon.is_null() {
+        return Err("Could not create window icon".into());
+    }
+    let hwnd = window.hwnd().map_err(|error| error.to_string())?.0 as HWND;
+    let mut current = CURRENT_ICON.lock().map_err(|_| "Icon state unavailable".to_string())?;
+    unsafe {
+        SendMessageW(hwnd, WM_SETICON, ICON_BIG as WPARAM, hicon as LPARAM);
+    }
+    if let Some(previous) = current.replace(hicon as isize) {
+        unsafe {
+            DestroyIcon(previous as HICON);
+        }
+    }
+    Ok(())
+}
+
 fn icons_dir() -> PathBuf {
     crate::config::config_dir().join("app-icons")
 }
@@ -113,7 +162,23 @@ pub fn set_app_icon(app: tauri::AppHandle, data_url: String) -> Result<(), Strin
     };
     let final_width = resized.width();
     let final_height = resized.height();
-    let icon = tauri::image::Image::new_owned(resized.into_raw(), final_width, final_height);
     let window = app.get_webview_window("main").ok_or("Main window not found")?;
-    window.set_icon(icon).map_err(|error| error.to_string())
+    let pixels = resized.into_raw();
+    #[cfg(windows)]
+    set_taskbar_icon(&window, &pixels, final_width, final_height)?;
+    let icon = tauri::image::Image::new_owned(pixels, final_width, final_height);
+    window.set_icon(icon).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::window_icon_bits;
+
+    #[test]
+    fn icon_bits_swap_channels_and_mask_alpha() {
+        let (and_mask, xor_bits) = window_icon_bits(&[10, 20, 30, 255, 1, 2, 3, 0]);
+        assert_eq!(xor_bits, vec![30, 20, 10, 255, 3, 2, 1, 0]);
+        assert_eq!(and_mask, vec![0, 1]);
+    }
 }

@@ -13,6 +13,33 @@ export interface WhatsNewRelease {
 }
 
 const RELEASES: Record<string, WhatsNewItem[]> = {
+  '3.1.1': [
+    {
+      icon: 'i-eye',
+      title: 'Tooltips that take their place',
+      body: 'Tooltips now grow out of whatever you hover, take its place, and morph back when you leave. They also stay above Settings and show up in more places.'
+    },
+    {
+      icon: 'i-files',
+      title: 'Colored file icons by default',
+      body: 'File icons now start in color at 40% saturation. You can change the style or saturation any time in Settings → Sidebar.'
+    },
+    {
+      icon: 'i-terminal',
+      title: 'Terminal tabs, more control',
+      body: 'Terminal and Agent tabs now have separate WebGL rendering switches, both on by default. Ctrl+C copies selected text while still interrupting when nothing is selected.'
+    },
+    {
+      icon: 'i-file-image',
+      title: 'App icon picker fix',
+      body: 'Choosing an icon now updates the app window, Alt+Tab, and taskbar previews. On Windows 11, the taskbar button still uses the shortcut icon, so edit or repin the shortcut to change it there. Look for the ? hint in Settings → About.'
+    },
+    {
+      icon: 'i-split',
+      title: 'Smoother view switching',
+      body: 'Switching views now animates once as the changes load, with the same row reveal in Files and Git following your selected Animation setting.'
+    }
+  ],
   '3.1.0': [
     {
       icon: 'i-panel',

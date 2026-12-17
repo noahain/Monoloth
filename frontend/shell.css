@@ -582,29 +582,12 @@ body.is-ws-dragging .ws-menu__item {
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
-    animation: sidebar-view-in var(--dur) var(--ease-out);
-}
-
-@keyframes sidebar-view-in {
-    from {
-        opacity: 0;
-        transform: translateY(4px);
-    }
-
-    to {
-        opacity: 1;
-        transform: none;
-    }
 }
 
 [data-motion="fluid"] .ws-chip__chev,
 [data-motion="fluid"] .row__chev,
 [data-motion="fluid"] .ws-menu__trail .i {
     transition: transform 0.34s var(--spring-soft);
-}
-
-[data-motion="fluid"] .sidebar__view {
-    animation: sidebar-view-in 0.56s var(--spring-soft) backwards;
 }
 
 [data-motion="fluid"] .work,

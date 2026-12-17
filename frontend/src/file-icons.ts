@@ -163,9 +163,9 @@ export function fileIconNameForPath(path: string, style: FileIconStyle): string 
 }
 
 export function activeFileIconStyle(): FileIconStyle {
-  if (typeof window === 'undefined') return 'mono';
+  if (typeof window === 'undefined') return 'color';
   const value = window.__monolithSidebarSettings?.fileIcons;
-  return value === 'color' || value === 'off' ? value : 'mono';
+  return value === 'mono' || value === 'off' ? value : 'color';
 }
 
 export function fileIconElement(entry: FileIconEntry, style: FileIconStyle): SVGSVGElement {

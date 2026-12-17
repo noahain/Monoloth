@@ -66,8 +66,8 @@ let renderToken = 0;
 let rowMotionToken = 0;
 let treeSignature = { workspaceId: '', value: '' };
 let pendingChevron: { path: string; wasOpen: boolean } | null = null;
-let fileIconStyle: FileIconStyle = 'mono';
-let iconSaturation = 100;
+let fileIconStyle: FileIconStyle = 'color';
+let iconSaturation = 40;
 let folderIcons = true;
 const gitlessWorkspaces = new Set<string>();
 let git: GitState = {
@@ -1279,13 +1279,11 @@ function changeRow(entry: Workspace, change: Change): HTMLElement {
   return element;
 }
 
-function animateGitRows(container: HTMLElement): void {
+const GIT_ROW_SELECTOR = ':scope > .row, :scope > .git__section > .git__head, :scope > .git__section > .git__list > .row, :scope > .git__section > .commit, :scope > .empty';
+
+function animateSidebarRows(container: HTMLElement, selector: string): void {
   if (container.hidden) return;
-  const rows = [
-    ...container.querySelectorAll<HTMLElement>(
-      ':scope > .row, :scope > .git__section > .git__head, :scope > .git__section > .git__list > .row, :scope > .git__section > .commit, :scope > .empty'
-    )
-  ];
+  const rows = [...container.querySelectorAll<HTMLElement>(selector)];
   const fluid = motionMode() === 'fluid';
   rows.forEach((row, index) => {
     revealElement(row, {
@@ -1336,7 +1334,7 @@ function renderGit(): void {
     }));
     if (signature !== gitRenderSignature) {
       gitRenderSignature = signature;
-      animateGitRows(container);
+      animateSidebarRows(container, GIT_ROW_SELECTOR);
     }
     return;
   }
@@ -1417,7 +1415,7 @@ function renderGit(): void {
   paintGitWindow(true);
   if (signature !== gitRenderSignature) {
     gitRenderSignature = signature;
-    animateGitRows(container);
+    animateSidebarRows(container, GIT_ROW_SELECTOR);
   }
 }
 
@@ -1886,7 +1884,9 @@ function syncSideviewIndicator(instant = false): void {
 function setView(view: 'files' | 'git'): void {
   const entry = current();
   if (!entry) return;
-  stateFor(entry).view = view;
+  const state = stateFor(entry);
+  const changed = state.view !== view;
+  state.view = view;
 
   document.getElementById('view-files')?.toggleAttribute('hidden', view !== 'files');
   document.getElementById('view-git')?.toggleAttribute('hidden', view !== 'git');
@@ -1900,9 +1900,29 @@ function setView(view: 'files' | 'git'): void {
   syncSideviewIndicator();
 
   if (view === 'git') {
-    gitRenderSignature = '';
+    if (changed) {
+      gitRenderSignature = '';
+      const container = document.getElementById('view-git');
+      if (container) container.textContent = '';
+    }
     syncWatch(entry);
     refreshGit();
+  } else if (changed) {
+    const container = document.getElementById('view-files');
+    if (!container) {
+      void renderFiles();
+    } else {
+      container.style.visibility = 'hidden';
+      const task = renderFiles();
+      const token = renderToken;
+      void task.then(() => {
+        container.style.visibility = '';
+        if (renderToken !== token) return;
+        if (current()?.id === entry.id && stateFor(entry).view === 'files') {
+          animateSidebarRows(container, '.row, .empty');
+        }
+      });
+    }
   } else {
     void renderFiles();
   }
@@ -2024,8 +2044,8 @@ function applySidebarSettings(raw: unknown): void {
   const config = raw && typeof raw === 'object' && !Array.isArray(raw)
     ? raw as Record<string, unknown>
     : {};
-  fileIconStyle = config.fileIcons === 'color' || config.fileIcons === 'off' ? config.fileIcons : 'mono';
-  const saturation = typeof config.iconSaturation === 'number' ? config.iconSaturation : 100;
+  fileIconStyle = config.fileIcons === 'mono' || config.fileIcons === 'off' ? config.fileIcons : 'color';
+  const saturation = typeof config.iconSaturation === 'number' ? config.iconSaturation : 40;
   iconSaturation = Math.min(100, Math.max(0, Math.round(saturation)));
   folderIcons = config.folderIcons !== false;
   externalDropMode = config.externalDrop === 'move' ? 'move' : 'copy';

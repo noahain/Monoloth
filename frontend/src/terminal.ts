@@ -71,6 +71,40 @@ function preferredShell(): Promise<string> {
   return shellPreference;
 }
 
+export function webglEnabledFor(
+  type: 'terminal' | 'agent',
+  terminalSetting: boolean | undefined,
+  agentSetting: boolean | undefined
+): boolean {
+  return (type === 'agent' ? agentSetting : terminalSetting) !== false;
+}
+
+export type TerminalClipboardAction = 'copy' | 'paste' | 'consume' | 'pass';
+
+export function terminalClipboardAction(
+  event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>,
+  hasSelection: boolean,
+  isMac = false
+): TerminalClipboardAction {
+  const key = event.key.toLowerCase();
+  if (key === 'c' && !event.altKey) {
+    if (isMac) {
+      if (event.metaKey) return hasSelection ? 'copy' : 'consume';
+    } else if (event.ctrlKey) {
+      if (hasSelection) return 'copy';
+      if (event.shiftKey) return 'consume';
+    }
+  }
+  if (!isMac && event.ctrlKey && key === 'insert' && !event.shiftKey && !event.altKey) {
+    return hasSelection ? 'copy' : 'consume';
+  }
+  const paste = key === 'v' && !event.altKey && (event.ctrlKey || event.metaKey);
+  const insertPaste = key === 'insert' && event.shiftKey
+    && !event.ctrlKey && !event.metaKey && !event.altKey;
+  if (paste || insertPaste) return 'paste';
+  return 'pass';
+}
+
 function shellFor(tab: SurfaceTab): Promise<string | null> {
   if (tab.type !== 'terminal') return Promise.resolve(null);
   if (tab.shell) return Promise.resolve(tab.shell);
@@ -285,15 +319,29 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       .catch(() => forwardImagePaste());
   }
 
-  function handlePasteKey(event: KeyboardEvent): boolean {
+  function handleTerminalKey(event: KeyboardEvent): boolean {
     if (event.type !== 'keydown') return true;
-    const mod = event.ctrlKey || event.metaKey;
-    const paste = event.key.toLowerCase() === 'v' && !event.altKey;
-    const insert = event.key === 'Insert' && event.shiftKey && !mod && !event.altKey;
-    if (!((mod && paste) || insert)) return true;
-    event.preventDefault();
-    pasteFromClipboard();
-    return false;
+    const selection = state.refs?.term.getSelection() ?? '';
+    const action = terminalClipboardAction(
+      event,
+      selection.length > 0,
+      navigator.userAgent.includes('Mac')
+    );
+    if (action === 'copy') {
+      event.preventDefault();
+      void copyText(selection);
+      return false;
+    }
+    if (action === 'paste') {
+      event.preventDefault();
+      pasteFromClipboard();
+      return false;
+    }
+    if (action === 'consume') {
+      event.preventDefault();
+      return false;
+    }
+    return true;
   }
 
   function start(): void {
@@ -322,7 +370,11 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
           ? agentFontFamily()
           : tab.type === 'terminal' ? terminalFontFamily() : undefined,
         scrollback: window.__monolithTerminalSettings?.scrollback ?? 2000,
-        webgl: window.__monolithAgentSettings?.webgl !== false,
+        webgl: webglEnabledFor(
+          tab.type === 'agent' ? 'agent' : 'terminal',
+          window.__monolithTerminalSettings?.webgl,
+          window.__monolithAgentSettings?.webgl
+        ),
         focus: false,
         theme: terminalTheme(),
         startLabel: tab.type === 'agent' ? (tab.agent ?? 'agent') : 'shell',
@@ -333,7 +385,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
           paste: pasteFromClipboard,
           reload: () => surface.reload?.()
         }),
-        customKeyHandler: handlePasteKey,
+        customKeyHandler: handleTerminalKey,
         startPty: (cols, rows) =>
           shellFor(tab).then((shellName) =>
             window.monolithApi.start_terminal(

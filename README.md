@@ -7,7 +7,7 @@
   <p>Your agent CLIs, terminals, files, git, and split panes in one window.</p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-3.1.0-blue" alt="version" />
+    <img src="https://img.shields.io/badge/version-3.1.1-blue" alt="version" />
     <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="license" />
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="platform" />
     <img src="https://img.shields.io/badge/rust-1.77.2-orange" alt="rust" />
@@ -94,12 +94,12 @@ npm run tauri build
 ### Features
 
 - **Workspaces**: open several project roots, each with its own tabs, splits, active surface, and restore state; pin favorite workspaces to the top of the menu, and let inactive workspaces unload and remount or unload a loaded one on demand.
-- **Agent tabs and terminals**: run Claude Code, Codex, OpenCode, Cursor, or a custom agent in its own PTY surface, with per-launch before/parallel/hidden commands.
+- **Agent tabs and terminals**: run Claude Code, Codex, OpenCode, Cursor, or a custom agent in its own PTY surface, with per-launch before/parallel/hidden commands. Terminal and Agent tabs have separate WebGL rendering switches, on by default, and Ctrl+C copies selected terminal text while still sending an interrupt when nothing is selected.
 - **Split panes and drag layout**: drag a tab onto a pane edge to split, onto a sash to create a third pane, or between strips to move it; the layout survives a restart.
 - **Files and git in the sidebar**: a lazy project tree that opens files as editor tabs, images and video in zoomable media tabs, and audio in player tabs, plus git status, diffs, stage/unstage, commit, push, and history. Drag rows onto folders to move them, drop files in from Explorer or Finder to copy or move them, and right-click to cut, copy, and paste files and folders (copies also go to the system clipboard). The tree and Git status refresh when files change on disk.
 - **Nine colour sets and six skins**: Graphite, Claude, Apple, Dragon, Nightfall, Fjord, Kiln, Harbor, and OLED; Solid, Transparent, Acrylic, Liquid Glass, Frosted Glass, and Aero; backgrounds, gradients, and wallpapers.
-- **Fluid motion or Legacy**: Settings → Appearance switches between the spring-based Fluid animations and the original Legacy motion; What's New shows release highlights on the first launch of a new version.
-- **Fonts, app icon, and dialogs**: pick app, terminal, and agent fonts from built-in or imported custom font files; choose an app icon preset or add a custom image from Settings → About; and manage confirmation prompts from Settings → Dialogs or with a "Don't ask again" checkbox.
+- **Fluid motion or Legacy**: Settings → Appearance switches between the spring-based Fluid animations and the original Legacy motion; menus, dialogs, tooltips, tabs, and controls morph or glide with the same spring motion. What's New shows release highlights on the first launch of a new version.
+- **Fonts, app icon, and dialogs**: pick app, terminal, and agent fonts from built-in or imported custom font files; choose an app icon preset or add a custom image from Settings → About to update the app window, Alt+Tab, and taskbar previews (on Windows 11, edit or repin the shortcut to change the combined taskbar button too); and manage confirmation prompts from Settings → Dialogs or with a "Don't ask again" checkbox.
 - **Right-click menus and a command palette**: every surface has a context menu, and `Ctrl+P` searches files and actions.
 - **Rebindable shortcuts and usage history**: a filterable shortcut editor and adaptive usage charts.
 
@@ -216,13 +216,15 @@ The Settings dialog edits most of it. The app also writes window state, the last
 | `terminal.shell` | platform default | Shell for new terminal tabs: `cmd` or PowerShell on Windows; the login shell on macOS and Linux |
 | `terminal.scrollback` | `5000` | Lines kept per terminal |
 | `terminal.fontSize` | `12` | Font size for new terminals |
+| `terminal.webgl` | `true` | Use WebGL rendering for new terminal tabs |
 | `agent.default` | `opencode` | Agent launched by a new agent tab when you skip the picker |
 | `agent.pickOnNewTab` | `true` | Show the agent picker in the New Tab menu; off launches the default directly |
-| `agent.webgl` | `true` | Use WebGL rendering for new terminal and agent tabs |
+| `agent.webgl` | `true` | Use WebGL rendering for new agent tabs |
 | `fonts` | defaults, no custom fonts | App, agent, and terminal font selections plus imported custom font files |
 | `app_icon` | `{ selected: "default", custom: null }` | Chosen app icon preset or custom image path |
 | `pinned_workspaces` | `[]` | Workspace roots pinned to the top of the workspace menu |
-| `sidebar.fileIcons` | `mono` | `mono`, `color`, or `off` |
+| `sidebar.fileIcons` | `color` | `mono`, `color`, or `off` |
+| `sidebar.iconSaturation` | `40` | Saturation for colored file icons (0 to 100) |
 | `sidebar.externalDrop` | `copy` | External drag/drop mode: `copy` or `move` |
 | `workspace.saveState` | `true` | Restore tabs, splits, and surfaces on launch |
 | `bg_type` | `none` | `none`, `desktop`, `image`, `color`, or `gradient` |
@@ -230,9 +232,9 @@ The Settings dialog edits most of it. The app also writes window state, the last
 #### Settings Tabs
 
 - **Appearance**: skins, nine built-in colour sets plus custom sets, background type, custom gradients, Animation (Fluid/Legacy), App font
-- **Sidebar**: file icon style (Mono/Color/Off), saturation, folder icons, external drop mode (Copy/Move), scrollbar visibility for the sidebar and file tabs
+- **Sidebar**: file icon style (Mono/Color/Off, default Color at 40% saturation), saturation, folder icons, external drop mode (Copy/Move), scrollbar visibility for the sidebar and file tabs
 - **Workspace**: save workspace state, cached-workspace limit, keep-loaded mode, custom command buttons
-- **Terminal**: shell, scrollback, font size, scrollbar visibility, Terminal font
+- **Terminal**: shell, scrollback, font size, scrollbar visibility, Terminal font, WebGL rendering
 - **Agent**: default agent cards, custom agents, secondary commands, picker behavior, WebGL rendering, Agent font
 - **Shortcuts**: filterable rebindable shortcut list
 - **Dialogs**: re-enable confirmation prompts suppressed with "Don't ask again"

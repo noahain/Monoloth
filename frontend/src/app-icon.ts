@@ -195,7 +195,7 @@ export function renderAppIconGrid(): void {
     remove.className = 'app-icon-option__remove';
     remove.dataset.removeAppIcon = 'true';
     remove.setAttribute('aria-label', `Remove ${state.custom.name} icon`);
-    remove.setAttribute('data-tip', 'Remove');
+    remove.setAttribute('data-tip', 'Remove custom icon');
     remove.appendChild(svgIcon('i-x', 'i i--xs'));
     wrap.append(button, remove);
     grid.appendChild(wrap);
@@ -215,6 +215,7 @@ export function renderAppIconGrid(): void {
   addLabel.textContent = 'Add custom';
   add.append(addPreview, addLabel);
   grid.appendChild(add);
+  window.MonolothTooltip?.scan(grid);
 }
 
 async function chooseIcon(id: string): Promise<void> {

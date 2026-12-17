@@ -25,6 +25,9 @@ class FakeElement {
         this.parentNode = null;
         this.style = {};
         this.offsetParent = {};
+        this.offsetWidth = 120;
+        this.offsetHeight = 28;
+        this._rect = null;
         this.innerHTML = '';
         this.textContent = '';
         this.dataset = {};
@@ -46,11 +49,18 @@ class FakeElement {
     remove() { if (this.parentNode) this.parentNode.removeChild(this); }
     querySelector() { return null; }
     querySelectorAll() { return []; }
+    showPopover() { this._popoverOpen = true; this.showPopoverCalls = (this.showPopoverCalls || 0) + 1; }
+    hidePopover() { this._popoverOpen = false; this.hidePopoverCalls = (this.hidePopoverCalls || 0) + 1; }
+    matches(selector) { return selector === ':popover-open' ? Boolean(this._popoverOpen) : false; }
+    getBoundingClientRect() {
+        return this._rect || { left: 0, top: 0, width: this.offsetWidth, height: this.offsetHeight };
+    }
 }
 
 function loadTooltip() {
     const document = {
         body: new FakeElement('body'),
+        documentElement: new FakeElement('html'),
         createElement: (tag) => new FakeElement(tag),
         addEventListener() {},
         removeEventListener() {}
@@ -58,6 +68,8 @@ function loadTooltip() {
     const window = {};
     window.window = window;
     window.document = document;
+    window.innerWidth = 1024;
+    window.innerHeight = 768;
     const context = {
         console, document, window, Promise, setTimeout, clearTimeout
     };
@@ -103,4 +115,75 @@ test('cleanup hides a visible tooltip when its target is detached', () => {
     document.body.appendChild(btn2);
     T.attach(btn2, 'fresh');
     assert.equal(btn2.eventListeners.mouseenter.length, 1, 'fresh attach should add a listener');
+});
+
+test('shows the tooltip in the top layer with the popover API', async () => {
+    const { T, document } = loadTooltip();
+    const btn = new FakeElement('button');
+    document.body.appendChild(btn);
+
+    T.show({ clientX: 10, clientY: 10, currentTarget: btn }, 'top-layer hint');
+
+    const tip = document.body.children.find((el) => el.className === 'tip');
+    assert.ok(tip, 'tooltip element should be appended');
+    assert.equal(tip.getAttribute('popover'), 'manual');
+    assert.equal(tip.showPopoverCalls, 1, 'tooltip should be opened as a popover above dialogs');
+
+    T.hide();
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    assert.equal(tip.hidePopoverCalls, 1, 'tooltip should close its popover when removed');
+});
+
+test('morphs the tooltip through the shared menu fusion engine', async () => {
+    const { T, document, context } = loadTooltip();
+    document.documentElement.dataset.motion = 'fluid';
+    context.getComputedStyle = () => ({
+        getPropertyValue(name) {
+            return name === '--delay-tooltip' ? '1ms' : '';
+        }
+    });
+    const calls = [];
+    const fusions = [];
+    let openAtCall = false;
+    context.window.MonolothMenuFusion = (options) => {
+        calls.push(options);
+        openAtCall = options.menu.classList.contains('is-open');
+        const fusion = {
+            closed: false,
+            cleaned: false,
+            close(done) { fusion.closed = true; done(); },
+            cleanup() { fusion.cleaned = true; }
+        };
+        fusions.push(fusion);
+        return fusion;
+    };
+    const btn = new FakeElement('button');
+    btn._rect = { left: 100, top: 50, width: 16, height: 16 };
+    document.body.appendChild(btn);
+
+    T.show({ clientX: 100, clientY: 50, currentTarget: btn }, 'morph hint');
+    await new Promise((resolve) => setTimeout(resolve, 15));
+
+    assert.equal(calls.length, 1, 'tooltip should call the shared fusion engine');
+    assert.equal(openAtCall, true, 'tooltip should be in its final layout transform before measurement');
+    const tip = document.body.children.find((el) => el.className === 'tip');
+    assert.ok(tip, 'tooltip element should be appended');
+    assert.equal(calls[0].menu, tip);
+    assert.equal(calls[0].content, tip.children[0]);
+    assert.equal(calls[0].trigger, btn);
+    assert.equal(calls[0].anchor.left, 100);
+    assert.equal(calls[0].anchor.top, 50);
+    assert.equal(calls[0].anchor.width, 16);
+    assert.equal(calls[0].anchor.height, 16);
+    assert.equal(calls[0].menuLeft, 100, 'tooltip should settle in the anchor spot');
+    assert.equal(calls[0].menuTop, 50, 'tooltip should settle in the anchor spot');
+    assert.equal(tip.style.left, '100px');
+    assert.equal(tip.style.top, '50px');
+    assert.ok(tip.classList.contains('is-open'));
+
+    T.hide();
+    assert.equal(fusions[0].closed, true, 'tooltip should close back through the fusion engine');
+    assert.equal(fusions[0].cleaned, true);
+    assert.ok(!document.body.children.includes(tip), 'tooltip should be removed after closing');
+    assert.equal(tip.hidePopoverCalls, 1);
 });

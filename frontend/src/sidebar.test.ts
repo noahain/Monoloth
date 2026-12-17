@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   baseName,
@@ -74,6 +75,15 @@ describe('sidebar recent directories', () => {
     expect(withoutRecentRoot(['C:\\Repo', 'D:\\Work', 'c:\\REPO'], 'C:\\repo'))
       .toEqual(['D:\\Work']);
     expect(withoutRecentRoot(['C:\\Repo'], 'D:\\Work')).toEqual(['C:\\Repo']);
+  });
+});
+
+describe('sidebar view entrance animation', () => {
+  const css = readFileSync(new URL('../shell.css', import.meta.url), 'utf8');
+
+  it('uses row reveals instead of a container animation for view switches', () => {
+    expect(css).not.toMatch(/\.sidebar__view\s*\{[^}]*animation:/);
+    expect(css).not.toContain('sidebar-view-in');
   });
 });
 

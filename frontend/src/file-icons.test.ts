@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fileIconKey, fileIconNameForPath } from './file-icons';
+import { activeFileIconStyle, fileIconKey, fileIconNameForPath } from './file-icons';
 
 describe('file icon mapping', () => {
   it('gives every archive family its own mark', () => {
@@ -33,5 +33,9 @@ describe('file icon mapping', () => {
     expect(fileIconKey('readme.md', '.md')).toBe('md');
     expect(fileIconKey('.env', '')).toBe('config');
     expect(fileIconKey('.env.local', '.local')).toBe('config');
+  });
+
+  it('defaults to colored file icons when no setting is loaded', () => {
+    expect(activeFileIconStyle()).toBe('color');
   });
 });

@@ -2,8 +2,11 @@
     'use strict';
 
     var _tooltipEl = null;
+    var _tooltipContent = null;
     var _tooltipTimer = null;
     var _removeTimer = null;
+    var _fusion = null;
+    var _fusionClosing = false;
     var _tooltipTarget = null;
     var _lastX = 0;
     var _lastY = 0;
@@ -13,13 +16,38 @@
         if (!_tooltipEl) {
             _tooltipEl = document.createElement('div');
             _tooltipEl.className = 'tip';
+            _tooltipEl.setAttribute('popover', 'manual');
+            _tooltipContent = document.createElement('span');
+            _tooltipContent.className = 'tip__content';
+            _tooltipEl.appendChild(_tooltipContent);
         }
         return _tooltipEl;
+    }
+
+    function showInTopLayer(el) {
+        if (typeof el.showPopover !== 'function') return;
+        try {
+            if (!el.matches || !el.matches(':popover-open')) el.showPopover();
+        } catch (_) {}
+    }
+
+    function hideFromTopLayer(el) {
+        if (typeof el.hidePopover !== 'function') return;
+        try {
+            if (el.matches && el.matches(':popover-open')) el.hidePopover();
+        } catch (_) {}
     }
 
     function prefersReducedMotion() {
         return typeof window.matchMedia === 'function'
             && window.matchMedia('(prefers-reduced-motion: reduce)').matches === true;
+    }
+
+    function canFuse() {
+        if (prefersReducedMotion()) return false;
+        var motion = document.documentElement && document.documentElement.dataset
+            && document.documentElement.dataset.motion;
+        return motion !== 'legacy';
     }
 
     function delayMs() {
@@ -49,30 +77,82 @@
         var h = tt.offsetHeight;
         if (x + w > window.innerWidth - 8) x = window.innerWidth - w - 8;
         if (y + h > window.innerHeight - 8) y = window.innerHeight - h - 8;
-        if ('translate' in tt.style) {
-            tt.style.translate = x + 'px ' + y + 'px';
-            return;
-        }
         tt.style.left = x + 'px';
         tt.style.top = y + 'px';
     }
 
-    function show(e, text) {
+    function discardTooltip() {
+        if (_fusion) {
+            var fusion = _fusion;
+            _fusion = null;
+            _fusionClosing = false;
+            fusion.cleanup();
+        }
         if (_removeTimer) { clearTimeout(_removeTimer); _removeTimer = null; }
+        if (_tooltipEl) {
+            hideFromTopLayer(_tooltipEl);
+            if (_tooltipEl.parentNode) _tooltipEl.parentNode.removeChild(_tooltipEl);
+        }
+        _tooltipEl = null;
+        _tooltipContent = null;
+    }
+
+    function reveal() {
+        if (!_tooltipTarget) return;
+        var tt = getEl();
+        var target = _tooltipTarget;
+        if (typeof window.MonolothMenuFusion === 'function' && canFuse()
+            && typeof target.getBoundingClientRect === 'function') {
+            var rect = target.getBoundingClientRect();
+            var width = tt.offsetWidth;
+            var height = tt.offsetHeight;
+            if (rect && rect.width >= 2 && rect.height >= 2 && width > 0 && height > 0) {
+                var left = Math.min(
+                    Math.max(8, rect.left),
+                    Math.max(8, window.innerWidth - width - 8)
+                );
+                var top = Math.min(
+                    Math.max(8, rect.top),
+                    Math.max(8, window.innerHeight - height - 8)
+                );
+                tt.style.left = left + 'px';
+                tt.style.top = top + 'px';
+                tt.classList.add('is-open');
+                var fusion = window.MonolothMenuFusion({
+                    menu: tt,
+                    content: _tooltipContent,
+                    trigger: target,
+                    anchor: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+                    menuLeft: left,
+                    menuTop: top
+                });
+                if (fusion) {
+                    _fusion = fusion;
+                    _fusionClosing = false;
+                    return;
+                }
+                tt.classList.remove('is-open');
+            }
+        }
+        position(null);
+        // Force reflow so the position commits before .is-open activates the pop transition
+        void tt.offsetWidth;
+        tt.classList.add('is-open');
+    }
+
+    function show(e, text) {
+        if (_tooltipTimer) { clearTimeout(_tooltipTimer); _tooltipTimer = null; }
+        discardTooltip();
         _lastX = e.clientX;
         _lastY = e.clientY;
         var tt = getEl();
-        tt.textContent = text;
-        if (!tt.parentNode) {
-            document.body.appendChild(tt);
-        }
+        _tooltipContent.textContent = text;
+        document.body.appendChild(tt);
+        showInTopLayer(tt);
         _tooltipTarget = e.currentTarget;
         _tooltipTimer = setTimeout(function () {
-            if (!_tooltipTarget) return;
-            position(null);
-            // Force reflow so the position commits before .is-open activates the pop transition
-            void tt.offsetWidth;
-            tt.classList.add('is-open');
+            _tooltipTimer = null;
+            reveal();
         }, delayMs());
     }
 
@@ -80,7 +160,7 @@
         _lastX = e.clientX;
         _lastY = e.clientY;
         var tt = getEl();
-        if (tt.classList.contains('is-open')) {
+        if (tt.classList.contains('is-open') && !_fusion) {
             position(e);
         }
     }
@@ -89,17 +169,45 @@
         if (_tooltipTimer) { clearTimeout(_tooltipTimer); _tooltipTimer = null; }
         if (_removeTimer) { clearTimeout(_removeTimer); _removeTimer = null; }
         _tooltipTarget = null;
-        if (_tooltipEl) {
-            _tooltipEl.classList.remove('is-open');
-            // Wait for exit transition before removing from DOM
-            var el = _tooltipEl;
-            _removeTimer = setTimeout(function () {
-                _removeTimer = null;
-                if (el.parentNode && !el.classList.contains('is-open')) {
+        var el = _tooltipEl;
+        if (!el) return;
+        if (_fusion) {
+            if (_fusionClosing) return;
+            _fusionClosing = true;
+            var fusion = _fusion;
+            var finishFusion = function () {
+                if (_removeTimer) { clearTimeout(_removeTimer); _removeTimer = null; }
+                if (_fusion === fusion) {
+                    _fusion = null;
+                    _fusionClosing = false;
+                    fusion.cleanup();
+                }
+                if (el.parentNode) {
+                    hideFromTopLayer(el);
                     el.parentNode.removeChild(el);
                 }
-            }, exitMs());
+                if (_tooltipEl === el) {
+                    _tooltipEl = null;
+                    _tooltipContent = null;
+                }
+            };
+            _removeTimer = setTimeout(finishFusion, 420);
+            fusion.close(finishFusion);
+            return;
         }
+        el.classList.remove('is-open');
+        // Wait for exit transition before removing from DOM
+        _removeTimer = setTimeout(function () {
+            _removeTimer = null;
+            if (el.parentNode && !el.classList.contains('is-open')) {
+                hideFromTopLayer(el);
+                el.parentNode.removeChild(el);
+            }
+            if (_tooltipEl === el) {
+                _tooltipEl = null;
+                _tooltipContent = null;
+            }
+        }, exitMs());
     }
 
     function clearTimer() {
@@ -152,6 +260,7 @@
     }
 
     function scan(container) {
+        cleanup();
         var els = (container || document).querySelectorAll('[data-tooltip], [data-tip]');
         for (var i = 0; i < els.length; i++) {
             var el = els[i];

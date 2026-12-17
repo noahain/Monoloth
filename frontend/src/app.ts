@@ -1,6 +1,6 @@
 import './tauri-bridge';
 import { installBackground } from './background';
-import { closeContextMenu, installContextMenu } from './context-menu';
+import { closeContextMenu, createMenuFusion, installContextMenu } from './context-menu';
 import { installDiff } from './diff';
 import { installEditor } from './editor';
 import { installLiquidGlassDialogs } from './liquid-glass';
@@ -91,6 +91,7 @@ async function boot(): Promise<void> {
 
   palette.init();
   settings.init();
+  window.MonolothMenuFusion = createMenuFusion;
   window.MonolothTooltip?.init();
   document.getElementById('btn-palette')?.addEventListener('click', () => palette.open());
   document.getElementById('btn-settings')?.addEventListener('click', () => settings.open());
