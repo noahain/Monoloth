@@ -17,8 +17,10 @@ import {
   type MenuFusion
 } from './context-menu';
 import { isDialogSuppressed, showChoice } from './dialog';
+import { enabledSurfaceExtensions, surfaceExtensionState, surfaceIconUrl } from './extensions';
 import { activeFileIconStyle, fileIconForPath, type FileIconStyle } from './file-icons';
 import { svgIcon } from './icons';
+import { createSurfaceTabIcon, isSvgIconPath } from './surface-icon';
 import {
   motionMode,
   readEasing,
@@ -89,6 +91,8 @@ export interface SerializedTab {
   cwd?: string;
   path?: string;
   root?: string;
+  extensionId?: string;
+  title?: string;
 }
 
 export interface SerializedGroup {
@@ -1497,7 +1501,9 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     if (tab.type !== 'diff') {
       const reloadLabel = tab.type === 'agent'
         ? 'Reload agent'
-        : tab.type === 'terminal' ? 'Reload terminal' : 'Reload';
+        : tab.type === 'terminal'
+          ? 'Reload terminal'
+          : tab.type === 'extension' ? 'Reload surface' : 'Reload';
       layoutActions.push({ label: reloadLabel, icon: 'i-refresh', run: () => api.reload(tab.id) });
     }
 
@@ -1548,6 +1554,25 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     showContextMenu(event, [actions, layoutActions]);
   }
 
+  function extensionTabIcon(tab: Tab): HTMLElement | SVGElement {
+    const resolution = surfaceExtensionState(tab.extensionId);
+    if (resolution.usable && resolution.info) {
+      const url = surfaceIconUrl(resolution.info);
+      if (url) {
+        if (isSvgIconPath(resolution.info.icon)) return createSurfaceTabIcon(url);
+        const icon = document.createElement('img');
+        icon.className = 'tab__icon';
+        icon.alt = '';
+        icon.src = url;
+        icon.addEventListener('error', () => {
+          icon.replaceWith(svgIcon('i-extensions', 'i i--sm'));
+        }, { once: true });
+        return icon;
+      }
+    }
+    return svgIcon('i-extensions', 'i i--sm');
+  }
+
   function renderTab(group: GroupNode, tab: Tab): HTMLElement {
     const button = document.createElement('button');
     button.type = 'button';
@@ -1562,10 +1587,12 @@ export function createGroups(options: GroupsOptions): GroupsApi {
 
     const icon = tab.type === 'file' && tab.path
       ? fileIconForPath(tab.path, tabIconStyle)
-      : svgIcon(
-        agent?.icon ?? surfaces.get(tab.type)?.icon ?? 'i-file',
-        agent?.mark ? 'i i--sm i--mark' : 'i i--sm'
-      );
+      : tab.type === 'extension'
+        ? extensionTabIcon(tab)
+        : svgIcon(
+          agent?.icon ?? surfaces.get(tab.type)?.icon ?? 'i-file',
+          agent?.mark ? 'i i--sm i--mark' : 'i i--sm'
+        );
     button.appendChild(icon);
 
     const label = document.createElement('span');
@@ -1792,6 +1819,49 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       agentRow,
       menuItem('Terminal', () => api.openTab(groupId, { type: 'terminal', cwd: '' }), 'i-terminal')
     );
+
+    const surfaceItems = enabledSurfaceExtensions();
+    if (surfaceItems.length > 0) {
+      const surfaceGroup = document.createElement('div');
+      surfaceGroup.className = 'ws-menu__group new-menu__surfaces';
+      const heading = document.createElement('div');
+      heading.className = 'ws-menu__heading';
+      heading.textContent = 'Surfaces';
+      surfaceGroup.appendChild(heading);
+      for (const info of surfaceItems) {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'ws-menu__item';
+        row.dataset.extensionSurface = info.id;
+        const iconUrl = surfaceIconUrl(info);
+        if (iconUrl) {
+          const icon = document.createElement('img');
+          icon.className = 'ws-menu__extension-icon';
+          icon.alt = '';
+          icon.src = iconUrl;
+          icon.addEventListener('error', () => {
+            icon.replaceWith(agentIcon('i-extensions'));
+          }, { once: true });
+          row.appendChild(icon);
+        } else {
+          row.appendChild(agentIcon('i-extensions'));
+        }
+        const label = document.createElement('span');
+        label.textContent = info.name;
+        row.appendChild(label);
+        row.addEventListener('click', () => {
+          close();
+          api.openTab(groupId, {
+            type: 'extension',
+            extensionId: info.id,
+            title: info.name,
+            cwd: ''
+          });
+        });
+        surfaceGroup.appendChild(row);
+      }
+      menu.appendChild(surfaceGroup);
+    }
 
     const closeSubmenu = (refocus: boolean): void => {
       window.clearTimeout(openTimer);
@@ -2076,6 +2146,9 @@ export function createGroups(options: GroupsOptions): GroupsApi {
 
     if ((tab.type === 'terminal' || tab.type === 'agent') && !tab.cwd) {
       tab.cwd = options.defaultCwd ?? '';
+    }
+    if (tab.type === 'extension' && !tab.root) {
+      tab.root = options.defaultCwd ?? '';
     }
 
     if (!tab.pinned) {
@@ -2647,6 +2720,8 @@ export function createGroups(options: GroupsOptions): GroupsApi {
 
   function dispose(): void {
     window.removeEventListener('monolith:tabstate', onTabState);
+    window.removeEventListener('monolith:tabtitle', onTabTitle);
+    window.removeEventListener('monolith:tabclose', onTabCloseRequest);
     window.removeEventListener('monolith:sidebarchange', onSidebarChange);
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointerup', onPointerUp);
@@ -2695,7 +2770,29 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     }
   }
 
+  function onTabTitle(event: Event): void {
+    const detail = (event as CustomEvent<{ tab?: Tab }>).detail;
+    const tab = detail?.tab;
+    if (!tab?.id) return;
+    if (!allTabs().some((entry) => entry.id === tab.id)) return;
+    updateTabLabel(tab);
+    notify();
+  }
+
+  function onTabCloseRequest(event: Event): void {
+    const detail = (event as CustomEvent<{ tab?: Tab }>).detail;
+    const target = detail?.tab;
+    if (!target) return;
+    for (const group of groups(layout)) {
+      if (!group.tabs.includes(target)) continue;
+      void closeTab(group.id, target.id);
+      return;
+    }
+  }
+
   window.addEventListener('monolith:tabstate', onTabState);
+  window.addEventListener('monolith:tabtitle', onTabTitle);
+  window.addEventListener('monolith:tabclose', onTabCloseRequest);
   window.addEventListener('monolith:sidebarchange', onSidebarChange);
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);

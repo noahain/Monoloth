@@ -117,6 +117,7 @@
                 );
                 tt.style.left = left + 'px';
                 tt.style.top = top + 'px';
+                tt.style.transition = 'none';
                 tt.classList.add('is-open');
                 var fusion = window.MonolothMenuFusion({
                     menu: tt,
@@ -132,6 +133,7 @@
                     return;
                 }
                 tt.classList.remove('is-open');
+                tt.style.transition = '';
             }
         }
         position(null);

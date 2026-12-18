@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-18
+
+### Added
+- Extensions: Settings → Extensions installs theme and surface packs from a local .zip file or folder, and lets you enable, update, remove, or open the extensions folder from one place. Themes and surfaces are grouped separately, and each surface lists what it can access in plain language.
+- Theme packs: install custom themes and pick them beside the built-in skins in Appearance.
+- Surface packs: add new tab types from local packs. Enabled surfaces show under Surfaces in the New Tab menu with their own icon and name, reopen with the workspace, match the active theme, save their own data, update the tab title, and support Monoloth's right-click actions for copy, paste, splitting, reloading, and closing. If a surface is disabled or removed, open tabs stay in place with a clear message and a way to reopen Extensions or close the tab. Surfaces run separately from other tabs and Monoloth's interface.
+- Local services: surfaces can ask to connect to tools running on your computer. Monoloth's dialog handles the address and credentials, keeps passwords and tokens out of the pack and settings, and lets you update or remove the connection from Settings → Extensions.
+- Managed services: some surfaces can ask Monoloth to start a local service such as OpenCode for them. Monoloth confirms the launch, starts the service with its own temporary credentials, waits until it is ready, and connects the surface without exposing the password. Settings → Extensions lets you choose the executable and stop running services. Closing a tab leaves the service running; stopping it, removing the pack, or quitting Monoloth shuts it down.
+
+### Fixed
+- Tooltips: longer labels no longer briefly wrap to two lines when a tooltip first opens.
+
 ## [3.1.1] - 2026-12-17
 
 ### Added
@@ -635,7 +647,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Initial release.
 
-[Unreleased]: https://github.com/noahain/Monoloth/compare/v3.0.0...beta
+[Unreleased]: https://github.com/noahain/Monoloth/compare/v3.2.0...beta
+[3.2.0]: https://github.com/noahain/Monoloth/compare/v3.1.1...v3.2.0
 [3.0.0]: https://github.com/noahain/Monoloth/compare/v2.3.0...v3.0.0
 [2.3.0]: https://github.com/noahain/Monoloth/compare/v2.2.7...v2.3.0
 [2.2.7]: https://github.com/noahain/Monoloth/compare/v2.2.6...v2.2.7

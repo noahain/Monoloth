@@ -1,10 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { createTheme, type ColorValues, type ThemeHost, type ThemeState } from './theme';
+import {
+  collectRootCssVariables,
+  createTheme,
+  type ColorValues,
+  type ExtensionTheme,
+  type ThemeHost,
+  type ThemeState
+} from './theme';
 
-function createHarness() {
+function declaration(...names: string[]) {
+  return {
+    length: names.length,
+    item: (index: number) => names[index] ?? ''
+  };
+}
+
+function createHarness(options: {
+  cssVariables?: Record<string, string>;
+  computedColors?: Record<string, string>;
+} = {}) {
   const writes: ThemeState[] = [];
   const events: Array<{ type: string; detail: unknown }> = [];
   const styles: Array<{ id: string; textContent: string | null }> = [];
+  const appliedThemes: Array<ExtensionTheme | null> = [];
   const dataset: DOMStringMap = {};
 
   const host: ThemeHost = {
@@ -18,17 +36,25 @@ function createHarness() {
       return { id: '', textContent: '' };
     },
     getComputedStyle() {
-      return { getPropertyValue: () => '#000000' };
+      return {
+        getPropertyValue: (name: string) => options.computedColors?.[name] ?? '#000000'
+      };
+    },
+    readCssVariables() {
+      return { ...(options.cssVariables ?? {}) };
     },
     dispatch(type, detail) {
       events.push({ type, detail });
     },
     persist(state) {
       writes.push(state);
+    },
+    setExtensionStylesheet(theme) {
+      appliedThemes.push(theme);
     }
   };
 
-  return { theme: createTheme(host), dataset, writes, events, styles };
+  return { theme: createTheme(host), dataset, writes, events, styles, appliedThemes };
 }
 
 const GRAPHITE: ColorValues = {
@@ -217,5 +243,139 @@ describe('theme engine', () => {
     expect(h.events).toHaveLength(2);
     expect(h.events[0]?.type).toBe('monolith:themechange');
     expect((h.events[0]?.detail as { skin: string }).skin).toBe('glass');
+  });
+
+  const MIDNIGHT: ExtensionTheme = {
+    id: 'friend.midnight',
+    name: 'Midnight',
+    hint: 'By Friend',
+    base: 'glass',
+    stylesheetUrl: 'http://monoloth-ext.localhost/friend.midnight/theme.css?v=1.0.0'
+  };
+
+  it('applies an extension theme on its base skin and clears it for built-in skins', () => {
+    const h = createHarness();
+    h.theme.setExtensionThemes([MIDNIGHT]);
+    h.theme.init(null);
+
+    expect(h.theme.setExtensionTheme('friend.midnight')).toBe(true);
+    expect(h.theme.getState().skin).toBe('glass');
+    expect(h.theme.getState().extension).toBe('friend.midnight');
+    expect(h.dataset.skin).toBe('glass');
+    expect(h.dataset.extensionTheme).toBe('friend.midnight');
+    expect(h.appliedThemes[h.appliedThemes.length - 1]?.stylesheetUrl).toBe(MIDNIGHT.stylesheetUrl);
+    expect(h.writes[h.writes.length - 1]?.extension).toBe('friend.midnight');
+
+    h.theme.setSkin('solid');
+    expect(h.theme.getState().extension).toBeNull();
+    expect(h.dataset.extensionTheme).toBeUndefined();
+    expect(h.appliedThemes[h.appliedThemes.length - 1]).toBeNull();
+  });
+
+  it('restores a registered extension theme and skips an unknown one', () => {
+    const h = createHarness();
+    h.theme.setExtensionThemes([MIDNIGHT]);
+    h.theme.init({ skin: 'solid', color: 'graphite', custom: [], extension: 'friend.midnight' });
+    expect(h.theme.getState().extension).toBe('friend.midnight');
+    expect(h.theme.getState().skin).toBe('glass');
+    expect(h.dataset.extensionTheme).toBe('friend.midnight');
+
+    const fallback = createHarness();
+    fallback.theme.setExtensionThemes([]);
+    fallback.theme.init({ skin: 'solid', color: 'graphite', custom: [], extension: 'missing.theme' });
+    expect(fallback.theme.getState().extension).toBeNull();
+    expect(fallback.theme.getState().skin).toBe('solid');
+    expect(fallback.dataset.extensionTheme).toBeUndefined();
+  });
+
+  it('clears an active extension theme when the pack disappears', () => {
+    const h = createHarness();
+    h.theme.setExtensionThemes([MIDNIGHT]);
+    h.theme.init(null);
+    h.theme.setExtensionTheme('friend.midnight');
+
+    h.theme.setExtensionThemes([]);
+    expect(h.theme.getState().extension).toBeNull();
+    expect(h.theme.getState().skin).toBe('glass');
+    expect(h.dataset.extensionTheme).toBeUndefined();
+    expect(h.writes[h.writes.length - 1]?.extension).toBeNull();
+  });
+
+  it('exposes palette, css variables, skin and motion for surfaces', () => {
+    const h = createHarness({
+      cssVariables: {
+        '--font-sans': "'Helvetica Neue', sans-serif",
+        '--surface-pane': '#202020'
+      },
+      computedColors: {
+        '--c-ink': '#f5f4ee',
+        '--c-accent': 'rgb(217, 119, 87)'
+      }
+    });
+    h.theme.init({ skin: 'glass', color: 'clay', custom: [], motion: 'legacy' });
+
+    const payload = h.theme.readSurfaceTheme();
+    expect(payload.skin).toBe('glass');
+    expect(payload.motion).toBe('legacy');
+    expect(payload.palette.ink).toBe('#f5f4ee');
+    expect(payload.palette.accent).toBe('#d97757');
+    expect(payload.palette.canvas).toBe('#000000');
+    expect(payload.variables).toEqual({
+      '--font-sans': "'Helvetica Neue', sans-serif",
+      '--surface-pane': '#202020'
+    });
+  });
+});
+
+describe('root css variable collection', () => {
+  it('collects nested rule declarations, property rules, and inline styles', () => {
+    const sheets = [
+      {
+        cssRules: [
+          { style: declaration('--surface-pane', 'color', '--bad name') },
+          {
+            cssRules: [
+              { style: declaration('--accent') },
+              { name: '--dur' }
+            ]
+          }
+        ]
+      },
+      {
+        get cssRules(): never {
+          throw new Error('cross-origin stylesheet');
+        }
+      }
+    ];
+    const inline = declaration('--font-sans', '--empty-var');
+    const values: Record<string, string> = {
+      '--surface-pane': ' color-mix(in srgb, #202020 80%, transparent) ',
+      '--accent': '#746e87',
+      '--dur': '150ms',
+      '--font-sans': "'Helvetica Neue', sans-serif",
+      '--empty-var': '   '
+    };
+
+    const variables = collectRootCssVariables(sheets, inline, {
+      getPropertyValue: (name) => values[name] ?? ''
+    });
+
+    expect(variables).toEqual({
+      '--accent': '#746e87',
+      '--dur': '150ms',
+      '--font-sans': "'Helvetica Neue', sans-serif",
+      '--surface-pane': 'color-mix(in srgb, #202020 80%, transparent)'
+    });
+  });
+
+  it('skips oversized computed values', () => {
+    const oversized = 'x'.repeat(8193);
+    const variables = collectRootCssVariables(
+      [{ cssRules: [{ style: declaration('--ok', '--huge') }] }],
+      null,
+      { getPropertyValue: (name) => (name === '--ok' ? '1rem' : oversized) }
+    );
+
+    expect(variables).toEqual({ '--ok': '1rem' });
   });
 });

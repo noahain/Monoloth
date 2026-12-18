@@ -58,6 +58,13 @@
         <rect width="18" height="18" x="3" y="3" rx="2" />
         <path d="M9 3v18" />
     </symbol>
+    <symbol id="i-extensions" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <path d="M17.5 14v7" />
+        <path d="M14 17.5h7" />
+    </symbol>
     <symbol id="i-split" viewBox="0 0 24 24">
         <rect width="18" height="18" x="3" y="3" rx="2" />
         <path d="M12 3v18" />
@@ -480,6 +487,7 @@
                     <button data-settings-tab="workspace"><svg class="i i--sm"><use href="#i-split" /></svg>Workspace</button>
                     <button data-settings-tab="terminal"><svg class="i i--sm"><use href="#i-terminal" /></svg>Terminal</button>
                     <button data-settings-tab="agent"><svg class="i i--sm"><use href="#i-agents" /></svg>Agent</button>
+                    <button data-settings-tab="extensions"><svg class="i i--sm"><use href="#i-extensions" /></svg>Extensions</button>
                     <button data-settings-tab="shortcuts"><svg class="i i--sm"><use href="#i-command" /></svg>Shortcuts</button>
                     <button data-settings-tab="dialogs"><svg class="i i--sm"><use href="#i-clipboard" /></svg>Dialogs</button>
                     <button data-settings-tab="history"><svg class="i i--sm"><use href="#i-git" /></svg>History</button>
@@ -845,6 +853,33 @@
                             </button>
                         </div>
                     </section>
+                    <section data-settings-panel="extensions" hidden>
+                        <div class="theme-section">
+                            <div class="theme-section__head">
+                                <span class="theme-section__title">Extensions</span>
+                                <div class="extensions__actions">
+                                    <button class="btn btn--quiet" id="extensions-install-file" type="button">Install from file</button>
+                                    <button class="btn btn--quiet" id="extensions-install-folder" type="button">Install from folder</button>
+                                    <button class="btn btn--quiet" id="extensions-open-folder" type="button">Open folder</button>
+                                </div>
+                            </div>
+                            <span class="theme-section__hint">Themes change how Monoloth looks. Surfaces add tab types that run in an isolated frame with only the permissions they declare, including approved local connections. Install packs from a local .zip file or folder.</span>
+                            <p class="extensions__safe" id="extensions-safe-hint" hidden>Safe mode is on for this launch. Installed extensions are skipped until you restart normally.</p>
+                            <div class="extension-list" id="extensions-list"></div>
+                            <div class="extension-launchers" id="extension-launchers" hidden>
+                                <div class="extension-group__title">Managed launchers</div>
+                                <div class="extension-launchers__list" id="extension-launchers-list"></div>
+                            </div>
+                            <div class="extension-connections" id="extension-connections" hidden>
+                                <div class="extension-group__title">Local connections</div>
+                                <div class="extension-connections__list" id="extension-connections-list"></div>
+                            </div>
+                            <div class="extension-connections" id="extension-managed" hidden>
+                                <div class="extension-group__title">Managed services</div>
+                                <div class="extension-connections__list" id="extension-managed-list"></div>
+                            </div>
+                        </div>
+                    </section>
                     <section data-settings-panel="shortcuts" hidden>
                         <div class="shortcut-head">
                             <div class="shortcut-toolbar">
@@ -933,6 +968,41 @@
                                 <span class="setting__hint">Ask before deleting all history data.</span>
                             </div>
                             <label class="switch"><input type="checkbox" data-dialog-pref="confirmClearHistory" aria-label="Ask before deleting all history data"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Install extension</span>
+                                <span class="setting__hint">Ask before installing an extension pack.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" data-dialog-pref="confirmInstallExtension" aria-label="Ask before installing an extension pack"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Update extension</span>
+                                <span class="setting__hint">Ask before replacing an installed extension pack with a new version.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" data-dialog-pref="confirmUpdateExtension" aria-label="Ask before replacing an installed extension pack with a new version"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Remove extension</span>
+                                <span class="setting__hint">Ask before removing an extension pack. When off, removal keeps saved extension data.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" data-dialog-pref="confirmRemoveExtension" aria-label="Ask before removing an extension pack"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Remove local connection</span>
+                                <span class="setting__hint">Ask before removing an approved local service connection.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" data-dialog-pref="confirmRemoveConnection" aria-label="Ask before removing an approved local service connection"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Start managed service</span>
+                                <span class="setting__hint">Ask before a surface starts a managed service it declares.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" data-dialog-pref="confirmStartManagedService" aria-label="Ask before a surface starts a managed service it declares"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
                         </div>
                     </section>
                     <section data-settings-panel="history" hidden>

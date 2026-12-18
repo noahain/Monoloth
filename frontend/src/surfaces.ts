@@ -8,6 +8,7 @@ export interface SurfaceTab {
   root?: string;
   agent?: string | null;
   shell?: string | null;
+  extensionId?: string;
   pinned?: boolean;
 }
 

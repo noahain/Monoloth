@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { installExtensionSurfaces } from './extension-surface';
+import { surfaces } from './surfaces';
 import {
   closeGroupNode,
   dropEmptyGroup,
@@ -143,6 +145,46 @@ describe('layout helpers', () => {
     const ids = payload.kind === 'group' ? payload.tabs.map((entry) => entry.id) : [];
 
     expect(ids).toEqual(['t1']);
+  });
+
+  it('serializes extension tabs with their extension id and title', () => {
+    installExtensionSurfaces();
+    const layout = group('g1', [{
+      id: 't1',
+      type: 'extension',
+      extensionId: 'demo.field-notes',
+      title: 'Field Notes',
+      pinned: true
+    }]);
+    const payload = serialize(layout);
+
+    expect(payload.kind === 'group' ? payload.tabs[0] : null).toMatchObject({
+      id: 't1',
+      type: 'extension',
+      extensionId: 'demo.field-notes',
+      title: 'Field Notes',
+      pinned: true
+    });
+  });
+
+  it('restores extension tabs even when the pack is no longer available', () => {
+    installExtensionSurfaces();
+    const restored = restore({
+      kind: 'group',
+      id: 'g1',
+      activeTab: 't1',
+      tabs: [{
+        id: 't1',
+        type: 'extension',
+        extensionId: 'demo.removed',
+        title: 'Old Notes',
+        pinned: true
+      }]
+    }, (entry) => ({ ...entry, pinned: true, surface: null }));
+    const tab = groups(restored)[0]?.tabs[0];
+
+    expect(tab).toMatchObject({ type: 'extension', extensionId: 'demo.removed', title: 'Old Notes' });
+    expect(surfaces.get('extension')?.title(tab ?? { id: 't1', type: 'extension' })).toBe('Old Notes');
   });
 
   it('reorders tabs within a group', () => {

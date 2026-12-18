@@ -101,7 +101,8 @@ export async function runMigration(savedTheme: unknown, api: MigrationApi): Prom
         skin: all.cta_button_style === 'glass' ? 'glass' : 'solid',
         color: 'graphite',
         custom: [],
-        motion: 'fluid'
+        motion: 'fluid',
+        extension: null
       };
 
   const entries: Record<string, unknown> = {};

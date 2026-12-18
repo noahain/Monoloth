@@ -1,6 +1,6 @@
 [package]
 name = "monoloth"
-version = "3.1.1"
+version = "3.2.0"
 description = "Desktop launcher for TUI coding agents"
 authors = ["Noahain"]
 license = "GPL-3.0-only"
@@ -35,10 +35,15 @@ dirs = "5"
 image = "0.25"
 parking_lot = "0.12"
 shlex = "1"
-tokio = { version = "1", features = ["sync", "macros", "rt"] }
+tokio = { version = "1", features = ["sync", "macros", "rt", "time"] }
 base64 = "0.22"
 shellexpand = "3"
+zip = { version = "2.2.2", default-features = false, features = ["deflate"] }
+percent-encoding = "2"
+reqwest = { version = "0.12.28", default-features = false, features = ["stream", "rustls-tls"] }
+futures-util = "0.3"
+rand = "0.8"
 
 [target.'cfg(windows)'.dependencies]
-winapi = { version = "0.3", features = ["fileapi", "minwinbase", "wingdi", "winnt", "winuser"] }
+winapi = { version = "0.3", features = ["basetsd", "fileapi", "minwinbase", "minwindef", "sspi", "subauth", "wincred", "windef", "wingdi", "winnt", "winuser"] }
 winreg = "0.55"

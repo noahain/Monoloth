@@ -31,7 +31,8 @@ describe('theme migration', () => {
       skin: 'solid',
       color: 'graphite',
       custom: [],
-      motion: 'fluid'
+      motion: 'fluid',
+      extension: null
     });
   });
 
@@ -61,7 +62,13 @@ describe('theme migration', () => {
     api.getProfiles = vi.fn(() => Promise.reject(new Error('no profiles'))) as never;
 
     const result = await runMigration(null, api);
-    expect(result.theme).toEqual({ skin: 'solid', color: 'graphite', custom: [], motion: 'fluid' });
+    expect(result.theme).toEqual({
+      skin: 'solid',
+      color: 'graphite',
+      custom: [],
+      motion: 'fluid',
+      extension: null
+    });
     expect(api.setConfig).toHaveBeenCalledWith('theme', result.theme);
   });
 

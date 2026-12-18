@@ -3,6 +3,8 @@ import { installBackground } from './background';
 import { closeContextMenu, createMenuFusion, installContextMenu } from './context-menu';
 import { installDiff } from './diff';
 import { installEditor } from './editor';
+import { installExtensionSurfaces } from './extension-surface';
+import { extensionThemes, initExtensions } from './extensions';
 import { installLiquidGlassDialogs } from './liquid-glass';
 import { installCardDrag, installNavDrag, installSegDrag, installSliderDrag, installSwitchDrag } from './motion';
 import { migrateTheme } from './migrate';
@@ -59,8 +61,11 @@ async function boot(): Promise<void> {
     readTheme(ready),
     ready ? window.monolithApi.get_config('sidebar_width') : Promise.resolve(null)
   ]);
+  await initExtensions();
   const migrated = await migrateTheme(saved);
-  installTheme().init(migrated);
+  const theme = installTheme();
+  theme.setExtensionThemes(extensionThemes());
+  theme.init(migrated);
   installContextMenu();
   installLiquidGlassDialogs();
   installSwitchDrag();
@@ -75,6 +80,7 @@ async function boot(): Promise<void> {
   installTerminal();
   installEditor();
   installDiff();
+  installExtensionSurfaces();
   await loadOverrides();
   shell.init(savedWidth);
 

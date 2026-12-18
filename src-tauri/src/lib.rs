@@ -1,7 +1,11 @@
 mod commands;
 mod config;
+mod credentials;
+mod extensions;
 mod history;
+mod managed;
 mod pty;
+mod services;
 
 use tauri::ipc::Channel;
 use tauri::Manager;
@@ -261,6 +265,9 @@ pub fn run() {
     let pty_manager = PtyManager::new();
 
     tauri::Builder::default()
+        .register_uri_scheme_protocol(commands::EXTENSION_SCHEME, |_ctx, request| {
+            commands::handle_extension_asset(request)
+        })
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
@@ -299,6 +306,8 @@ pub fn run() {
         .manage(history_manager)
         .manage(pty_manager)
         .manage(commands::TreeWatcher::new())
+        .manage(commands::LocalServiceState::default())
+        .manage(commands::ManagedState::default())
         .manage(CancelDownloadState::default())
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
@@ -342,6 +351,26 @@ pub fn run() {
             commands::import_font,
             commands::read_font_as_data_url,
             commands::remove_font,
+            commands::list_extensions,
+            commands::inspect_extension,
+            commands::install_extension,
+            commands::set_extension_enabled,
+            commands::remove_extension,
+            commands::get_extensions_folder,
+            commands::get_extension_storage,
+            commands::set_extension_storage,
+            commands::remove_extension_storage,
+            commands::list_local_services,
+            commands::approve_local_service,
+            commands::remove_local_service,
+            commands::local_service_request,
+            commands::open_local_service_stream,
+            commands::close_local_service_stream,
+            commands::list_managed_launchers,
+            commands::set_managed_launcher_executable,
+            commands::start_managed_service,
+            commands::list_managed_services,
+            commands::stop_managed_service,
             commands::allow_asset_file,
             commands::get_desktop_wallpaper,
             commands::get_profiles,

@@ -34,6 +34,100 @@ export interface PickFileResult {
   error?: string;
 }
 
+export interface ManagedServiceSpec {
+  id: string;
+  name: string;
+  command: string;
+  args?: string[];
+  env?: Record<string, string>;
+  auth?: 'none' | 'basic' | 'bearer';
+  username?: string;
+  readyPath: string;
+  timeoutMs?: number;
+}
+
+export interface ExtensionManifest {
+  id: string;
+  name: string;
+  version: string;
+  apiVersion: number;
+  type: 'theme' | 'surface' | '';
+  entry: string;
+  author?: string;
+  description?: string;
+  extends?: string;
+  icon?: string;
+  permissions: string[];
+  services?: ManagedServiceSpec[];
+}
+
+export interface ExtensionInfo extends ExtensionManifest {
+  enabled: boolean;
+  error?: string;
+  assetBase: string;
+}
+
+export interface LocalServiceConnection {
+  id: string;
+  extensionId: string;
+  label: string;
+  baseUrl: string;
+  authMode: 'none' | 'basic' | 'bearer';
+  username?: string;
+  sessionOnly: boolean;
+}
+
+export interface LocalServiceError {
+  code: string;
+  message: string;
+}
+
+export interface LocalServiceCallResponse {
+  ok: boolean;
+  status?: number;
+  headers?: Record<string, string>;
+  body?: string;
+  error?: LocalServiceError;
+}
+
+export interface LocalServiceStreamEvent {
+  streamId: string;
+  type: 'sse' | 'chunk' | 'error' | 'close';
+  event?: string;
+  id?: string;
+  data?: string;
+  error?: LocalServiceError;
+}
+
+export interface LocalServiceConnectionInput {
+  extensionId: string;
+  connectionId?: string | null;
+  label: string;
+  baseUrl: string;
+  authMode: 'none' | 'basic' | 'bearer';
+  username?: string | null;
+  password?: string | null;
+  token?: string | null;
+}
+
+export interface ManagedService {
+  id: string;
+  service: string;
+  extensionId: string;
+  label: string;
+  baseUrl: string;
+  port: number;
+  workspaceRoot?: string;
+}
+
+export interface ManagedLauncher {
+  extensionId: string;
+  extensionName: string;
+  service: string;
+  name: string;
+  executable: string;
+}
+
 export interface ProfileList {
   success: boolean;
   profiles: string[];
@@ -71,9 +165,18 @@ export interface TauriWindowApi {
   onResized?(handler: () => void): Promise<unknown>;
 }
 
+interface TauriChannel<T> {
+  onmessage: ((event: T) => void) | null;
+}
+
+interface TauriChannelCtor {
+  new (): TauriChannel<unknown>;
+}
+
 interface TauriCore {
   invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T>;
   convertFileSrc?(path: string, protocol?: string): string;
+  Channel?: TauriChannelCtor;
 }
 
 type TauriListen = (event: string, handler: (event: { payload: unknown }) => void) => Promise<unknown>;
@@ -163,6 +266,48 @@ export interface MonolithApi {
   get_background_config(): Promise<BackgroundConfig>;
   native_pick_directory(): Promise<PickDirectoryResult>;
   native_pick_file(filter?: string): Promise<PickFileResult>;
+  list_extensions(): Promise<ApiResult<{ items: ExtensionInfo[]; safeMode: boolean }>>;
+  inspect_extension(path: string): Promise<ApiResult<{ manifest: ExtensionManifest }>>;
+  install_extension(path: string, overwrite: boolean): Promise<ApiResult<{ extension: ExtensionInfo }>>;
+  set_extension_enabled(id: string, enabled: boolean): Promise<ApiResult>;
+  remove_extension(id: string, deleteData: boolean): Promise<ApiResult>;
+  get_extensions_folder(): Promise<ApiResult<{ path: string }>>;
+  get_extension_storage(id: string, key: string): Promise<ApiResult<{ value: unknown }>>;
+  set_extension_storage(id: string, key: string, value: unknown): Promise<ApiResult>;
+  remove_extension_storage(id: string, key: string): Promise<ApiResult>;
+  list_local_services(extensionId?: string): Promise<ApiResult<{ connections: LocalServiceConnection[] }>>;
+  approve_local_service(input: LocalServiceConnectionInput): Promise<ApiResult<{ connection: LocalServiceConnection }>>;
+  remove_local_service(extensionId: string, connectionId: string): Promise<ApiResult>;
+  local_service_request(args: {
+    extensionId: string;
+    connectionId: string;
+    method: string;
+    path: string;
+    headers?: Record<string, string>;
+    body?: string;
+  }): Promise<LocalServiceCallResponse>;
+  open_local_service_stream(args: {
+    extensionId: string;
+    connectionId: string;
+    streamId: string;
+    path: string;
+    headers?: Record<string, string>;
+    onEvent: (event: LocalServiceStreamEvent) => void;
+  }): Promise<LocalServiceCallResponse>;
+  close_local_service_stream(extensionId: string, streamId: string): Promise<ApiResult>;
+  list_managed_services(extensionId?: string): Promise<ApiResult<{ services: ManagedService[] }>>;
+  start_managed_service(input: {
+    extensionId: string;
+    service: string;
+    workspaceRoot?: string | null;
+  }): Promise<ApiResult<{ connection: LocalServiceConnection }>>;
+  stop_managed_service(id: string): Promise<ApiResult>;
+  list_managed_launchers(extensionId?: string): Promise<ApiResult<{ launchers: ManagedLauncher[] }>>;
+  set_managed_launcher_executable(
+    extensionId: string,
+    service: string,
+    executable: string
+  ): Promise<ApiResult<{ executable: string }>>;
   backup_config(): Promise<ApiResult>;
   get_profiles(): Promise<ProfileList>;
   get_all_config_for_profile(profile: string): Promise<ConfigMap>;
@@ -194,6 +339,8 @@ function getCore(): TauriCore | null {
   if (internals?.invoke) return { invoke: internals.invoke };
   return null;
 }
+
+const serviceStreamChannels = new Map<string, TauriChannel<LocalServiceStreamEvent>>();
 
 function invoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const core = getCore();
@@ -495,6 +642,172 @@ const api: MonolithApi = {
     return invoke<string | null>('pick_file', { filter: filter ?? null })
       .then((path) => ({ success: Boolean(path), path: path ?? '' }))
       .catch((error: unknown) => ({ success: false, path: '', error: String(error) }));
+  },
+
+  list_extensions() {
+    return callApi('list_extensions', {}, (value) => {
+      const data = value as { items?: ExtensionInfo[]; safeMode?: boolean };
+      return {
+        items: Array.isArray(data?.items) ? data.items : [],
+        safeMode: data?.safeMode === true
+      };
+    });
+  },
+
+  inspect_extension(path) {
+    return callApi('inspect_extension', { path }, (value) => ({
+      manifest: value as ExtensionManifest
+    }));
+  },
+
+  install_extension(path, overwrite) {
+    return callApi('install_extension', { path, overwrite }, (value) => ({
+      extension: value as ExtensionInfo
+    }));
+  },
+
+  set_extension_enabled(id, enabled) {
+    return callApi('set_extension_enabled', { id, enabled });
+  },
+
+  remove_extension(id, deleteData) {
+    return callApi('remove_extension', { id, deleteData });
+  },
+
+  get_extensions_folder() {
+    return callApi('get_extensions_folder', {}, (value) => ({
+      path: typeof value === 'string' ? value : ''
+    }));
+  },
+
+  get_extension_storage(id, key) {
+    return callApi('get_extension_storage', { id, key }, (value) => ({
+      value: value ?? null
+    }));
+  },
+
+  set_extension_storage(id, key, value) {
+    return callApi('set_extension_storage', { id, key, value });
+  },
+
+  remove_extension_storage(id, key) {
+    return callApi('remove_extension_storage', { id, key });
+  },
+
+  list_local_services(extensionId) {
+    return callApi('list_local_services', { extensionId: extensionId ?? null }, (value) => ({
+      connections: Array.isArray(value) ? value as LocalServiceConnection[] : []
+    }));
+  },
+
+  approve_local_service(input) {
+    return callApi('approve_local_service', {
+      extensionId: input.extensionId,
+      connectionId: input.connectionId ?? null,
+      label: input.label,
+      baseUrl: input.baseUrl,
+      authMode: input.authMode,
+      username: input.username ?? null,
+      password: input.password ?? null,
+      token: input.token ?? null
+    }, (value) => ({
+      connection: value as LocalServiceConnection
+    }));
+  },
+
+  remove_local_service(extensionId, connectionId) {
+    return callApi('remove_local_service', { extensionId, connectionId });
+  },
+
+  async local_service_request(args) {
+    try {
+      const result = await invoke<LocalServiceCallResponse>('local_service_request', {
+        extensionId: args.extensionId,
+        connectionId: args.connectionId,
+        method: args.method,
+        path: args.path,
+        headers: args.headers ?? null,
+        body: args.body ?? null
+      });
+      if (!result || typeof result.ok !== 'boolean') {
+        return { ok: false, error: { code: 'upstream_error', message: 'The local service bridge returned an invalid response.' } };
+      }
+      return result;
+    } catch {
+      return { ok: false, error: { code: 'upstream_error', message: 'The local service bridge is unavailable.' } };
+    }
+  },
+
+  async open_local_service_stream(args) {
+    const core = getCore();
+    if (!core?.Channel) {
+      return { ok: false, error: { code: 'stream_unavailable', message: 'Local service streaming is not available.' } };
+    }
+    const channel = new core.Channel() as TauriChannel<LocalServiceStreamEvent>;
+    channel.onmessage = (event: LocalServiceStreamEvent) => {
+      if (!event || typeof event !== 'object') return;
+      if (event.type === 'close') serviceStreamChannels.delete(event.streamId);
+      args.onEvent(event);
+    };
+    serviceStreamChannels.set(args.streamId, channel);
+    let keep = false;
+    try {
+      const result = await invoke<LocalServiceCallResponse>('open_local_service_stream', {
+        extensionId: args.extensionId,
+        connectionId: args.connectionId,
+        streamId: args.streamId,
+        path: args.path,
+        headers: args.headers ?? null,
+        onEvent: channel
+      });
+      if (!result || typeof result.ok !== 'boolean') {
+        return { ok: false, error: { code: 'stream_unavailable', message: 'The local service bridge returned an invalid stream response.' } };
+      }
+      keep = result.ok;
+      return result;
+    } catch {
+      return { ok: false, error: { code: 'stream_unavailable', message: 'The local service streaming bridge is unavailable.' } };
+    } finally {
+      if (!keep) serviceStreamChannels.delete(args.streamId);
+    }
+  },
+
+  async close_local_service_stream(extensionId, streamId) {
+    const result = await callApi('close_local_service_stream', { extensionId, streamId });
+    if (result.success) serviceStreamChannels.delete(streamId);
+    return result;
+  },
+
+  list_managed_services(extensionId) {
+    return callApi('list_managed_services', { extensionId: extensionId ?? null }, (value) => ({
+      services: Array.isArray(value) ? value as ManagedService[] : []
+    }));
+  },
+
+  start_managed_service(input) {
+    return callApi('start_managed_service', {
+      extensionId: input.extensionId,
+      service: input.service,
+      workspaceRoot: input.workspaceRoot ?? null
+    }, (value) => ({
+      connection: value as LocalServiceConnection
+    }));
+  },
+
+  stop_managed_service(id) {
+    return callApi('stop_managed_service', { id });
+  },
+
+  list_managed_launchers(extensionId) {
+    return callApi('list_managed_launchers', { extensionId: extensionId ?? null }, (value) => ({
+      launchers: Array.isArray(value) ? value as ManagedLauncher[] : []
+    }));
+  },
+
+  set_managed_launcher_executable(extensionId, service, executable) {
+    return callApi('set_managed_launcher_executable', { extensionId, service, executable }, (value) => ({
+      executable: typeof value === 'string' ? value : executable
+    }));
   },
 
   backup_config() {

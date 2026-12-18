@@ -145,9 +145,11 @@ test('morphs the tooltip through the shared menu fusion engine', async () => {
     const calls = [];
     const fusions = [];
     let openAtCall = false;
+    let transitionAtCall = '';
     context.window.MonolothMenuFusion = (options) => {
         calls.push(options);
         openAtCall = options.menu.classList.contains('is-open');
+        transitionAtCall = options.menu.style.transition;
         const fusion = {
             closed: false,
             cleaned: false,
@@ -166,6 +168,7 @@ test('morphs the tooltip through the shared menu fusion engine', async () => {
 
     assert.equal(calls.length, 1, 'tooltip should call the shared fusion engine');
     assert.equal(openAtCall, true, 'tooltip should be in its final layout transform before measurement');
+    assert.equal(transitionAtCall, 'none', 'tooltip transition must be disabled before measuring its layout');
     const tip = document.body.children.find((el) => el.className === 'tip');
     assert.ok(tip, 'tooltip element should be appended');
     assert.equal(calls[0].menu, tip);

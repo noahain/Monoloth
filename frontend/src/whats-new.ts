@@ -13,6 +13,33 @@ export interface WhatsNewRelease {
 }
 
 const RELEASES: Record<string, WhatsNewItem[]> = {
+  '3.2.0': [
+    {
+      icon: 'i-extensions',
+      title: 'Extensions, built in',
+      body: 'Settings → Extensions now installs theme and surface packs from a local .zip file or folder. Enable, update, remove, or open the folder from one place, with clear labels for what each surface can access.'
+    },
+    {
+      icon: 'i-panel',
+      title: 'Themes beside your skins',
+      body: 'Theme packs add new looks beside the built-in skins in Appearance. Pick one like any other skin.'
+    },
+    {
+      icon: 'i-split',
+      title: 'Surfaces as new tabs',
+      body: 'Surface packs add new tab types to the New Tab menu. They keep their own icon, restore with your layout, match your active theme, and save their own data.'
+    },
+    {
+      icon: 'i-globe',
+      title: 'Connect local tools',
+      body: 'With your approval, surfaces can connect to local tools and services. Monoloth handles the address and keeps passwords and tokens out of the pack.'
+    },
+    {
+      icon: 'i-terminal',
+      title: 'Launch managed services',
+      body: 'Some surfaces can ask Monoloth to start a local service such as OpenCode. Confirm the launch, choose the executable in Settings → Extensions, and stop it whenever you like.'
+    }
+  ],
   '3.1.1': [
     {
       icon: 'i-eye',

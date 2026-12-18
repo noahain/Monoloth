@@ -1,6 +1,8 @@
 import { agentPickerChoices, defaultAgentKey, setDefaultAgent, BUILTIN_AGENTS } from './agents';
 import { refreshBackground } from './background';
 import { isDialogSuppressed, showConfirm } from './dialog';
+import { extensionItems, extensionThemeHint, skinDisplayName } from './extensions';
+import { initExtensionsUi, refreshExtensionsPanel } from './extensions-ui';
 import {
   GRADIENT_MAX_COLORS,
   GRADIENT_MIN_COLORS,
@@ -180,15 +182,18 @@ function syncAnimationSetting(): void {
 }
 
 function syncSkinSelection(): void {
-  const current = requireTheme().getState().skin;
+  const state = requireTheme().getState();
   document.querySelectorAll<HTMLElement>('#skin-list .skin-option').forEach((button) => {
-    button.setAttribute('aria-pressed', String(button.dataset.skin === current));
+    const selected = button.dataset.extensionTheme
+      ? state.extension === button.dataset.extensionTheme
+      : !state.extension && button.dataset.skin === state.skin;
+    button.setAttribute('aria-pressed', String(selected));
   });
 }
 
 function renderSkins(): void {
   const list = requireElement<HTMLElement>('#skin-list');
-  const current = requireTheme().getState().skin;
+  const state = requireTheme().getState();
   list.textContent = '';
 
   for (const skin of requireTheme().getSkins()) {
@@ -196,7 +201,7 @@ function renderSkins(): void {
     button.type = 'button';
     button.className = 'skin-option';
     button.dataset.skin = skin.id;
-    button.setAttribute('aria-pressed', String(current === skin.id));
+    button.setAttribute('aria-pressed', String(!state.extension && state.skin === skin.id));
 
     const swatch = document.createElement('span');
     swatch.className = 'skin-option__swatch';
@@ -226,6 +231,42 @@ function renderSkins(): void {
     });
     list.appendChild(button);
   }
+
+  for (const info of extensionItems().filter((item) => item.type === 'theme' && item.enabled && !item.error)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'skin-option';
+    button.dataset.extensionTheme = info.id;
+    button.setAttribute('aria-pressed', String(state.extension === info.id));
+
+    const swatch = document.createElement('span');
+    swatch.className = 'skin-option__swatch skin-option__swatch--extension';
+    if (skinPreviewPaint) swatch.style.setProperty('--skin-preview-bg', skinPreviewPaint);
+
+    const text = document.createElement('span');
+    text.className = 'skin-option__text';
+    const name = document.createElement('span');
+    name.className = 'skin-option__name';
+    name.textContent = info.name;
+    const hint = document.createElement('span');
+    hint.className = 'skin-option__hint';
+    hint.textContent = `Theme · ${extensionThemeHint(info)} · ${skinDisplayName(info.extends)}`;
+    text.append(name, hint);
+
+    const check = svgIcon('i-check', 'i i--sm skin-option__check');
+    const head = document.createElement('span');
+    head.className = 'skin-option__head';
+    head.append(text, check);
+
+    button.append(swatch, head);
+    button.addEventListener('click', () => {
+      if (!requireTheme().setExtensionTheme(info.id)) return;
+      syncSkinSelection();
+      syncCardIndicator(list);
+    });
+    list.appendChild(button);
+  }
+
   syncCardIndicator(list, true);
 }
 
@@ -2202,6 +2243,7 @@ function showTab(tab: string): void {
   }
   if (tab === 'about') void loadAbout();
   if (tab === 'dialogs') syncDialogPrefs();
+  if (tab === 'extensions') void refreshExtensionsPanel();
 
   if (wasOpen && previous !== tab) {
     const panel = document.querySelector<HTMLElement>(`[data-settings-panel="${tab}"]`);
@@ -2293,6 +2335,11 @@ function init(): void {
     button.addEventListener('click', () => close());
   });
 
+  window.addEventListener('monolith:extensionschange', () => {
+    if (dialog?.open) renderSkins();
+  });
+
+  initExtensionsUi();
   createFontPicker(requireElement<HTMLButtonElement>('#app-font-picker'), 'app');
   createFontPicker(requireElement<HTMLButtonElement>('#agent-font-picker'), 'agent');
   createFontPicker(requireElement<HTMLButtonElement>('#terminal-font-picker'), 'terminal');

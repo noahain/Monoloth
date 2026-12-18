@@ -10,6 +10,14 @@ export interface Skin {
   hint: string;
 }
 
+export interface ExtensionTheme {
+  id: string;
+  name: string;
+  hint: string;
+  base: SkinId;
+  stylesheetUrl: string;
+}
+
 export type ColorKey =
   | 'ink'
   | 'canvas'
@@ -45,6 +53,7 @@ export interface ThemeState {
   color: string;
   custom: CustomColorSet[];
   motion: MotionId;
+  extension: string | null;
 }
 
 export interface ThemeSaveResult {
@@ -64,24 +73,52 @@ export interface ThemeStyle {
   textContent: string | null;
 }
 
+export interface SurfaceTheme {
+  palette: ColorValues;
+  variables: Record<string, string>;
+  skin: SkinId;
+  motion: MotionId;
+}
+
+export interface CssDeclarationLike {
+  length: number;
+  item(index: number): string;
+}
+
+export interface CssRuleLike {
+  cssText?: string;
+  style?: CssDeclarationLike | null;
+  cssRules?: ArrayLike<CssRuleLike> | null;
+  name?: string;
+}
+
+export interface CssStyleSheetLike {
+  readonly cssRules?: ArrayLike<CssRuleLike> | null;
+}
+
 export interface ThemeHost {
   root: { dataset: DOMStringMap };
   head: { appendChild(node: ThemeStyle): void };
   createStyle(): ThemeStyle;
   getComputedStyle(): { getPropertyValue(name: string): string };
+  readCssVariables(): Record<string, string>;
   dispatch(type: string, detail: unknown): void;
   persist(state: ThemeState): void;
+  setExtensionStylesheet(theme: ExtensionTheme | null): void;
 }
 
 export interface ThemeApi {
   init(raw: unknown): void;
   getSkins(): Skin[];
+  setExtensionTheme(id: string): boolean;
+  setExtensionThemes(themes: ExtensionTheme[]): void;
   getColorSets(): ColorSetSummary[];
   getState(): ThemeState;
   setSkin(id: string): boolean;
   setColor(id: string): boolean;
   setMotion(id: string): boolean;
   readCurrentColors(): ColorValues;
+  readSurfaceTheme(): SurfaceTheme;
   previewColors(colors: unknown): boolean;
   cancelPreview(): void;
   saveColorSet(definition?: ColorSetDefinition): ThemeSaveResult;
@@ -195,6 +232,13 @@ const FALLBACK_COLORS: ColorValues = {
   blue: '#7e93ad'
 };
 
+export const FALLBACK_SURFACE_THEME: SurfaceTheme = {
+  palette: { ...FALLBACK_COLORS },
+  variables: {},
+  skin: 'solid',
+  motion: 'fluid'
+};
+
 export function normalizeHex(value: unknown): string | null {
   if (!value) return null;
   const text = String(value).trim();
@@ -290,8 +334,72 @@ function ruleFor(id: string, colors: ColorValues): string {
   return `[data-colors="${id}"]{${declarations.join(';')}}`;
 }
 
+const MAX_SURFACE_VARIABLES = 512;
+const MAX_SURFACE_VARIABLE_CHARS = 8192;
+const CSS_VARIABLE_NAME = /^--[A-Za-z0-9-]+$/;
+
+export function collectRootCssVariables(
+  sheets: ArrayLike<CssStyleSheetLike>,
+  inlineStyle: CssDeclarationLike | null | undefined,
+  computed: { getPropertyValue(name: string): string }
+): Record<string, string> {
+  const names = new Set<string>();
+  const addStyle = (style: CssDeclarationLike | null | undefined): void => {
+    if (!style) return;
+    for (let index = 0; index < style.length; index += 1) {
+      const name = style.item(index);
+      if (CSS_VARIABLE_NAME.test(name)) names.add(name);
+    }
+  };
+  const visitRules = (rules: ArrayLike<CssRuleLike>): void => {
+    for (let index = 0; index < rules.length; index += 1) {
+      const rule = rules[index];
+      if (!rule) continue;
+      addStyle(rule.style);
+      if (typeof rule.name === 'string' && CSS_VARIABLE_NAME.test(rule.name)) names.add(rule.name);
+      if (!rule.cssRules) continue;
+      try {
+        visitRules(rule.cssRules);
+      } catch {
+        continue;
+      }
+    }
+  };
+  for (let index = 0; index < sheets.length; index += 1) {
+    const sheet = sheets[index];
+    if (!sheet) continue;
+    try {
+      const rules = sheet.cssRules;
+      if (rules) visitRules(rules);
+    } catch {
+      continue;
+    }
+  }
+  addStyle(inlineStyle);
+  const variables: Record<string, string> = {};
+  let count = 0;
+  for (const name of Array.from(names).sort()) {
+    if (count >= MAX_SURFACE_VARIABLES) break;
+    const value = computed.getPropertyValue(name).trim();
+    if (!value || value.length > MAX_SURFACE_VARIABLE_CHARS) continue;
+    variables[name] = value;
+    count += 1;
+  }
+  return variables;
+}
+
+function themeEventDetail(state: ThemeState): Record<string, unknown> {
+  return {
+    skin: state.skin,
+    color: state.color,
+    motion: state.motion,
+    extension: state.extension
+  };
+}
+
 export function createTheme(host: ThemeHost): ThemeApi {
-  let state: ThemeState = { skin: 'solid', color: 'graphite', custom: [], motion: 'fluid' };
+  let state: ThemeState = { skin: 'solid', color: 'graphite', custom: [], motion: 'fluid', extension: null };
+  let extensionThemes: ExtensionTheme[] = [];
   let customStyle: ThemeStyle | null = null;
   let draftStyle: ThemeStyle | null = null;
 
@@ -354,14 +462,34 @@ export function createTheme(host: ThemeHost): ThemeApi {
     customStyle.textContent = state.custom.map((set) => ruleFor(set.id, set.colors)).join('\n');
   }
 
+  function findExtensionTheme(id: string | null): ExtensionTheme | null {
+    if (!id) return null;
+    return extensionThemes.find((theme) => theme.id === id) ?? null;
+  }
+
   function apply(): void {
     host.root.dataset.skin = state.skin;
     host.root.dataset.colors = state.color;
     host.root.dataset.motion = state.motion;
+    const active = findExtensionTheme(state.extension);
+    if (!active) state.extension = null;
+    if (active) {
+      host.root.dataset.extensionTheme = active.id;
+      host.setExtensionStylesheet(active);
+    } else {
+      delete host.root.dataset.extensionTheme;
+      host.setExtensionStylesheet(null);
+    }
   }
 
   function emit(): void {
-    host.dispatch('monolith:themechange', { skin: state.skin, color: state.color, motion: state.motion });
+    host.dispatch('monolith:themechange', themeEventDetail(state));
+  }
+
+  function commit(): void {
+    apply();
+    persist();
+    emit();
   }
 
   function persist(): void {
@@ -369,7 +497,8 @@ export function createTheme(host: ThemeHost): ThemeApi {
       skin: state.skin,
       color: state.color,
       custom: state.custom.slice(),
-      motion: state.motion
+      motion: state.motion,
+      extension: state.extension
     });
   }
 
@@ -391,6 +520,14 @@ export function createTheme(host: ThemeHost): ThemeApi {
 
     if (typeof record.skin === 'string' && SKINS.some((skin) => skin.id === record.skin)) {
       state.skin = record.skin as SkinId;
+    }
+
+    if (typeof record.extension === 'string') {
+      const theme = findExtensionTheme(record.extension);
+      if (theme) {
+        state.extension = theme.id;
+        state.skin = theme.base;
+      }
     }
 
     if (record.motion === 'legacy' || record.motion === 'fluid') {
@@ -426,24 +563,57 @@ export function createTheme(host: ThemeHost): ThemeApi {
     return colors;
   }
 
+  function readSurfaceTheme(): SurfaceTheme {
+    return {
+      palette: readCurrentColors(),
+      variables: host.readCssVariables(),
+      skin: state.skin,
+      motion: state.motion
+    };
+  }
+
   function setSkin(id: string): boolean {
     const skin = SKINS.find((entry) => entry.id === id);
     if (!skin) return false;
 
     state.skin = skin.id;
-    apply();
-    persist();
-    emit();
+    state.extension = null;
+    commit();
     return true;
+  }
+
+  function setExtensionTheme(id: string): boolean {
+    const theme = findExtensionTheme(id);
+    if (!theme) return false;
+
+    state.extension = theme.id;
+    state.skin = theme.base;
+    commit();
+    return true;
+  }
+
+  function setExtensionThemes(themes: ExtensionTheme[]): void {
+    extensionThemes = themes.map((theme) => ({ ...theme }));
+    const previousExtension = state.extension;
+    const previousSkin = state.skin;
+    const active = findExtensionTheme(state.extension);
+    if (active) {
+      state.skin = active.base;
+    } else {
+      state.extension = null;
+    }
+    apply();
+    if (previousExtension !== state.extension || previousSkin !== state.skin) {
+      persist();
+      emit();
+    }
   }
 
   function setColor(id: string): boolean {
     if (!findSet(id)) return false;
 
     state.color = id;
-    apply();
-    persist();
-    emit();
+    commit();
     return true;
   }
 
@@ -451,9 +621,7 @@ export function createTheme(host: ThemeHost): ThemeApi {
     if (id !== 'legacy' && id !== 'fluid') return false;
 
     state.motion = id;
-    apply();
-    persist();
-    emit();
+    commit();
     return true;
   }
 
@@ -497,9 +665,7 @@ export function createTheme(host: ThemeHost): ThemeApi {
     if (draftStyle) draftStyle.textContent = '';
     state.color = set.id;
     buildCustomCss();
-    apply();
-    persist();
-    emit();
+    commit();
     return { ok: true, set };
   }
 
@@ -512,9 +678,7 @@ export function createTheme(host: ThemeHost): ThemeApi {
 
     if (draftStyle) draftStyle.textContent = '';
     buildCustomCss();
-    apply();
-    persist();
-    emit();
+    commit();
     return true;
   }
 
@@ -549,12 +713,13 @@ export function createTheme(host: ThemeHost): ThemeApi {
       skin: state.skin,
       color: state.color,
       custom: state.custom.slice(),
-      motion: state.motion
+      motion: state.motion,
+      extension: state.extension
     };
   }
 
   function init(raw: unknown): void {
-    state = { skin: 'solid', color: 'graphite', custom: [], motion: 'fluid' };
+    state = { skin: 'solid', color: 'graphite', custom: [], motion: 'fluid', extension: null };
     applySaved(raw);
     buildCustomCss();
     if (draftStyle) draftStyle.textContent = '';
@@ -564,12 +729,15 @@ export function createTheme(host: ThemeHost): ThemeApi {
   return {
     init,
     getSkins,
+    setExtensionTheme,
+    setExtensionThemes,
     getColorSets,
     getState,
     setSkin,
     setColor,
     setMotion,
     readCurrentColors,
+    readSurfaceTheme,
     previewColors,
     cancelPreview,
     saveColorSet,
@@ -602,6 +770,13 @@ export function installTheme(): ThemeApi {
     getComputedStyle(): { getPropertyValue(name: string): string } {
       return window.getComputedStyle(document.documentElement);
     },
+    readCssVariables(): Record<string, string> {
+      return collectRootCssVariables(
+        document.styleSheets,
+        document.documentElement.style,
+        window.getComputedStyle(document.documentElement)
+      );
+    },
     dispatch(type: string, detail: unknown): void {
       window.dispatchEvent(new CustomEvent(type, { detail }));
     },
@@ -612,6 +787,26 @@ export function installTheme(): ThemeApi {
         timer = null;
         write(state);
       }, 250);
+    },
+    setExtensionStylesheet(theme: ExtensionTheme | null): void {
+      const existing = document.getElementById('monolith-extension-theme') as HTMLLinkElement | null;
+      if (!theme) {
+        existing?.remove();
+        return;
+      }
+      if (existing && existing.dataset.url === theme.stylesheetUrl) return;
+      existing?.remove();
+      const link = document.createElement('link');
+      link.id = 'monolith-extension-theme';
+      link.rel = 'stylesheet';
+      link.href = theme.stylesheetUrl;
+      link.dataset.url = theme.stylesheetUrl;
+      link.addEventListener('load', () => {
+        window.dispatchEvent(new CustomEvent('monolith:themechange', {
+          detail: themeEventDetail(api.getState())
+        }));
+      });
+      document.head.appendChild(link);
     }
   };
 

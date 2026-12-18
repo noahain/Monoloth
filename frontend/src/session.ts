@@ -66,12 +66,24 @@ function sanitizeTab(raw: unknown, knownTypes: Set<string>): SerializedTab | nul
   if (type === 'diff' || type === 'browser') return null;
   if (!knownTypes.has(type)) return null;
   if (type === 'file' && typeof record.path !== 'string') return null;
+  if (type === 'extension') {
+    if (typeof record.extensionId !== 'string' || !record.extensionId || record.extensionId.length > 64) {
+      return null;
+    }
+  }
 
   const tab: SerializedTab = { id, type, pinned: true };
   if (typeof record.agent === 'string') tab.agent = record.agent;
   if (typeof record.cwd === 'string') tab.cwd = record.cwd;
   if (typeof record.path === 'string') tab.path = record.path;
   if (typeof record.root === 'string') tab.root = record.root;
+  if (type === 'extension' && typeof record.extensionId === 'string') {
+    tab.extensionId = record.extensionId;
+    if (typeof record.title === 'string') {
+      const title = record.title.trim();
+      if (title) tab.title = title.slice(0, 80);
+    }
+  }
   return tab;
 }
 

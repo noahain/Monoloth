@@ -49,6 +49,43 @@ describe('session schema', () => {
     expect(tabs[0]?.pinned).toBe(true);
   });
 
+  it('keeps extension tabs with their extension id and clamps the title', () => {
+    const session = sanitizeSession({
+      v: 1,
+      activeWorkspace: 'w1',
+      workspaces: [{
+        id: 'w1',
+        root: 'C:\\repo',
+        activeGroup: 'g1',
+        layout: {
+          kind: 'group',
+          id: 'g1',
+          activeTab: 't1',
+          tabs: [
+            {
+              id: 't1',
+              type: 'extension',
+              extensionId: 'demo.field-notes',
+              title: 'x'.repeat(120),
+              pinned: true
+            },
+            { id: 't2', type: 'extension', title: 'Missing id', pinned: true }
+          ]
+        }
+      }]
+    }, new Set([...known, 'extension']));
+    const layout = session?.workspaces[0]?.layout;
+    const tabs = layout?.kind === 'group' ? layout.tabs : [];
+
+    expect(tabs).toEqual([{
+      id: 't1',
+      type: 'extension',
+      extensionId: 'demo.field-notes',
+      title: 'x'.repeat(80),
+      pinned: true
+    }]);
+  });
+
   it('collapses a one-child split and normalizes sizes', () => {
     const session = sanitizeSession({
       v: 1,

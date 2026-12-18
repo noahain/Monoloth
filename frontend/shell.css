@@ -124,6 +124,28 @@
     border-top: 1px solid var(--line-faint);
 }
 
+.ws-menu__heading {
+    padding: 4px var(--space-sm) 2px;
+    color: var(--fg-faint);
+    font-family: var(--font-mono);
+    font-size: var(--fs-2xs);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.new-menu__surfaces {
+    margin-top: var(--space-xs);
+    border-top: 1px solid var(--line-faint);
+}
+
+.ws-menu__extension-icon {
+    width: var(--icon-sm);
+    height: var(--icon-sm);
+    flex: 0 0 auto;
+    border-radius: 3px;
+    object-fit: contain;
+}
+
 .ws-menu__item {
     display: flex;
     align-items: center;
