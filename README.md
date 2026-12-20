@@ -68,13 +68,6 @@ Grab a prebuilt binary from the [latest release](https://github.com/noahain/Mono
 
 Ignore `.sig`, `.app.tar.gz`, and `.app.tar.gz.sig` files. The auto-updater uses those, and you don't need them for a manual download.
 
-| Platform | Downloads | Notes |
-| -------- | --------- | ----- |
-| Windows | `_x64-setup.exe`, `_x64_en-US.msi`, `_x64_portable.exe` | MSI or NSIS for install; portable is a single file |
-| macOS (Apple Silicon) | `_aarch64.dmg`, `_aarch64_portable.app.zip` | DMG is the standard installer |
-| macOS (Intel) | `_x64.dmg`, `_x64_portable.app.zip` | DMG is the standard installer |
-| Linux | `_amd64.AppImage`, `_amd64.deb`, `.x86_64.rpm` | AppImage is portable; deb/rpm for package managers |
-
 The app updates itself after that: it checks the release feed, verifies the minisign signature, and installs the new version on your confirmation.
 
 ### Build & Run
@@ -166,114 +159,7 @@ The frontend is a TypeScript application built by Vite. `frontend/src/app.ts` is
 
 ### Project Structure
 
-<details>
-<summary><b>View Directory Layout</b></summary>
-
-```
-Monoloth/
-├── package.json                # npm scripts and the Vite/Vitest toolchain
-├── vite.config.ts              # Vite root, build, and classic-asset copy
-├── tsconfig.json               # Strict TypeScript config
-├── src-tauri/                  # Rust backend
-│   ├── src/
-│   │   ├── main.rs             # Entry point
-│   │   ├── lib.rs              # Tauri setup, window events, update commands
-│   │   ├── commands/           # IPC command handlers
-│   │   │   ├── app_icons.rs    # App icon import, removal, and application
-│   │   │   ├── clipboard.rs    # Clipboard reads for paste
-│   │   │   ├── config.rs       # Configuration store and background settings
-│   │   │   ├── extensions.rs   # Extension packs, storage, and asset protocol
-│   │   │   ├── fonts.rs        # Custom font import, removal, and data URLs
-│   │   │   ├── fs.rs           # File system operations and previews
-│   │   │   ├── git.rs          # Git command execution
-│   │   │   ├── history.rs      # Session history queries
-│   │   │   ├── image.rs        # Image reading and brightness analysis
-│   │   │   ├── managed.rs      # Managed service launcher commands
-│   │   │   ├── browser.rs      # Browser child webview commands
-│   │   │   ├── mcp.rs          # MCP settings and listener commands
-│   │   │   ├── native_context.rs # Native context sync command
-│   │   │   ├── tasks.rs        # Tasks board commands
-│   │   │   ├── mod.rs          # Shared path/shell utilities
-│   │   │   ├── profile.rs      # Profile storage for the v2 migration
-│   │   │   ├── services.rs     # Local service connections and streams
-│   │   │   ├── shell.rs        # Background and external terminal execution
-│   │   │   ├── terminal.rs     # PTY session management and command resolution
-│   │   │   ├── version.rs      # Version and Windows PTY info
-│   │   │   ├── watcher.rs      # Sidebar file watcher
-│   │   │   └── window.rs       # Window controls
-│   │   ├── config.rs           # AppConfig, the config store
-│   │   ├── credentials.rs      # Session and OS credential store helpers
-│   │   ├── extensions.rs       # Pack validation, asset paths, storage, CSS checks
-│   │   ├── history.rs          # HistoryManager, session tracking
-│   │   ├── managed.rs          # ManagedState, launcher lifecycle
-│   │   ├── browser.rs          # Browser session state, page tools, profile data
-│   │   ├── events.rs           # Shared backend event names
-│   │   ├── mcp.rs              # MCP listener, protocol, and status
-│   │   ├── mcp_bridge.rs       # Stdio bridge for `Monoloth.exe mcp`
-│   │   ├── mcp_tools.rs        # MCP tool schemas, permissions, handlers
-│   │   ├── native_context.rs   # Native focus and workspace snapshots
-│   │   ├── tasks.rs            # Tasks board storage and mutations
-│   │   ├── terminal_output.rs  # Bounded terminal output buffers
-│   │   ├── pty.rs              # PtyManager, PTY lifecycle
-│   │   └── services.rs         # LocalServiceState, loopback proxy, streams
-│   ├── Cargo.toml
-│   └── tauri.conf.json
-├── frontend/
-│   ├── index.html              # HTML shell and dialogs
-│   ├── src/                    # TypeScript application modules
-│   │   ├── app.ts              # Boot chain and keydown owner
-│   │   ├── workspace.ts        # Workspace lifecycle and session
-│   │   ├── groups.ts           # Split tree, tab strips, and drag
-│   │   ├── surfaces.ts         # Surface registry
-│   │   ├── extension-bridge.ts # Bridge protocol and permission checks
-│   │   ├── extension-services.ts # Connection dialogs and managed service UI
-│   │   ├── extension-surface.ts # Sandboxed surface runtime and bridge host
-│   │   ├── extensions.ts       # Extension state, themes, and surface metadata
-│   │   ├── extensions-ui.ts    # Settings → Extensions panel
-│   │   ├── browser.ts          # Browser tab surface and toolbar
-│   │   ├── browser-url.ts      # Browser URL helpers and width presets
-│   │   ├── events.ts           # Shared frontend event names
-│   │   ├── mcp-settings.ts     # Settings → MCP panel
-│   │   ├── mcp-snippet.ts      # Agent MCP config snippets
-│   │   ├── native-context.ts   # Frontend native context sync
-│   │   ├── overlay-lock.ts     # Native browser view overlay lock
-│   │   ├── tasks-state.ts      # Tasks board state helpers
-│   │   ├── tasks.ts            # Tasks tab surface
-│   │   ├── surface-icon.ts     # Inline SVG surface tab icons
-│   │   ├── sidebar.ts          # Files/Git views and workspace menu
-│   │   ├── settings.ts         # Settings dialog
-│   │   ├── theme.ts            # Skins, colour sets, and extension themes
-│   │   ├── fonts.ts            # Font settings and custom FontFace loading
-│   │   ├── font-picker.ts      # Searchable font dropdown
-│   │   ├── app-icon.ts         # App icon presets and custom icon picker
-│   │   ├── app-icons/          # Bundled PNG app icon presets
-│   │   ├── whats-new.ts        # Release highlights popup
-│   │   ├── warmup.ts           # Hidden animation warm-up after launch
-│   │   ├── terminal.ts         # PTY surfaces
-│   │   ├── context-menu.ts     # Shared right-click menu system
-│   │   └── icons.ts            # Shared SVG icon helper
-│   ├── lib/                    # Vendored xterm, CodeMirror, and classic pre-module scripts
-│   ├── tokens.css              # Semantic token aliases
-│   ├── colors.css              # Built-in palettes
-│   ├── components.css          # Component styles
-│   ├── shell.css               # Shell and menu styles
-│   └── skins.css               # Skin layers
-├── assets/
-│   ├── icon.png
-│   ├── icon.ico
-│   └── screenshots/
-├── extensions/                 # Extension pack author documentation
-├── .github/
-│   ├── ISSUE_TEMPLATE/         # Bug report + feature request forms
-│   └── workflows/release.yml   # Cross-platform build & release matrix
-├── ARCHITECTURE.md             # System architecture overview
-├── CONTRIBUTING.md             # Build, style, and PR guide
-├── CHANGELOG.md                # Release history
-├── CONFIGURATION.md            # Config storage, options, and Settings tabs
-├── EXTENSIONS.md               # Extension packs, bridge API, and local services
-└── SECURITY.md                 # Security reporting and app scope
-```
-</details>
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the directory layout and system design, and [CONTRIBUTING.md](CONTRIBUTING.md) for build, test, and PR instructions.
 
 ### Configuration
 
