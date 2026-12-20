@@ -68,6 +68,38 @@ jobs:
           choco install nsis -y
         shell: pwsh
 
+      - name: Build release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: release-notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          NOTES=$(awk -v version="$VERSION" '
+            index($0, "## [" version "]") == 1 { capture=1; next }
+            capture && /^## \[/ { exit }
+            capture && !started && /^[[:space:]]*$/ { next }
+            capture { started=1; print }
+          ' CHANGELOG.md)
+          if [ -z "$NOTES" ]; then
+            echo "::error::No CHANGELOG.md section found for $VERSION"
+            exit 1
+          fi
+          {
+            echo 'body<<RELEASE_BODY'
+            printf '%s\n\n---\n\n' "$NOTES"
+            cat <<'DOWNLOADS'
+          ### Which file do I download?
+
+          - **Windows**: `x64-setup.exe` to install, or `x64_portable.exe` to run without installing.
+          - **macOS**: `aarch64.dmg` for Apple Silicon (M1 and newer), `x64.dmg` for Intel.
+          - **Linux**: `.AppImage` runs on any distro; grab the `.deb` or `.rpm` for your package manager.
+
+          Ignore the `.sig` and `.app.tar.gz` files. The auto-updater uses those.
+          DOWNLOADS
+            echo 'RELEASE_BODY'
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build, sign, and release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: tauri-apps/tauri-action@v0.6.2
@@ -82,14 +114,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'Monoloth ${{ github.ref_name }}'
-          releaseBody: |
-            ### Which file do I download?
-
-            - **Windows**: `x64-setup.exe` to install, or `x64_portable.exe` to run without installing.
-            - **macOS**: `aarch64.dmg` for Apple Silicon (M1 and newer), `x64.dmg` for Intel.
-            - **Linux**: `.AppImage` runs on any distro; grab the `.deb` or `.rpm` for your package manager.
-
-            Ignore the `.sig` and `.app.tar.gz` files. The auto-updater uses those.
+          releaseBody: ${{ steps.release-notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
