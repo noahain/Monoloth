@@ -1,3 +1,4 @@
+use crate::terminal_output::{OutputBuffer, TerminalOutput};
 use parking_lot::Mutex;
 use portable_pty::{CommandBuilder, PtySize, PtySystem};
 use std::collections::HashMap;
@@ -30,6 +31,7 @@ pub struct PtyManager {
     parallel_children: Arc<Mutex<HashMap<String, Child>>>,
     app_handle: Arc<OnceLock<tauri::AppHandle>>,
     session_generation: Arc<Mutex<HashMap<String, u64>>>,
+    outputs: Arc<Mutex<HashMap<String, Arc<Mutex<OutputBuffer>>>>>,
 }
 
 impl PtyManager {
@@ -39,6 +41,7 @@ impl PtyManager {
             parallel_children: Arc::new(Mutex::new(HashMap::new())),
             app_handle: Arc::new(OnceLock::new()),
             session_generation: Arc::new(Mutex::new(HashMap::new())),
+            outputs: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -89,10 +92,13 @@ impl PtyManager {
             *g
         };
 
+        let buffer = Arc::new(Mutex::new(OutputBuffer::new(cols, rows)));
+        self.outputs.lock().insert(session_id.to_string(), buffer.clone());
+
         let app_ref = self.app_handle.clone();
         let sid = session_id.to_string();
         let read_handle = thread::spawn(move || {
-            Self::read_loop(app_ref, reader, sid, gen);
+            Self::read_loop(app_ref, reader, sid, gen, buffer);
         });
 
         let session = PtySession {
@@ -132,13 +138,15 @@ impl PtyManager {
         mut reader: Box<dyn std::io::Read + Send>,
         session_id: String,
         generation: u64,
+        buffer: Arc<Mutex<OutputBuffer>>,
     ) {
         let mut buf = [0u8; 8192];
         let mut leftover = Vec::new();
         loop {
             match reader.read(&mut buf) {
                 Ok(0) => {
-                    Self::flush_leftover(&app_handle, &mut leftover, &session_id, generation);
+                    Self::flush_leftover(&app_handle, &mut leftover, &session_id, generation, &buffer);
+                    buffer.lock().mark_exited();
                     Self::emit_output(&app_handle, String::new(), true, &session_id, generation);
                     break;
                 }
@@ -150,11 +158,13 @@ impl PtyManager {
                     Self::decode_chunk(&data, &mut leftover, &mut emit_buf);
                     if !emit_buf.is_empty() {
                         let output = String::from_utf8_lossy(&emit_buf).to_string();
+                        buffer.lock().push(&output);
                         Self::emit_output(&app_handle, output, false, &session_id, generation);
                     }
                 }
                 Err(_) => {
-                    Self::flush_leftover(&app_handle, &mut leftover, &session_id, generation);
+                    Self::flush_leftover(&app_handle, &mut leftover, &session_id, generation, &buffer);
+                    buffer.lock().mark_exited();
                     Self::emit_output(&app_handle, String::new(), true, &session_id, generation);
                     break;
                 }
@@ -192,12 +202,14 @@ impl PtyManager {
         leftover: &mut Vec<u8>,
         session_id: &str,
         generation: u64,
+        buffer: &Arc<Mutex<OutputBuffer>>,
     ) {
         if leftover.is_empty() {
             return;
         }
         let output = String::from_utf8_lossy(leftover).to_string();
         leftover.clear();
+        buffer.lock().push(&output);
         Self::emit_output(app_handle, output, false, session_id, generation);
     }
 
@@ -235,7 +247,29 @@ impl PtyManager {
                 pixel_width: 0,
                 pixel_height: 0,
             })
-            .map_err(|e| format!("Failed to resize: {}", e))
+            .map_err(|e| format!("Failed to resize: {}", e))?;
+        if let Some(buffer) = self.outputs.lock().get(session_id) {
+            buffer.lock().set_size(cols, rows);
+        }
+        Ok(())
+    }
+
+    pub fn read_output(&self, session_id: &str, max_chars: Option<usize>) -> Option<TerminalOutput> {
+        let buffer = self.outputs.lock().get(session_id)?.clone();
+        let output = buffer.lock().snapshot(max_chars);
+        Some(output)
+    }
+
+    pub fn output_size(&self, session_id: &str) -> Option<(u16, u16)> {
+        let buffer = self.outputs.lock().get(session_id)?.clone();
+        let snapshot = buffer.lock().snapshot(None);
+        Some((snapshot.cols, snapshot.rows))
+    }
+
+    pub fn terminal_exited(&self, session_id: &str) -> Option<bool> {
+        let buffer = self.outputs.lock().get(session_id)?.clone();
+        let exited = buffer.lock().snapshot(None).exited;
+        Some(exited)
     }
 
     pub fn terminate(&self, session_id: &str) {
@@ -243,6 +277,7 @@ impl PtyManager {
             let mut sessions = self.sessions.lock();
             sessions.remove(session_id)
         };
+        self.outputs.lock().remove(session_id);
 
         if let Some(mut s) = session {
             let _ = s.child.kill();

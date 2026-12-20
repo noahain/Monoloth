@@ -52,13 +52,13 @@
 
     function delayMs() {
         try {
-            if (typeof getComputedStyle !== 'function' || !document.documentElement) return 350;
+            if (typeof getComputedStyle !== 'function' || !document.documentElement) return 700;
             var raw = getComputedStyle(document.documentElement).getPropertyValue('--delay-tooltip');
             var value = parseFloat(raw);
-            if (!isFinite(value) || value <= 0) return 350;
+            if (!isFinite(value) || value <= 0) return 700;
             return String(raw).indexOf('ms') >= 0 ? value : value * 1000;
         } catch (_) {
-            return 350;
+            return 700;
         }
     }
 

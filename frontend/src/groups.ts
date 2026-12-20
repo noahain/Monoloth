@@ -32,7 +32,8 @@ import {
 import { isPathUnder, replacePathPrefix } from './paths';
 import { matches } from './shortcuts';
 import { shell, indicatorStyle, holdTerminalResizes } from './shell';
-import { surfaces, type SurfaceInstance, type SurfaceTab } from './surfaces';
+import { acquireOverlay } from './overlay-lock';
+import { surfaces, type BrowserWidthPreset, type SurfaceInstance, type SurfaceTab } from './surfaces';
 import { middleEllipsis } from './truncate';
 
 function agentIcon(id: string, mark = false): SVGSVGElement {
@@ -93,6 +94,8 @@ export interface SerializedTab {
   root?: string;
   extensionId?: string;
   title?: string;
+  url?: string;
+  widthPreset?: BrowserWidthPreset;
 }
 
 export interface SerializedGroup {
@@ -1766,6 +1769,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
   }
 
   function openNewTabMenu(groupId: string, trigger: HTMLElement): void {
+    let releaseOverlay: (() => void) | null = null;
     const menu = document.createElement('div');
     menu.className = 'ws-menu new-menu';
     const rect = trigger.getBoundingClientRect();
@@ -1817,7 +1821,9 @@ export function createGroups(options: GroupsOptions): GroupsApi {
 
     menu.append(
       agentRow,
-      menuItem('Terminal', () => api.openTab(groupId, { type: 'terminal', cwd: '' }), 'i-terminal')
+      menuItem('Terminal', () => api.openTab(groupId, { type: 'terminal', cwd: '' }), 'i-terminal'),
+      menuItem('Tasks', () => api.openTab(groupId, { type: 'tasks', cwd: '' }), 'i-tasks'),
+      menuItem('Browser', () => api.openTab(groupId, { type: 'browser', cwd: '' }), 'i-globe')
     );
 
     const surfaceItems = enabledSurfaceExtensions();
@@ -1880,6 +1886,8 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     const close = (): void => {
       if (closing) return;
       closing = true;
+      releaseOverlay?.();
+      releaseOverlay = null;
       closeSubmenu(false);
       for (const anim of menuMorph) anim.cancel();
       menuMorph = [];
@@ -2069,6 +2077,19 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       menu.appendChild(fusionContent);
     }
     document.body.appendChild(menu);
+    const overlayRect = (): DOMRect | null => {
+      const rects = [menu, submenu]
+        .filter((element): element is HTMLElement => Boolean(element && element.isConnected))
+        .map((element) => element.getBoundingClientRect())
+        .filter((rect) => rect.width > 0 && rect.height > 0);
+      if (rects.length === 0) return null;
+      const left = Math.min(...rects.map((rect) => rect.left));
+      const top = Math.min(...rects.map((rect) => rect.top));
+      const right = Math.max(...rects.map((rect) => rect.right));
+      const bottom = Math.max(...rects.map((rect) => rect.bottom));
+      return { left, top, right, bottom, width: right - left, height: bottom - top } as DOMRect;
+    };
+    releaseOverlay = acquireOverlay(overlayRect);
     if (useFusion && fusionContent) {
       const width = menu.offsetWidth;
       const height = menu.offsetHeight;
@@ -2147,7 +2168,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     if ((tab.type === 'terminal' || tab.type === 'agent') && !tab.cwd) {
       tab.cwd = options.defaultCwd ?? '';
     }
-    if (tab.type === 'extension' && !tab.root) {
+    if ((tab.type === 'extension' || tab.type === 'tasks' || tab.type === 'browser') && !tab.root) {
       tab.root = options.defaultCwd ?? '';
     }
 

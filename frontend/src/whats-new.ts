@@ -13,6 +13,28 @@ export interface WhatsNewRelease {
 }
 
 const RELEASES: Record<string, WhatsNewItem[]> = {
+  '3.3.0': [
+    {
+      icon: 'i-tasks',
+      title: 'Tasks, built into your workspace',
+      body: 'Open a Tasks tab from the New Tab menu to keep named to-do lists and notes beside your project. Everything stays in one shared board per workspace.'
+    },
+    {
+      icon: 'i-globe',
+      title: 'Browser previews in a tab',
+      body: 'Open local or remote pages in a Browser tab with Back, Forward, Reload, an address bar, Open external, and S, M, L, or Full width presets.'
+    },
+    {
+      icon: 'i-command',
+      title: 'Connect your agent with MCP',
+      body: 'Settings to MCP turns on a local server for your agents. Copy a ready-made config snippet for Claude Code, Codex, or OpenCode and choose which tools can change things.'
+    },
+    {
+      icon: 'i-terminal',
+      title: 'Terminal and Browser tools',
+      body: 'Agents can read terminal output, send commands, inspect pages, and drive navigation, clicking, typing, and scripts when you enable those permissions.'
+    }
+  ],
   '3.2.0': [
     {
       icon: 'i-extensions',

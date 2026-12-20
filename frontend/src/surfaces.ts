@@ -1,3 +1,6 @@
+import type { BrowserWidthPreset } from './tauri-bridge';
+export type { BrowserWidthPreset };
+
 export interface SurfaceTab {
   id: string;
   type: string;
@@ -9,6 +12,8 @@ export interface SurfaceTab {
   agent?: string | null;
   shell?: string | null;
   extensionId?: string;
+  url?: string;
+  widthPreset?: BrowserWidthPreset;
   pinned?: boolean;
 }
 

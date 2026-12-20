@@ -86,6 +86,65 @@ describe('session schema', () => {
     }]);
   });
 
+  it('keeps browser tabs and drops invalid url and width preset fields', () => {
+    const session = sanitizeSession({
+      v: 1,
+      activeWorkspace: 'w1',
+      workspaces: [{
+        id: 'w1',
+        root: 'C:\\repo',
+        activeGroup: 'g1',
+        layout: {
+          kind: 'group',
+          id: 'g1',
+          activeTab: 't1',
+          tabs: [
+            { id: 't1', type: 'browser', url: 'https://example.com/app', widthPreset: 'm', pinned: true },
+            { id: 't2', type: 'browser', url: 'javascript:alert(1)', widthPreset: 'huge', pinned: true },
+            { id: 't3', type: 'browser', url: 'http://localhost:3000', pinned: true }
+          ]
+        }
+      }]
+    }, new Set([...known, 'browser']));
+    const layout = session?.workspaces[0]?.layout;
+    const tabs = layout?.kind === 'group' ? layout.tabs : [];
+
+    expect(tabs).toEqual([
+      { id: 't1', type: 'browser', url: 'https://example.com/app', widthPreset: 'm', pinned: true },
+      { id: 't2', type: 'browser', pinned: true },
+      { id: 't3', type: 'browser', url: 'http://localhost:3000', pinned: true }
+    ]);
+  });
+
+  it('keeps tasks tabs when the tasks surface is registered', () => {
+    const session = sanitizeSession({
+      v: 1,
+      activeWorkspace: 'w1',
+      workspaces: [{
+        id: 'w1',
+        root: 'C:\\repo',
+        activeGroup: 'g1',
+        layout: {
+          kind: 'group',
+          id: 'g1',
+          activeTab: 't1',
+          tabs: [
+            { id: 't1', type: 'tasks', pinned: true },
+            { id: 't2', type: 'tasks', title: 'ignored title', pinned: true },
+            { id: 't3', type: 'tasks', pinned: false }
+          ]
+        }
+      }]
+    }, new Set([...known, 'tasks']));
+    const layout = session?.workspaces[0]?.layout;
+    const tabs = layout?.kind === 'group' ? layout.tabs : [];
+
+    expect(tabs).toEqual([
+      { id: 't1', type: 'tasks', pinned: true },
+      { id: 't2', type: 'tasks', pinned: true }
+    ]);
+  });
+
   it('collapses a one-child split and normalizes sizes', () => {
     const session = sanitizeSession({
       v: 1,

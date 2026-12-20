@@ -7,8 +7,8 @@ before reporting a vulnerability.
 
 | Version | Supported |
 | --- | --- |
-| 3.1.x | Yes |
-| < 3.1 | No |
+| 3.3.x | Yes |
+| < 3.3 | No |
 
 ## Reporting a vulnerability
 
@@ -28,13 +28,34 @@ in ways worth stating plainly:
 
 - **Terminals and processes.** It spawns PTY sessions for terminal and agent
   tabs and runs the agent commands you configure (`opencode` by default), plus
-  secondary before/parallel commands and background workspace commands. These
-  run with your user permissions.
+  secondary before/parallel commands and background workspace commands. Surface
+  packs can also ask Monoloth to start a local service declared in the pack,
+  such as OpenCode; those child processes run with your user permissions and
+  stop when you stop them, remove the pack, or exit Monoloth.
+- **Extensions and surfaces.** Installed packs live under the Monoloth config
+  directory and are validated before use. Theme packs are CSS stylesheets
+  loaded into the app. Surface packs run in an iframe with an opaque origin and
+  a restrictive content policy: they cannot reach the network, Tauri APIs, or
+  Monoloth's window directly, and asset requests are limited to files inside
+  the installed pack. Host features are available only through the extension
+  bridge, gated by the permissions declared in the pack manifest. Launching
+  with `--safe-mode` skips installed theme and surface packs for that run.
+- **Local services and credentials.** With approval, surfaces can ask Monoloth
+  to connect to HTTP services on loopback (`localhost`, `127.0.0.1`, or `::1`).
+  Monoloth shows its own connection dialog and stores passwords and tokens in
+  the OS credential store (Windows Credential Manager, macOS Keychain, or Linux
+  Secret Service via `secret-tool`), falling back to session memory only when
+  that store is unavailable. Secrets are never returned to the extension or
+  written to `config.json`. Only loopback addresses are allowed, redirects are
+  rejected, and request, response, and stream sizes are limited.
+- **Browser and Tasks.** Browser tabs embed a native webview that loads the http and https pages you navigate to, with the web platform's normal cookies, storage, and network access. Monoloth injects a page instrumentation script for title, URL, console, page error, history, and fetch/XHR reporting; it does not intercept TLS traffic or take screenshots. MCP browser tools are off until Browser control is enabled and return errors when the toggle is off. Tasks lists and notes are stored under the Monoloth config directory in `tasks.json`; agents can edit them only when Task editing is enabled.
+- **Local MCP server.** The MCP listener is off by default, binds only to `127.0.0.1` on an ephemeral port, and requires a random per-session token written to `mcp-endpoint.json` in the Monoloth config directory (mode `0600` on Unix). Agents connect through `Monoloth.exe mcp`, a stdio bridge that forwards JSON-RPC lines to the authenticated loopback socket and writes only MCP messages to stdout. The bridge never opens a window or browser. Terminal input, Browser control, and Task editing each have separate permission toggles checked on every tool call; read-only terminal and Tasks tools remain available while MCP is enabled. Disabling MCP or exiting Monoloth stops the listener, aborts active connections, and removes the discovery file.
 - **The project directory.** It reads the directory you pick: listing, creating,
   renaming, deleting, copying, and moving files; generating previews (including
   sandboxed HTML previews); and analyzing image brightness for theming. Git
   operations run in the workspace root. External files dropped onto the sidebar
-  are copied or moved in when you choose to.
+  are copied or moved in when you choose to. Surfaces can read the current
+  workspace name and folder only with the `workspace:read` permission.
 - **Clipboard.** Copy, cut, and paste actions read from and write to the system
   clipboard.
 - **Custom fonts and app icons.** Font files (TTF, OTF, WOFF, WOFF2) and app
@@ -45,7 +66,13 @@ in ways worth stating plainly:
   times, command, directory), recent directories, shortcut bindings, pinned
   workspaces, fonts, app icon selection, dialog preferences, What's New version,
   and tab state are stored under `%APPDATA%/Monoloth/` (or the platform config
-  directory). No project files or history are uploaded.
+  directory). Extension state, local connection metadata without secrets,
+  managed launcher executable overrides, per-extension storage under
+  `extension-data/<id>/` (capped at 256 MB per extension), and Tasks boards in
+  `tasks.json` are stored there too. MCP connection settings and write
+  permissions live in `config.json`; the active MCP port and token live only in
+  `mcp-endpoint.json` while the server is running. No project files or history
+  are uploaded.
 
 ## Auto-update
 

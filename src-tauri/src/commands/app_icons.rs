@@ -162,7 +162,7 @@ pub fn set_app_icon(app: tauri::AppHandle, data_url: String) -> Result<(), Strin
     };
     let final_width = resized.width();
     let final_height = resized.height();
-    let window = app.get_webview_window("main").ok_or("Main window not found")?;
+    let window = app.state::<crate::MainWindow>().0.clone();
     let pixels = resized.into_raw();
     #[cfg(windows)]
     set_taskbar_icon(&window, &pixels, final_width, final_height)?;

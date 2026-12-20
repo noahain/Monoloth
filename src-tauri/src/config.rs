@@ -135,6 +135,12 @@ fn defaults() -> Map<String, Value> {
         "selected": "default",
         "custom": null
     }));
+    m.insert("mcp".into(), serde_json::json!({
+        "enabled": false,
+        "allowTerminalWrite": false,
+        "allowBrowserControl": false,
+        "allowTasksWrite": false
+    }));
     m.insert("pinned_workspaces".into(), Value::Array(vec![]));
     m
 }
@@ -155,7 +161,7 @@ fn sanitize_window_state(map: &mut Map<String, Value>) {
 }
 
 const GLOBAL_KEYS: &[&str] = &[
-    "theme", "extensions", "session", "ui",
+    "theme", "extensions", "mcp", "session", "ui",
     "active_profile", "last_directory", "window_width", "window_height",
     "window_maximized", "fp_last_dir_bg_image", "fp_last_dir_choose",
     "use_custom_titlebar", "window_x", "window_y",
@@ -596,6 +602,17 @@ mod tests {
         assert_eq!(config.get("active_profile").as_str().unwrap(), "Default");
         assert_eq!(config.get("cmdPanelDock").as_str().unwrap(), "bottom");
         cleanup_test_env(&test_dir);
+    }
+
+    #[test]
+    fn mcp_defaults_are_disabled_and_global() {
+        let defs = defaults();
+        let mcp = defs.get("mcp").and_then(|value| value.as_object()).unwrap();
+        assert_eq!(mcp.get("enabled").and_then(|value| value.as_bool()), Some(false));
+        assert_eq!(mcp.get("allowTerminalWrite").and_then(|value| value.as_bool()), Some(false));
+        assert_eq!(mcp.get("allowBrowserControl").and_then(|value| value.as_bool()), Some(false));
+        assert_eq!(mcp.get("allowTasksWrite").and_then(|value| value.as_bool()), Some(false));
+        assert!(is_global_key("mcp"));
     }
 
     #[test]

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-19
+
+### Added
+- Tasks: a new built-in tab with a shared workspace board for named to-do lists and notes. Todo lists, items, and notes edit inline, and drafts are preserved when an agent updates the same board through MCP.
+- Browser: a new built-in tab for previewing local and remote pages with Back, Forward, Reload, an address bar, Open external, and S, M, L, or Full width presets. Browser tabs restore with valid saved URLs and presets.
+- MCP server: Settings -> MCP can start an off-by-default local MCP server on loopback and show copyable stdio config snippets for Claude Code, Codex, and OpenCode without editing agent config files.
+- Terminal tools: agents can list plain terminal tabs, read retained output (including exited tabs), and send input when Terminal input is enabled. Agent tabs and hidden sessions are excluded.
+- Browser tools: agents can list tabs, take page snapshots with element refs, navigate, go back or forward, reload, click, type, press keys, evaluate scripts, and read console, page error, network, and history state when Browser control is enabled.
+- Tasks and notes tools: agents can read workspace boards and add, update, or delete todo lists, items, and notes when Task editing is enabled.
+- MCP permissions: Terminal input, Browser control, and Task editing are separate toggles in Settings -> MCP, all off by default. Read-only terminal and Tasks tools work whenever MCP is enabled.
+
 ## [3.2.0] - 2026-12-18
 
 ### Added

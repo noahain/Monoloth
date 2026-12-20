@@ -7,7 +7,7 @@
   <p>Your agent CLIs, terminals, files, git, and split panes in one window.</p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-3.2.0-blue" alt="version" />
+    <img src="https://img.shields.io/badge/version-3.3.0-blue" alt="version" />
     <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="license" />
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="platform" />
     <img src="https://img.shields.io/badge/rust-1.77.2-orange" alt="rust" />
@@ -25,7 +25,7 @@ We built the backend with Tauri 2 and Rust, and the frontend with TypeScript on 
 
 ### What Monoloth owns
 
-Monoloth gives the agent a place to work. It owns workspaces, tabs, splits, terminals, files, git, the sidebar, themes, and shortcuts. Claude Code, Codex, OpenCode, and Cursor keep their own models, permissions, MCP servers, and prompts. Monoloth does not rebuild those controls.
+Monoloth gives the agent a place to work. It owns workspaces, tabs, splits, terminals, files, git, the sidebar, themes, extensions, and shortcuts. Claude Code, Codex, OpenCode, and Cursor keep their own models, permissions, MCP servers, and prompts. Monoloth does not rebuild those controls.
 
 ### Gallery
 
@@ -119,6 +119,9 @@ npm run tauri build
 - **Files and git in the sidebar**: a lazy project tree that opens files as editor tabs, images and video in zoomable media tabs, and audio in player tabs, plus git status, diffs, stage/unstage, commit, push, and history. Drag rows onto folders to move them, drop files in from Explorer or Finder to copy or move them, and right-click to cut, copy, and paste files and folders (copies also go to the system clipboard). The tree and Git status refresh when files change on disk.
 - **Nine colour sets and six skins**: Graphite, Claude, Apple, Dragon, Nightfall, Fjord, Kiln, Harbor, and OLED; Solid, Transparent, Acrylic, Liquid Glass, Frosted Glass, and Aero; backgrounds, gradients, and wallpapers.
 - **Extensions**: Settings → Extensions installs local packs from a `.zip` file or folder, with Themes and Surfaces grouped separately. Theme packs add custom CSS themes beside the built-in skins in Appearance. Surface packs add sandboxed HTML/CSS/JS tab types to the New Tab menu, with icons, workspace-aware tabs, the active theme's colors and CSS tokens, per-extension saved data, optional user-approved loopback local service connections, manifest-declared managed service startup, and clear placeholders when disabled or removed.
+- **Tasks**: a shared workspace board for to-do lists and notes. Open it from the New Tab menu, edit todo lists and items inline, and keep drafts safe when an agent updates the same board through MCP.
+- **Browser**: a built-in preview browser tab with Back and Forward buttons, Reload, an address bar, Open external, and S, M, L, or Full width presets. It embeds a native webview in the pane and restores with valid saved URLs and presets.
+- **MCP server**: an off-by-default local MCP server for agents. Copy a ready-made stdio config snippet for Claude Code, Codex, or OpenCode from Settings to MCP, then let agents read and edit Tasks, inspect and control Browser tabs, and read or write plain terminal tabs. Terminal input, browser control, and task editing each have their own permission toggle.
 - **Fluid motion or Legacy**: Settings → Appearance switches between the spring-based Fluid animations and the original Legacy motion; menus, dialogs, tooltips, tabs, and controls morph or glide with the same spring motion. What's New shows release highlights on the first launch of a new version.
 - **Fonts, app icon, and dialogs**: pick app, terminal, and agent fonts from built-in or imported custom font files; choose an app icon preset or add a custom image from Settings → About to update the app window, Alt+Tab, and taskbar previews (on Windows 11, edit or repin the shortcut to change the combined taskbar button too); and manage confirmation prompts from Settings → Dialogs or with a "Don't ask again" checkbox.
 - **Right-click menus and a command palette**: every surface has a context menu, and `Ctrl+P` searches files and actions.
@@ -207,11 +210,11 @@ Settings → Extensions has a dynamic **Managed launchers** list with an executa
 
 Monoloth runs each terminal session in its own PTY (pseudoterminal) managed by `portable-pty`. Each PTY maps to a tab-scoped xterm.js instance. Session generation tokens prevent output from terminated sessions from writing to the wrong tab.
 
-Every tab is a surface: a terminal, an agent PTY, a file editor, or a diff. The workspace model keeps each surface's state, tab order, split sizes, and active group, then restores them on relaunch.
+Every tab is a surface: a terminal, an agent PTY, a file editor, a diff, an extension surface, a Tasks board, or a Browser preview. The workspace model keeps each surface's state, tab order, split sizes, and active group, then restores them on relaunch.
 
 The sidebar watches the visible tree, the workspace root plus each expanded folder, and reloads it when entries change. The Git view watches the whole workspace and refreshes its status. Files created by an agent or another editor appear without a manual refresh.
 
-The frontend is a TypeScript application built by Vite. `frontend/src/app.ts` is the only module entry; it wires the typed `window.monolithApi` bridge, the workspace, sidebar, and settings modules, and the PTY and filesystem listeners. `npm run tauri dev` starts Vite and the Tauri window together.
+The frontend is a TypeScript application built by Vite. `frontend/src/app.ts` is the only module entry; it wires the typed `window.monolithApi` bridge, the workspace, sidebar, settings, and extension modules, and the PTY and filesystem listeners. `npm run tauri dev` starts Vite and the Tauri window together.
 
 ### Prerequisites
 
@@ -238,21 +241,39 @@ Monoloth/
 │   │   │   ├── app_icons.rs    # App icon import, removal, and application
 │   │   │   ├── clipboard.rs    # Clipboard reads for paste
 │   │   │   ├── config.rs       # Configuration store and background settings
+│   │   │   ├── extensions.rs   # Extension packs, storage, and asset protocol
 │   │   │   ├── fonts.rs        # Custom font import, removal, and data URLs
 │   │   │   ├── fs.rs           # File system operations and previews
 │   │   │   ├── git.rs          # Git command execution
 │   │   │   ├── history.rs      # Session history queries
 │   │   │   ├── image.rs        # Image reading and brightness analysis
+│   │   │   ├── managed.rs      # Managed service launcher commands
+│   │   │   ├── browser.rs      # Browser child webview commands
+│   │   │   ├── mcp.rs          # MCP settings and listener commands
+│   │   │   ├── native_context.rs # Native context sync command
+│   │   │   ├── tasks.rs        # Tasks board commands
 │   │   │   ├── mod.rs          # Shared path/shell utilities
 │   │   │   ├── profile.rs      # Profile storage for the v2 migration
+│   │   │   ├── services.rs     # Local service connections and streams
 │   │   │   ├── shell.rs        # Background and external terminal execution
 │   │   │   ├── terminal.rs     # PTY session management and command resolution
 │   │   │   ├── version.rs      # Version and Windows PTY info
 │   │   │   ├── watcher.rs      # Sidebar file watcher
 │   │   │   └── window.rs       # Window controls
 │   │   ├── config.rs           # AppConfig, the config store
+│   │   ├── credentials.rs      # Session and OS credential store helpers
+│   │   ├── extensions.rs       # Pack validation, asset paths, storage, CSS checks
 │   │   ├── history.rs          # HistoryManager, session tracking
-│   │   └── pty.rs              # PtyManager, PTY lifecycle
+│   │   ├── managed.rs          # ManagedState, launcher lifecycle
+│   │   ├── browser.rs          # Browser session state and page tools
+│   │   ├── mcp.rs              # MCP listener, protocol, and status
+│   │   ├── mcp_bridge.rs       # Stdio bridge for `Monoloth.exe mcp`
+│   │   ├── mcp_tools.rs        # MCP tool schemas, permissions, handlers
+│   │   ├── native_context.rs   # Native focus and workspace snapshots
+│   │   ├── tasks.rs            # Tasks board storage and mutations
+│   │   ├── terminal_output.rs  # Bounded terminal output buffers
+│   │   ├── pty.rs              # PtyManager, PTY lifecycle
+│   │   └── services.rs         # LocalServiceState, loopback proxy, streams
 │   ├── Cargo.toml
 │   └── tauri.conf.json
 ├── frontend/
@@ -262,9 +283,23 @@ Monoloth/
 │   │   ├── workspace.ts        # Workspace lifecycle and session
 │   │   ├── groups.ts           # Split tree, tab strips, and drag
 │   │   ├── surfaces.ts         # Surface registry
+│   │   ├── extension-bridge.ts # Bridge protocol and permission checks
+│   │   ├── extension-services.ts # Connection dialogs and managed service UI
+│   │   ├── extension-surface.ts # Sandboxed surface runtime and bridge host
+│   │   ├── extensions.ts       # Extension state, themes, and surface metadata
+│   │   ├── extensions-ui.ts    # Settings -> Extensions panel
+│   │   ├── browser.ts          # Browser tab surface and toolbar
+│   │   ├── browser-url.ts      # Browser URL helpers
+│   │   ├── mcp-settings.ts     # Settings -> MCP panel
+│   │   ├── mcp-snippet.ts      # Agent MCP config snippets
+│   │   ├── native-context.ts   # Frontend native context sync
+│   │   ├── overlay-lock.ts     # Native browser view overlay lock
+│   │   ├── tasks-state.ts      # Tasks board state helpers
+│   │   ├── tasks.ts            # Tasks tab surface
+│   │   ├── surface-icon.ts     # Inline SVG surface tab icons
 │   │   ├── sidebar.ts          # Files/Git views and workspace menu
 │   │   ├── settings.ts         # Settings dialog
-│   │   ├── theme.ts            # Skins and colour sets
+│   │   ├── theme.ts            # Skins, colour sets, and extension themes
 │   │   ├── fonts.ts            # Font settings and custom FontFace loading
 │   │   ├── font-picker.ts      # Searchable font dropdown
 │   │   ├── app-icon.ts         # App icon presets and custom icon picker
@@ -284,6 +319,7 @@ Monoloth/
 │   ├── icon.png
 │   ├── icon.ico
 │   └── screenshots/
+├── extensions/                 # Extension pack author documentation
 ├── .github/
 │   ├── ISSUE_TEMPLATE/         # Bug report + feature request forms
 │   └── workflows/release.yml   # Cross-platform build & release matrix
@@ -304,7 +340,7 @@ Monoloth stores settings in `config.json` under the platform config directory:
 | macOS | `~/Library/Application Support/Monoloth/` |
 | Linux | `~/.config/Monoloth/` |
 
-The Settings dialog edits most of it. The app also writes window state, the last directory, recent directories, and the saved session. Theme, sidebar, terminal, agent, workspace, and shortcut settings each have their own object; fonts, app icon, and pinned workspaces use their own global entries, and background settings use the flat `bg_*` keys.
+The Settings dialog edits most of it. The app also writes window state, the last directory, recent directories, and the saved session. Theme, sidebar, terminal, agent, workspace, shortcut, extensions, and MCP settings each have their own object; fonts, app icon, and pinned workspaces use their own global entries, and background settings use the flat `bg_*` keys. Installed packs live under `extensions/` in this directory, per-extension data lives under `extension-data/<id>/`, and Tasks workspace boards live in `tasks.json`. When MCP is enabled, `mcp-endpoint.json` holds the loopback port and session token for local agent connections and is removed when MCP stops or Monoloth exits.
 
 #### Key Configuration Options
 
@@ -313,6 +349,7 @@ The Settings dialog edits most of it. The app also writes window state, the last
 | `theme.skin` | `solid` | `solid`, `transparent`, `acrylic`, `glass` (Liquid Glass), `frosted` (Frosted Glass), or `aero` |
 | `theme.color` | `graphite` | Built-in set id: `graphite`, `clay` (Claude), `cupertino` (Apple), `dragon`, `nightfall`, `fjord`, `kiln`, `harbor`, `espresso` (OLED), or a custom set id |
 | `theme.motion` | `fluid` | `fluid` (spring-based animations) or `legacy` |
+| `theme.extension` | `null` | Active extension theme id, or `null` for a built-in skin |
 | `terminal.shell` | platform default | Shell for new terminal tabs: `cmd` or PowerShell on Windows; the login shell on macOS and Linux |
 | `terminal.scrollback` | `5000` | Lines kept per terminal |
 | `terminal.fontSize` | `12` | Font size for new terminals |
@@ -327,6 +364,10 @@ The Settings dialog edits most of it. The app also writes window state, the last
 | `sidebar.iconSaturation` | `40` | Saturation for colored file icons (0 to 100) |
 | `sidebar.externalDrop` | `copy` | External drag/drop mode: `copy` or `move` |
 | `workspace.saveState` | `true` | Restore tabs, splits, and surfaces on launch |
+| `mcp.enabled` | `false` | Enable the local MCP server for agent tools |
+| `mcp.allowTerminalWrite` | `false` | Allow MCP tools to send input to plain terminal tabs |
+| `mcp.allowBrowserControl` | `false` | Allow MCP tools to navigate, click, type, press keys, and run scripts in Browser tabs |
+| `mcp.allowTasksWrite` | `false` | Allow MCP tools to add, update, and delete tasks and notes |
 | `bg_type` | `none` | `none`, `desktop`, `image`, `color`, or `gradient` |
 
 #### Settings Tabs
@@ -336,14 +377,16 @@ The Settings dialog edits most of it. The app also writes window state, the last
 - **Workspace**: save workspace state, cached-workspace limit, keep-loaded mode, custom command buttons
 - **Terminal**: shell, scrollback, font size, scrollbar visibility, Terminal font, WebGL rendering
 - **Agent**: default agent cards, custom agents, secondary commands, picker behavior, WebGL rendering, Agent font
+- **Extensions**: theme and surface packs, approved local connections, managed launcher executables, and running managed services
+- **MCP**: enable the local MCP server, see its running status, toggle Terminal input, Browser control, and Task editing permissions, and copy stdio config snippets for Claude Code, Codex, and OpenCode
 - **Shortcuts**: filterable rebindable shortcut list
-- **Dialogs**: re-enable confirmation prompts suppressed with "Don't ask again"
+- **Dialogs**: re-enable confirmation prompts suppressed with "Don't ask again", including extension and managed launch prompts
 - **History**: tracking toggle, retention, ranges, and the usage chart
 - **About**: version, update check, app icon picker, GitHub link
 
 ### Tech Stack
 
-Rust 1.77.2 • Tauri 2.12.5 • portable-pty • xterm.js • TypeScript • Vite • CodeMirror • notify • HTML5 • CSS3 • rfd • image • serde_json
+Rust 1.77.2 • Tauri 2.12.5 • portable-pty • xterm.js • TypeScript • Vite • CodeMirror • notify • HTML5 • CSS3 • rfd • image • serde_json • reqwest • zip
 
 ### Troubleshooting
 
@@ -381,7 +424,7 @@ picture and how to report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ### Credits
 
-xterm.js, CodeMirror, Devicon, Tauri 2, portable-pty, notify, arboard, Vite, TypeScript, rfd, and the image crate.
+xterm.js, CodeMirror, Devicon, Tauri 2, portable-pty, notify, arboard, Vite, TypeScript, rfd, the image crate, reqwest, zip, and rand.
 
 ### License
 

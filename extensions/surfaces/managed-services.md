@@ -2,7 +2,7 @@
 
 A surface can declare local services it needs in its manifest `services` array and ask Monoloth to start them. Monoloth validates the declaration, asks the user to confirm each start, owns the loopback port and generated credentials, spawns the declared command directly without a shell, and returns a normal local connection id that works with `services.request` and `services.openStream`.
 
-This replaces the earlier OpenCode-only launcher. OpenCode is now just one service definition in a manifest.
+A manifest can declare more than one service, and OpenCode is just one example of a service definition.
 
 - [Requirements and manifest schema](#requirements-and-manifest-schema)
 - [OpenCode example](#opencode-example)

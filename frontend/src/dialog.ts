@@ -1,6 +1,7 @@
 import { svgIcon } from './icons';
 import { enhanceLiquidGlass } from './liquid-glass';
 import { motionMode, reducedMotion } from './motion';
+import { acquireOverlay, overlayViewportRect } from './overlay-lock';
 import { cleanupDialogFusion, closeDialogFusion, openDialogFusion } from './overlay-fusion';
 
 export interface DialogOptions {
@@ -133,6 +134,7 @@ export function open(
     let closing = false;
     let glassCleanup: (() => void) | null = null;
     let removed = false;
+    let releaseOverlay: (() => void) | null = null;
     const removeDialog = (): void => {
       if (removed) return;
       removed = true;
@@ -140,6 +142,8 @@ export function open(
       glassCleanup?.();
       glassCleanup = null;
       dialog.remove();
+      releaseOverlay?.();
+      releaseOverlay = null;
       resolve(cancelIndex);
     };
 
@@ -184,6 +188,7 @@ export function open(
 
     document.body.appendChild(dialog);
     dialog.showModal();
+    releaseOverlay = acquireOverlay(() => dialog.isConnected ? overlayViewportRect() : null);
     const anchor = resolveAnchor(options.anchor);
     const fused = openDialogFusion(dialog, anchor, () => {
       if (removed || closing) return;

@@ -166,7 +166,7 @@ async function loadPinnedRoots(): Promise<void> {
 }
 
 function tabFromSaved(entry: SerializedTab, root: string): Tab | null {
-  if (entry.type === 'diff' || entry.type === 'browser') return null;
+  if (entry.type === 'diff') return null;
   if (!surfaces.get(entry.type)) return null;
   return { ...entry, root, pinned: true, surface: null };
 }

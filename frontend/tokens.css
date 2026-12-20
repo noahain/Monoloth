@@ -222,7 +222,7 @@
     --dur-structural: 160ms;
     --dur-overlay: 160ms;
     --dur-exit: 100ms;
-    --delay-tooltip: 350ms;
+    --delay-tooltip: 700ms;
     --delay-submenu: 120ms;
     --dur-caret: 1.1s;
     --ease: cubic-bezier(0.4, 0, 0.2, 1);

@@ -43,9 +43,10 @@ cargo test
 
 The Rust backend and Tauri configuration live in `src-tauri/`. The frontend is a
 TypeScript application built with Vite in `frontend/`; `frontend/src/app.ts` is
-the module entry point, and classic scripts in `frontend/lib/` (xterm,
-CodeMirror, and helpers) are copied into `frontend/dist` by the build. See
-[ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together.
+the module entry point, and classic scripts in `frontend/lib/` plus
+`frontend/tooltip.js` are copied into `frontend/dist` by the build. Extension
+pack author documentation lives in [extensions/README.md](extensions/README.md).
+See [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together.
 
 ## Code style
 

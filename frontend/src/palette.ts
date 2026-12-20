@@ -1,5 +1,6 @@
 import { copyText } from './clipboard';
 import { cancelReveal, motionMode, revealElement } from './motion';
+import { acquireOverlay, overlayViewportRect } from './overlay-lock';
 import { closeDialogFusion, openDialogFusion } from './overlay-fusion';
 import { settings } from './settings';
 import { binding, matches } from './shortcuts';
@@ -378,10 +379,14 @@ function init(): void {
   });
 
   dialog.addEventListener('close', () => {
+    overlayRelease?.();
+    overlayRelease = null;
     closing = false;
     trigger?.focus();
   });
 }
+
+let overlayRelease: (() => void) | null = null;
 
 function open(): void {
   if (!dialog) init();
@@ -397,6 +402,7 @@ function open(): void {
   if (input) input.value = '';
   render();
   dialog.showModal();
+  overlayRelease = acquireOverlay(() => dialog?.open ? overlayViewportRect() : null);
   const triggerBox = trigger?.getBoundingClientRect();
   const anchor = trigger && triggerBox && triggerBox.width > 0
     && triggerBox.width <= 160 && triggerBox.height <= 80

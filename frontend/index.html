@@ -103,6 +103,21 @@
         <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
         <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
     </symbol>
+    <symbol id="i-tasks" viewBox="0 0 24 24">
+        <path d="m3 17 2 2 4-4" />
+        <path d="m3 7 2 2 4-4" />
+        <path d="M13 6h8" />
+        <path d="M13 12h8" />
+        <path d="M13 18h8" />
+    </symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24">
+        <path d="m12 19-7-7 7-7" />
+        <path d="M19 12H5" />
+    </symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24">
+        <path d="M5 12h14" />
+        <path d="m12 5 7 7-7 7" />
+    </symbol>
     <symbol id="i-globe" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="10" />
         <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
@@ -488,6 +503,7 @@
                     <button data-settings-tab="terminal"><svg class="i i--sm"><use href="#i-terminal" /></svg>Terminal</button>
                     <button data-settings-tab="agent"><svg class="i i--sm"><use href="#i-agents" /></svg>Agent</button>
                     <button data-settings-tab="extensions"><svg class="i i--sm"><use href="#i-extensions" /></svg>Extensions</button>
+                    <button data-settings-tab="mcp"><svg class="i i--sm"><use href="#i-command" /></svg>MCP</button>
                     <button data-settings-tab="shortcuts"><svg class="i i--sm"><use href="#i-command" /></svg>Shortcuts</button>
                     <button data-settings-tab="dialogs"><svg class="i i--sm"><use href="#i-clipboard" /></svg>Dialogs</button>
                     <button data-settings-tab="history"><svg class="i i--sm"><use href="#i-git" /></svg>History</button>
@@ -878,6 +894,50 @@
                                 <div class="extension-group__title">Managed services</div>
                                 <div class="extension-connections__list" id="extension-managed-list"></div>
                             </div>
+                        </div>
+                    </section>
+                    <section data-settings-panel="mcp" hidden>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Enable MCP server</span>
+                                <span class="setting__hint">Lets local agents connect to Monoloth with the permissions below. Off by default.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" id="mcp-enabled"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Status</span>
+                                <span class="setting__hint" id="mcp-status">Stopped</span>
+                            </div>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Terminal input</span>
+                                <span class="setting__hint">Allow agents to write text and send commands to plain terminal tabs.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" id="mcp-allow-terminal"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Browser control</span>
+                                <span class="setting__hint">Allow agents to navigate, click, type, press keys, and evaluate scripts in browser tabs.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" id="mcp-allow-browser"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Task editing</span>
+                                <span class="setting__hint">Allow agents to add, update, and delete tasks and notes in workspace boards.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" id="mcp-allow-tasks"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting setting--stack">
+                            <div class="setting__text">
+                                <span class="setting__label">Connect an agent</span>
+                                <span class="setting__hint">Copy a snippet into the agent's own MCP config. Monoloth never edits agent config files.</span>
+                                <span class="setting__hint mcp-executable" id="mcp-executable"></span>
+                            </div>
+                            <div class="mcp-snippets" id="mcp-snippets"></div>
                         </div>
                     </section>
                     <section data-settings-panel="shortcuts" hidden>

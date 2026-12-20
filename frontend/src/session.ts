@@ -1,5 +1,6 @@
+import { isHttpUrl } from './browser-url';
 import { normalizeSizes, type SerializedNode, type SerializedTab } from './groups';
-import { surfaces } from './surfaces';
+import { surfaces, type BrowserWidthPreset } from './surfaces';
 
 export const SESSION_VERSION = 1;
 
@@ -55,6 +56,12 @@ function firstGroupId(node: SerializedNode): string | null {
   return null;
 }
 
+const BROWSER_WIDTH_PRESETS: ReadonlySet<string> = new Set(['s', 'm', 'l', 'full']);
+
+function isBrowserWidthPreset(value: unknown): value is BrowserWidthPreset {
+  return typeof value === 'string' && BROWSER_WIDTH_PRESETS.has(value);
+}
+
 function sanitizeTab(raw: unknown, knownTypes: Set<string>): SerializedTab | null {
   const record = asRecord(raw);
   if (!record) return null;
@@ -63,7 +70,7 @@ function sanitizeTab(raw: unknown, knownTypes: Set<string>): SerializedTab | nul
   const type = typeof record.type === 'string' ? record.type : '';
   if (!id || !type) return null;
   if (record.pinned === false) return null;
-  if (type === 'diff' || type === 'browser') return null;
+  if (type === 'diff') return null;
   if (!knownTypes.has(type)) return null;
   if (type === 'file' && typeof record.path !== 'string') return null;
   if (type === 'extension') {
@@ -83,6 +90,10 @@ function sanitizeTab(raw: unknown, knownTypes: Set<string>): SerializedTab | nul
       const title = record.title.trim();
       if (title) tab.title = title.slice(0, 80);
     }
+  }
+  if (type === 'browser') {
+    if (typeof record.url === 'string' && isHttpUrl(record.url)) tab.url = record.url;
+    if (isBrowserWidthPreset(record.widthPreset)) tab.widthPreset = record.widthPreset;
   }
   return tab;
 }

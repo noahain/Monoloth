@@ -18,6 +18,8 @@ flowchart LR
         SIDE["sidebar.ts<br/>Files/Git, watcher, workspace menu"]
         TERM["terminal.ts<br/>terminal + agent PTY surfaces"]
         EDT["editor.ts / diff.ts<br/>editor, media, previews, diffs"]
+        EXT["extension-surface.ts<br/>sandboxed surfaces + bridge"]
+        EXTS["extensions.ts / extensions-ui.ts<br/>pack state + Settings"]
         SET["settings.ts<br/>settings + theme, fonts, icon"]
         PAL["palette.ts<br/>command palette"]
         BR["tauri-bridge.ts<br/>window.monolithApi"]
@@ -25,15 +27,21 @@ flowchart LR
         APP --> SIDE
         APP --> SET
         APP --> PAL
+        APP --> EXT
+        APP --> EXTS
         WS --> GRP
         WS --> TERM
         WS --> EDT
+        WS --> EXT
+        EXT --> BR
         APP --> BR
         WS --> BR
         SIDE --> BR
         TERM --> BR
         EDT --> BR
         SET --> BR
+        SET --> EXTS
+        EXTS --> BR
     end
 
     subgraph Rust["Rust backend (src-tauri/)"]
@@ -42,10 +50,19 @@ flowchart LR
         CFG["config.rs<br/>global config + profiles"]
         HIST["history.rs<br/>session log"]
         WATCH["watcher.rs<br/>filesystem watcher"]
+        EXTB["extensions.rs<br/>packs, storage, asset CSP"]
+        CRED["credentials.rs<br/>OS credential store"]
+        SVC["services.rs<br/>loopback proxy + streams"]
+        MGD["managed.rs<br/>managed launches"]
         CMD --> PTY
         CMD --> CFG
         CMD --> HIST
         CMD --> WATCH
+        CMD --> EXTB
+        CMD --> SVC
+        CMD --> MGD
+        SVC --> CRED
+        MGD --> CRED
     end
 
     BR -- "invoke(cmd, args)" --> CMD
@@ -55,18 +72,21 @@ flowchart LR
 
 The frontend calls backend commands with `invoke()`. The backend streams
 terminal output with `pty-output` events and filesystem changes with
-`fs-change` events.
+`fs-change` events, and streams local service data over Tauri channels.
+Extension assets are served through the custom `monoloth-ext` protocol.
 
 ## Backend (`src-tauri/src/`)
 
 `main.rs` is the entry point; it calls `lib.rs::run()`. `run()` registers the
-Tauri plugins (shell, clipboard manager, dialog, fs, updater, process, and log
-in setup), manages `AppConfig`, `HistoryManager`, `PtyManager`, `TreeWatcher`,
-and `CancelDownloadState`, and wires the window lifecycle in `setup_window`.
-The main window starts hidden in `tauri.conf.json` and is shown during setup
-after restoring its size, position, and maximized state. `WindowStateHandler`
-throttles geometry saves and, on close, saves the final state, ends history
-sessions, and terminates every PTY.
+`monoloth-ext` URI scheme protocol for extension assets, then registers the Tauri
+plugins (shell, clipboard manager, dialog, fs, updater, process, and log in
+setup), manages `AppConfig`, `HistoryManager`, `PtyManager`, `TreeWatcher`,
+`LocalServiceState`, `ManagedState`, and `CancelDownloadState`, and wires the
+window lifecycle in `setup_window`. The main window starts hidden in
+`tauri.conf.json` and is shown during setup after restoring its size, position,
+and maximized state. `WindowStateHandler` throttles geometry saves and, on
+close, saves the final state, ends history sessions, and terminates every PTY.
+`ManagedState` stops any running managed services when the app exits.
 
 IPC commands are listed in `generate_handler![]` and live in `commands/`, one
 file per concern:
@@ -86,6 +106,13 @@ file per concern:
 | `clipboard.rs` | Reading clipboard text and writing copied file lists |
 | `fonts.rs` | Importing custom fonts, reading them as data URLs, and removing them |
 | `app_icons.rs` | Importing/removing custom app icons and applying the selected icon to the window |
+| `extensions.rs` | Listing, installing, enabling, removing, and validating extension packs; extension storage and asset protocol responses |
+| `services.rs` | Approving and removing local service connections; proxied HTTP requests and SSE/text streams |
+| `managed.rs` | Listing declared launchers, saving executable overrides, and starting/listing/stopping managed services |
+| `browser.rs` | Creating, sizing, navigating, and closing embedded browser child webviews; page state and tool evaluation |
+| `tasks.rs` | Workspace-scoped Tasks boards: todo lists, items, notes, atomic storage, corruption reset |
+| `native_context.rs` | Native workspace, tab, focus, and terminal snapshots for MCP target resolution |
+| `mcp.rs` | Local loopback MCP listener, token auth, JSON-RPC tools protocol, and lifecycle status |
 | `window.rs` | Custom titlebar controls (minimize, maximize, close) |
 | `version.rs` | App version and Windows ConPTY build info |
 | `mod.rs` | Shared path/shell utilities (`expand_env_vars`, `parse_path`, `shell_command`) |
@@ -104,6 +131,82 @@ The core subsystems sit one level up:
   config files atomically.
 - **`history.rs`**: records session start/end times, command, and directory for
   terminal/agent sessions. Supports retention pruning and history queries.
+- **`extensions.rs`**: validates `extension.json` manifests and theme CSS,
+  installs packs from folders or zips through a staging directory, resolves
+  extension asset paths, and manages per-key extension storage with legacy
+  `storage.json` migration.
+- **`credentials.rs`**: keeps connection secrets in a session cache and stores
+  them in the OS credential store (Windows Credential Manager, macOS Keychain,
+  or Linux Secret Service via `secret-tool`).
+- **`services.rs`**: stores approved local connection metadata, validates
+  loopback URLs, request paths and headers, injects auth, proxies requests,
+  parses SSE streams, and tracks active streams and managed connections.
+- **`managed.rs`**: owns `ManagedState`, starts manifest-declared services with
+  generated loopback ports and credentials, polls readiness, reuses or reaps
+  processes, and manages launcher executable overrides.
+- **`browser.rs`**: owns `BrowserState`, one session per Browser tab (history
+  entries, current URL and title, loading/error state, focus order, creation
+  order). Page instrumentation (`browser_agent.js`) records console, errors,
+  history, and network events, while `browser_tools.js` exposes snapshot and
+  interaction helpers through `eval_tool`; `wait_for_navigation` waits for full
+  or same-document navigation with a timeout.
+- **`tasks.rs`**: owns `TasksStore`, a mutex-guarded, atomically written
+  `tasks.json` wrapper with a file-level version and per-workspace boards.
+  Mutations validate limits and emit `tasks-change` from command handlers.
+- **`terminal_output.rs`**: bounded per-PTY output buffers (256 KiB) with
+  stripped-output snapshots, size tracking, and exited state, wired into
+  `PtyManager` read loops, resize, and termination.
+- **`native_context.rs`**: stores the latest frontend snapshot (open
+  workspaces, plain terminal metadata, default terminal and browser ids) behind
+  an increasing revision guard and resolves MCP targets against live state.
+- **`mcp.rs`**: owns `McpState` and the MCP JSON-RPC protocol. The listener
+  binds `127.0.0.1:0`, authenticates the first line with a random token, writes
+  `mcp-endpoint.json`, handles `initialize`, `ping`, tool discovery/calls, and
+  empty resource/prompt lists, and stops connections when disabled or exiting.
+- **`mcp_bridge.rs`**: `run_mcp_stdio_bridge` powers `Monoloth.exe mcp`; it reads
+  the endpoint file, connects to loopback, authenticates, and forwards
+  newline-delimited JSON-RPC between stdin/stdout and the socket with an 8 MiB
+  line cap. `mcp_tools.rs` defines the 22 tools, permission checks, and tool
+  handlers for terminals, Browser, Tasks, and notes.
+
+## Extensions subsystem
+
+Extensions are split between host-side pack management and the sandboxed
+surface runtime:
+
+- **Packs and assets (backend).** `extensions.rs` validates API version 1
+  manifests, file and archive limits, entry and icon containment, theme CSS
+  rules, and replacement staging. `commands/extensions.rs` handles the
+  `monoloth-ext` asset protocol with path containment, per-pack CSP on HTML
+  responses, and injected context-menu script. Removing a pack stops its
+  managed services, cancels its streams, removes its connections and secrets,
+  and clears launcher overrides.
+- **Surface runtime (frontend).** `extension-surface.ts` registers the generic
+  `extension` tab surface. Each surface runs in an iframe with
+  `sandbox="allow-scripts"`, `referrerpolicy="no-referrer"`, and an opaque
+  origin. `extension-bridge.ts` validates the v1 `postMessage` envelope, size
+  cap, method allowlist, sender frame, and manifest permissions.
+  `extension-surface.ts` handles theme, workspace, title, storage, and service
+  bridge calls, stream queueing, unavailable states, and cleanup on dispose.
+  `extensions.ts`, `extensions-ui.ts`, and `extension-services.ts` hold pack
+  state, the Settings panel, connection dialogs, and managed service UI.
+  `groups.ts` and `session.ts` persist extension tabs and show surface icons in
+  tab strips and the New Tab menu.
+- **Themes.** `extensions.ts` maps enabled theme packs to `ExtensionTheme`
+  entries. `theme.ts` loads the selected pack's stylesheet and stores its id
+  beside the skin and color settings; Appearance lists theme packs beside the
+  built-in skins.
+- **Local services and credentials.** `services.rs` stores approved connection
+  metadata under `extensions.connections`; secrets live in the OS credential
+  store or session cache and never in config. Requests are restricted to
+  loopback base URLs, validated paths, allowed headers, non-redirect responses,
+  and size and stream limits. `LocalServiceState` tracks active streams and
+  in-memory managed connections.
+- **Managed services.** `managed.rs` keeps running children in `ManagedState`,
+  starts them directly without a shell, waits for the readiness path, reuses
+  one instance per extension/service/workspace, and stops or reaps them on
+  user action, pack removal, or app exit. Manifest declarations and lifecycle
+  rules are documented in `extensions/surfaces/managed-services.md`.
 
 ## PTY subsystem
 
@@ -152,6 +255,14 @@ Stable globals shared between classic scripts and modules:
 - `window.writeToTerm(data, eof, sessionId, generation)`: PTY output routing.
 - `window.__monolithWindowsPty`: Windows ConPTY info, set by `app.ts` before any
   terminal is created.
+- `window.MonolothMenuFusion` and `window.MonolothTooltip`: shared menu morph
+  and tooltip controllers.
+
+Extension bridge traffic uses `postMessage` between the host and each surface
+iframe, and the host emits `monolith:extensionschange`,
+`monolith:connectionschange`, `monolith:managedchange`, `monolith:themechange`,
+and `monolith:fontchange` window events as extension state, theme, or font
+state changes.
 
 ## Frontend (`frontend/`)
 
@@ -172,13 +283,16 @@ module entry in this order: `lib/xterm.js`, `lib/xterm-addon-fit.js`,
 ### Boot flow
 
 `app.ts` imports the bridge first, waits up to 5 seconds for
-`window.monolithApi`, initializes the theme and shared interactions (context
-menu, dialog liquid glass, motion drag handlers), registers the terminal,
-agent, file, and diff surfaces, loads shortcut overrides, and boots the shell.
-It then loads settings, workspace session, sidebar UI, session persistence,
-background, palette, settings, tooltip, and updater, and owns the single
-delegated `keydown` chain: focus/dialog handling, then palette, settings, active
-surface keys, sidebar, and workspace switching.
+`window.monolithApi`, reads saved theme and sidebar width, initializes
+extensions, migrates and installs the theme with any extension themes, and sets
+up shared interactions (context menu, dialog liquid glass, motion drag
+handlers). After loading Windows PTY info, it registers the terminal, agent,
+file, diff, and extension surfaces, loads shortcut overrides, and boots the
+shell. It then restores settings, workspace session, sidebar UI, session
+persistence, and background; starts the palette, settings, tooltip, and updater;
+opens What's New after the warm-up; and owns the single delegated `keydown`
+chain: focus/dialog handling, then palette, settings, active surface keys,
+sidebar, and workspace switching.
 
 What's New content is prepared before the hidden animation warm-up in
 `warmup.ts` runs, and the dialog opens only after that warm-up finishes.
@@ -188,14 +302,18 @@ What's New content is prepared before the hidden animation warm-up in
 - `surfaces.ts` is the typed surface registry. `terminal.ts` registers terminal
   and agent PTY surfaces; `editor.ts` registers the file surface (CodeMirror
   text editing, media routing to image/video/audio surfaces, Markdown/HTML/SVG
-  and CSV/TSV previews); `diff.ts` registers the git diff surface.
+  and CSV/TSV previews); `diff.ts` registers the git diff surface;
+  `extension-surface.ts` registers the sandboxed extension surface.
 - `workspace.ts` owns the workspace list (pinned flags, active workspace, lazy
   mount/unmount, unload guards, cache limit, session save/restore). Only the
   active workspace is visible; inactive ones may keep running or unload
   according to Settings → Workspace.
 - `groups.ts` owns the split layout tree, active group, tab strips, tab
-  drag/drop, and pane lifecycle. `session.ts` prepares and trims saved session
-  payloads; `workspace.ts` serializes the live state.
+  drag/drop, and pane lifecycle. It also persists extension tabs, shows their
+  icons in tab strips, lists enabled surfaces in the New Tab menu, and handles
+  `monolith:tabtitle` and `monolith:tabclose` events from surfaces. `session.ts`
+  prepares and trims saved session payloads; `workspace.ts` serializes the live
+  state.
 - `shell.ts` owns sidebar width/collapse, the window controls, and the group
   bar chrome. The collapse toggle and workspace switcher move into the group
   bar while the sidebar is collapsed.
@@ -213,12 +331,13 @@ with physical coordinates, converted to logical pixels before hit-testing.
 ### Settings, themes, and motion
 
 `settings.ts` owns the Settings dialog and its tabs: Appearance, Sidebar,
-Workspace, Terminal, Agent, Shortcuts, Dialogs, History, and About.
+Workspace, Terminal, Agent, Extensions, Shortcuts, Dialogs, History, and About.
 `theme.ts` sets `data-skin`, `data-colors`, and `data-motion` on the document
-root; `colors.css` holds built-in palettes (custom sets are generated at
-runtime), `skins.css` holds per-skin overrides for solid, transparent, acrylic,
-glass, frosted, and aero, and `tokens.css` holds semantic aliases. Floating
-surfaces use semantic menu/surface tokens so they follow every skin.
+root and loads an active extension theme stylesheet; `colors.css` holds
+built-in palettes (custom sets are generated at runtime), `skins.css` holds
+per-skin overrides for solid, transparent, acrylic, glass, frosted, and aero,
+and `tokens.css` holds semantic aliases. Floating surfaces use semantic
+menu/surface tokens so they follow every skin.
 
 Personalization modules:
 
@@ -232,6 +351,11 @@ Personalization modules:
 - `motion.ts`, `seg.ts`, `liquid-glass.ts`, and `context-menu.ts`: the Fluid
   and Legacy animation modes, segmented/card indicators, liquid-glass
   displacement filters, and the shared menu system.
+- `extensions.ts`, `extensions-ui.ts`, `extension-services.ts`,
+  `extension-surface.ts`, `extension-bridge.ts`, and `surface-icon.ts`:
+  extension pack state, Settings → Extensions UI, connection and managed
+  service dialogs, sandboxed surface runtime, bridge protocol, and inline SVG
+  tab icons.
 - `whats-new.ts`: curated release highlights with once-per-version gating.
 - `warmup.ts`: an invisible post-launch pass that prepares Settings, dialogs,
   menus, and glass maps so the first open is smooth.
@@ -241,18 +365,34 @@ Personalization modules:
 State lives under `%APPDATA%/Monoloth/` on Windows (and the platform config
 directory elsewhere):
 
-- `config.json`: global settings and the active profile.
+- `config.json`: global settings, extension state (`extensions.enabled`,
+  local connection metadata under `extensions.connections`, and launcher
+  executable overrides under `extensions.launcher`), MCP settings (`mcp`), and
+  the active profile.
+- `tasks.json`: versioned wrapper around per-workspace Tasks boards under
+  `boards`; corrupt files are backed up to `tasks.corrupt-<ms>.json` by reset.
+- `mcp-endpoint.json`: active MCP listener port, session token, and pid while
+  MCP is running; removed on disable or clean exit.
 - `profiles/*.json`: per-profile overrides. Keys not in `GLOBAL_KEYS` are
   profile-overridable; switching profiles deep-merges the chosen profile's
   overrides onto the global base. The v3 UI does not foreground profiles, but
   the backend still supports them.
+- `extensions/<id>/`: installed theme and surface packs, installed from folders
+  or zips.
+- `extension-data/<id>/storage/*.json`: per-key surface storage (256 MB quota
+  per extension); legacy `storage.json` files are migrated automatically.
 - `fonts/`: custom font files imported from Settings.
 - `app-icons/`: custom app icon images imported from Settings.
 
+Connection secrets are stored in the OS credential store (Windows Credential
+Manager, macOS Keychain, or Linux Secret Service via `secret-tool`) or kept in
+session memory when the store is unavailable; managed service passwords exist
+only in memory for the lifetime of the process.
+
 `GLOBAL_KEYS` in `config.rs` controls which settings stay global across
-profiles (theme, session, sidebar width, window state, pinned workspaces, fonts,
-app icon, and similar). Unknown keys are preserved. Config writes are atomic.
-Window-state thresholds are constants in `config.rs`, and
+profiles (theme, extensions, MCP, session, sidebar width, window state, pinned
+workspaces, fonts, app icon, and similar). Unknown keys are preserved. Config
+writes are atomic. Window-state thresholds are constants in `config.rs`, and
 `sanitize_window_state()` drops invalid saved geometry.
 
 ## Updater system
@@ -268,6 +408,41 @@ The updater has two halves:
    the update toast with download progress, error handling, retry/cancel, and a
    compact pill during downloads. The toast host is a top-layer popover
    container so it stays above open dialogs. Auto-checks on launch.
+
+## Tasks, Browser, and MCP
+
+- **Tasks.** `frontend/src/tasks.ts` registers the `tasks` surface and renders
+  a shared board for the owning workspace root: named to-do lists with inline
+  editing and notes. Dirty fields
+  defer `tasks-change` reloads until the local save completes, preserving
+  drafts on failure with retry/discard actions. The backend store is shared by
+  Tauri commands and MCP tools; `update_task_note` updates one field so note
+  title and body edits do not clobber each other.
+- **Browser.** `frontend/src/browser.ts` registers the `browser` surface with a
+  toolbar (Back, Forward, Reload, address bar, Open external, S/M/L/Full width
+  presets) and a viewport frame. The native child webview is created through
+  `Window::add_child`, requires Tauri's `unstable` feature, and is positioned
+  from measured DOM bounds and device pixel ratio. `overlay-lock.ts` hides the
+  child while context menus, dialogs, palette, Settings, or the New Tab menu
+  are open; `chromeHidden` persists outside-click hiding until the user
+  re-activates the Browser. The main `WebviewWindow` handle is managed as
+  `MainWindow` because `get_webview_window("main")` stops resolving once a
+  differently labeled child exists. Navigation is limited to http(s) plus the
+  internal `about:blank`; session restore keeps valid URLs and width presets
+  only. Instrumentation covers title/URL updates, SPA history, console, page
+  errors, and best-effort fetch/XHR records; no screenshots are taken.
+- **MCP.** Native context sync (`native-context.ts`) sends revisioned snapshots
+  on workspace, tab, title, focus, and terminal lifecycle changes. MCP tools
+  resolve explicit ids directly against live state and otherwise use the
+  active or most recently focused default, with first-in-tab-order tie breaks.
+  `tools/list` always advertises the full tool set; `tools/call` checks write
+  toggles at call time and returns `isError` text naming the relevant
+  Settings -> MCP toggle when denied. Terminal output is buffered for plain
+  terminal tabs only (agent tabs and hidden secondary sessions are excluded).
+  Browser tools evaluate synchronously on the page and may target hidden live
+  tabs; Tasks tools operate on open workspaces and emit `tasks-change` after
+  mutations. Settings -> MCP reads config, shows live status, and renders
+  copyable stdio snippets without editing agent config files.
 
 ## Key design decisions
 
@@ -287,3 +462,11 @@ The updater has two halves:
   `allow_asset_file`, never by scoping whole drives. Markdown and HTML preview
   references are containment-checked against the workspace, and HTML previews
   run in a sandboxed iframe with a restrictive content policy.
+- **Extensions are untrusted local code with explicit boundaries.** Theme packs
+  are CSS-only and validated against remote or escaping resources. Surface
+  packs run in opaque-origin sandboxed iframes with a per-pack CSP and a
+  permission-gated `postMessage` bridge. Extension assets are served only from
+  the pack's contained folder through the `monoloth-ext` protocol, local
+  service access is limited to approved loopback connections with credentials
+  held by the host, and managed service launches require confirmation and clean
+  up with the pack or app.

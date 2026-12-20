@@ -3,6 +3,7 @@ import { refreshBackground } from './background';
 import { isDialogSuppressed, showConfirm } from './dialog';
 import { extensionItems, extensionThemeHint, skinDisplayName } from './extensions';
 import { initExtensionsUi, refreshExtensionsPanel } from './extensions-ui';
+import { refreshMcpPanel } from './mcp-settings';
 import {
   GRADIENT_MAX_COLORS,
   GRADIENT_MIN_COLORS,
@@ -19,6 +20,7 @@ import { loadFontSettings } from './fonts';
 import { usageReport, formatDuration, type HistorySessionLike, type UsageRange } from './history';
 import { svgIcon } from './icons';
 import { cancelReveal, motionMode, reducedMotion, revealElement, syncSlider } from './motion';
+import { acquireOverlay, overlayViewportRect } from './overlay-lock';
 import { closeDialogFusion, openDialogFusion } from './overlay-fusion';
 import { syncCardIndicator, syncCardIndicators, syncNavIndicator, syncSegIndicator } from './seg';
 import {
@@ -2244,6 +2246,7 @@ function showTab(tab: string): void {
   if (tab === 'about') void loadAbout();
   if (tab === 'dialogs') syncDialogPrefs();
   if (tab === 'extensions') void refreshExtensionsPanel();
+  if (tab === 'mcp') void refreshMcpPanel();
 
   if (wasOpen && previous !== tab) {
     const panel = document.querySelector<HTMLElement>(`[data-settings-panel="${tab}"]`);
@@ -2326,6 +2329,10 @@ function init(): void {
   initialized = true;
   const shell = requireElement<HTMLDialogElement>('#settings-dialog');
   dialog = shell;
+  dialog?.addEventListener('close', () => {
+    overlayRelease?.();
+    overlayRelease = null;
+  });
 
   document.getElementById('settings-nav')?.addEventListener('click', (event) => {
     const button = (event.target as HTMLElement).closest<HTMLElement>('[data-settings-tab]');
@@ -2594,6 +2601,8 @@ function init(): void {
   });
 }
 
+let overlayRelease: (() => void) | null = null;
+
 function open(): void {
   init();
   if (dialog?.open) return;
@@ -2622,6 +2631,9 @@ function open(): void {
   }
 
   dialog?.showModal();
+  if (dialog?.open) {
+    overlayRelease = acquireOverlay(() => dialog?.open ? overlayViewportRect() : null);
+  }
   if (dialog) {
     const triggerBox = trigger?.getBoundingClientRect();
     const anchor = trigger && triggerBox && triggerBox.width > 0

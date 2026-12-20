@@ -1,6 +1,6 @@
 [package]
 name = "monoloth"
-version = "3.2.0"
+version = "3.3.0"
 description = "Desktop launcher for TUI coding agents"
 authors = ["Noahain"]
 license = "GPL-3.0-only"
@@ -16,7 +16,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
-tauri = { version = "2.12.5", features = ["protocol-asset"] }
+tauri = { version = "2.12.5", features = ["protocol-asset", "unstable"] }
 tauri-plugin-clipboard-manager = "2"
 arboard = { version = "3.7", features = ["wayland-data-control"] }
 tauri-plugin-dialog = "2"
@@ -35,7 +35,7 @@ dirs = "5"
 image = "0.25"
 parking_lot = "0.12"
 shlex = "1"
-tokio = { version = "1", features = ["sync", "macros", "rt", "time"] }
+tokio = { version = "1", features = ["sync", "macros", "rt", "time", "net", "io-util"] }
 base64 = "0.22"
 shellexpand = "3"
 zip = { version = "2.2.2", default-features = false, features = ["deflate"] }

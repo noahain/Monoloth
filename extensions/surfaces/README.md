@@ -1,6 +1,6 @@
 # Surface Extensions
 
-A surface extension is a local HTML/CSS/JS app that runs in a sandboxed iframe inside a Monoloth tab. Surfaces can save their own data, read the owning workspace name and folder when permitted, follow the active theme, use user-approved loopback connections, and ask Monoloth to start a managed OpenCode server when permitted.
+A surface extension is a local HTML/CSS/JS app that runs in a sandboxed iframe inside a Monoloth tab. Surfaces can save their own data, read the owning workspace name and folder when permitted, follow the active theme, use user-approved loopback connections, and ask Monoloth to start a declared managed service when permitted.
 
 See the [shared extension guide](../README.md) for common manifest rules, packaging limits, lifecycle, storage location, and safe mode. This page covers the surface runtime and UI contract. The full API lives in [Bridge API](bridge.md), [Local services](local-services.md), and [Managed services](managed-services.md).
 

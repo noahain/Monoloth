@@ -1,8 +1,11 @@
 import './tauri-bridge';
 import { installBackground } from './background';
 import { closeContextMenu, createMenuFusion, installContextMenu } from './context-menu';
+import { installBrowser } from './browser';
 import { installDiff } from './diff';
 import { installEditor } from './editor';
+import { initMcpPanel } from './mcp-settings';
+import { installNativeContextSync } from './native-context';
 import { installExtensionSurfaces } from './extension-surface';
 import { extensionThemes, initExtensions } from './extensions';
 import { installLiquidGlassDialogs } from './liquid-glass';
@@ -14,6 +17,7 @@ import { bootstrapSettings, settings } from './settings';
 import { shell } from './shell';
 import { loadOverrides, matches } from './shortcuts';
 import { sidebar } from './sidebar';
+import { installTasks } from './tasks';
 import { installTerminal } from './terminal';
 import { installTheme } from './theme';
 import { isWhatsNewOpen, prepareWhatsNew, showPreparedWhatsNew } from './whats-new';
@@ -80,6 +84,8 @@ async function boot(): Promise<void> {
   installTerminal();
   installEditor();
   installDiff();
+  installTasks();
+  installBrowser();
   installExtensionSurfaces();
   await loadOverrides();
   shell.init(savedWidth);
@@ -92,11 +98,13 @@ async function boot(): Promise<void> {
   sidebar.applyUi(savedUi);
   sidebar.init();
   startSession({ workspace, sidebar });
+  installNativeContextSync();
   shell.setCloseGuard(() => workspace.canCloseAll());
   installBackground();
 
   palette.init();
   settings.init();
+  initMcpPanel();
   window.MonolothMenuFusion = createMenuFusion;
   window.MonolothTooltip?.init();
   document.getElementById('btn-palette')?.addEventListener('click', () => palette.open());

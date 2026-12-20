@@ -1,5 +1,6 @@
 import { copyText, readClipboardText } from './clipboard';
 import { svgIcon } from './icons';
+import { acquireOverlay } from './overlay-lock';
 import { enhanceLiquidGlass } from './liquid-glass';
 import {
   lerp,
@@ -69,6 +70,7 @@ interface MenuEntry {
   morphAnims: Animation[];
   fuseClose: ((done: () => void) => void) | null;
   fuseCleanup: (() => void) | null;
+  overlayRelease: (() => void) | null;
 }
 
 interface RowDrag {
@@ -136,6 +138,8 @@ function removeEntry(entry: MenuEntry): void {
   entry.fuseCleanup = null;
   entry.glassCleanup?.();
   entry.glassCleanup = null;
+  entry.overlayRelease?.();
+  entry.overlayRelease = null;
   entry.menu.remove();
   const index = menuStack.indexOf(entry);
   if (index >= 0) menuStack.splice(index, 1);
@@ -838,6 +842,15 @@ function presentMenu(
     };
   }
 
+  const placed = menu.getBoundingClientRect();
+  const settledRect = {
+    left: placed.left,
+    top: placed.top,
+    right: placed.right,
+    bottom: placed.bottom,
+    width: placed.width,
+    height: placed.height
+  } as DOMRect;
   const entry: MenuEntry = {
     menu,
     options: { ...options },
@@ -847,8 +860,26 @@ function presentMenu(
     glassCleanup: null,
     morphAnims: [],
     fuseClose: null,
-    fuseCleanup: null
+    fuseCleanup: null,
+    overlayRelease: null
   };
+  entry.overlayRelease = acquireOverlay(() => {
+    if (!menu.isConnected) return null;
+    const current = menu.getBoundingClientRect();
+    if (current.width <= 0 || current.height <= 0) return settledRect;
+    const left = Math.min(settledRect.left, current.left);
+    const top = Math.min(settledRect.top, current.top);
+    const right = Math.max(settledRect.right, current.right);
+    const bottom = Math.max(settledRect.bottom, current.bottom);
+    return {
+      left,
+      top,
+      right,
+      bottom,
+      width: right - left,
+      height: bottom - top
+    } as DOMRect;
+  });
   menuStack.push(entry);
 
   if (useFusion && fusionContent && options.trigger && options.anchorRect) {

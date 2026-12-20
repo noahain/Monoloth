@@ -1,14 +1,25 @@
+mod browser;
 mod commands;
 mod config;
 mod credentials;
 mod extensions;
 mod history;
 mod managed;
+mod mcp;
+mod mcp_bridge;
+mod mcp_tools;
+mod native_context;
 mod pty;
 mod services;
+mod tasks;
+mod terminal_output;
+pub use mcp_bridge::run_mcp_stdio_bridge;
+
+#[derive(Clone)]
+pub struct MainWindow(pub tauri::WebviewWindow);
 
 use tauri::ipc::Channel;
-use tauri::Manager;
+use tauri::{Emitter, Listener, Manager};
 use tauri_plugin_updater::UpdaterExt;
 use tokio::sync::{oneshot, Mutex};
 
@@ -85,6 +96,7 @@ struct WindowStateHandler {
     cfg: AppConfig,
     pty: PtyManager,
     history: HistoryManager,
+    mcp: mcp::McpState,
     window: tauri::WebviewWindow,
     is_wayland: bool,
     last_size_save: parking_lot::Mutex<std::time::Instant>,
@@ -178,6 +190,7 @@ impl WindowStateHandler {
         self.history.session_end_all_panel_tabs();
         self.history.session_end_all();
         self.pty.terminate_all();
+        self.mcp.stop();
     }
 }
 
@@ -287,11 +300,72 @@ pub fn run() {
             let cfg = app.state::<AppConfig>().inner().clone();
             let is_wayland = std::env::var("WAYLAND_DISPLAY").is_ok();
             let window = setup_window(app, &cfg)?;
+            app.manage(MainWindow(window.clone()));
+
+            let prepare_state = app.state::<browser::BrowserState>().inner().clone();
+            let prepare_handle = app.handle().clone();
+            app.listen("browser-page-menu-prepare", move |event| {
+                let payload: serde_json::Value = match serde_json::from_str(event.payload()) {
+                    Ok(value) => value,
+                    Err(_) => return,
+                };
+                let Some(tab_id) = payload.get("tabId").and_then(|value| value.as_str()) else {
+                    return;
+                };
+                if prepare_state.label_for(tab_id).is_none() {
+                    return;
+                }
+                let _ = prepare_handle.emit("browser-menu-prepare", serde_json::json!({ "tabId": tab_id }));
+            });
+
+            let browser_state = app.state::<browser::BrowserState>().inner().clone();
+            let browser_handle = app.handle().clone();
+            app.listen("browser-page-menu", move |event| {
+                let payload: serde_json::Value = match serde_json::from_str(event.payload()) {
+                    Ok(value) => value,
+                    Err(_) => return,
+                };
+                let Some(tab_id) = payload.get("tabId").and_then(|value| value.as_str()) else {
+                    return;
+                };
+                if browser_state.label_for(tab_id).is_none() {
+                    return;
+                }
+                let x = payload.get("x").and_then(|value| value.as_f64()).unwrap_or(0.0);
+                let y = payload.get("y").and_then(|value| value.as_f64()).unwrap_or(0.0);
+                if !x.is_finite() || !y.is_finite() {
+                    return;
+                }
+                let selection: String = payload
+                    .get("selection")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("")
+                    .chars()
+                    .take(200000)
+                    .collect();
+                let editable = payload.get("editable").and_then(|value| value.as_bool()).unwrap_or(false);
+                let _ = browser_handle.emit("browser-menu", serde_json::json!({
+                    "tabId": tab_id,
+                    "x": x.max(0.0),
+                    "y": y.max(0.0),
+                    "selection": selection,
+                    "editable": editable
+                }));
+            });
+
+            let mcp_state = app.state::<mcp::McpState>().inner().clone();
+            let mcp_settings = mcp::McpSettings::from_config(&app.state::<AppConfig>());
+            if mcp_settings.enabled {
+                if let Err(error) = mcp::apply_settings(app.handle(), &mcp_state, &mcp_settings) {
+                    log::warn!("MCP server failed to start: {}", error);
+                }
+            }
 
             let handler = WindowStateHandler {
                 cfg,
                 pty: app.state::<PtyManager>().inner().clone(),
                 history: app.state::<HistoryManager>().inner().clone(),
+                mcp: mcp_state,
                 window: window.clone(),
                 is_wayland,
                 last_size_save: parking_lot::Mutex::new(std::time::Instant::now()),
@@ -308,6 +382,10 @@ pub fn run() {
         .manage(commands::TreeWatcher::new())
         .manage(commands::LocalServiceState::default())
         .manage(commands::ManagedState::default())
+        .manage(browser::BrowserState::default())
+        .manage(native_context::NativeContextState::default())
+        .manage(mcp::McpState::default())
+        .manage(tasks::TasksStore::new())
         .manage(CancelDownloadState::default())
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
@@ -341,6 +419,30 @@ pub fn run() {
             commands::retire_panel_tab,
             commands::retire_panel_tabs_for_main_tab,
             commands::terminate_hidden,
+            commands::get_task_board,
+            commands::create_task_list,
+            commands::rename_task_list,
+            commands::delete_task_list,
+            commands::add_task_item,
+            commands::update_task_item,
+            commands::delete_task_item,
+            commands::save_task_note,
+            commands::update_task_note,
+            commands::delete_task_note,
+            commands::reset_task_storage,
+            commands::sync_native_state,
+            commands::browser_create,
+            commands::browser_set_bounds,
+            commands::browser_navigate,
+            commands::browser_back,
+            commands::browser_forward,
+            commands::browser_reload,
+            commands::browser_close,
+            commands::browser_focus,
+            commands::browser_sync_url,
+            commands::browser_capture_frame,
+            commands::get_mcp_status,
+            commands::set_mcp_settings,
             commands::get_current_version,
             commands::get_windows_pty_info,
             commands::analyze_image_brightness,

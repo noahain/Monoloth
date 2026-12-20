@@ -22,6 +22,89 @@ export interface BackgroundConfig {
   wallpaperColor: string;
 }
 
+export type BrowserWidthPreset = 's' | 'm' | 'l' | 'full';
+
+export interface BrowserMenuEvent {
+  tabId: string;
+  x: number;
+  y: number;
+  selection: string;
+  editable: boolean;
+}
+
+export interface BrowserStateEvent {
+  tabId: string;
+  url: string;
+  title: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  error?: string;
+}
+
+export interface McpSettings {
+  enabled: boolean;
+  allowTerminalWrite: boolean;
+  allowBrowserControl: boolean;
+  allowTasksWrite: boolean;
+}
+
+export interface McpStatus {
+  enabled: boolean;
+  running: boolean;
+  port: number | null;
+  executablePath: string;
+  error: string | null;
+}
+
+export interface TerminalContext {
+  id: string;
+  tabId: string;
+  title: string;
+  cwd: string;
+  workspace: string;
+}
+
+export interface NativeContextSnapshot {
+  revision: number;
+  activeWorkspace: string | null;
+  openWorkspaces: string[];
+  defaultTerminalId: string | null;
+  defaultBrowserId: string | null;
+  terminals: TerminalContext[];
+}
+
+export interface TaskItem {
+  id: string;
+  text: string;
+  done: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface TaskList {
+  id: string;
+  title: string;
+  items: TaskItem[];
+}
+
+export interface TaskNote {
+  id: string;
+  title: string;
+  body: string;
+  updatedAt: number;
+}
+
+export interface TaskBoard {
+  lists: TaskList[];
+  notes: TaskNote[];
+}
+
+export interface TaskNoteResult {
+  board: TaskBoard;
+  noteId: string;
+}
+
 export interface PickDirectoryResult {
   success: boolean;
   path: string;
@@ -315,6 +398,30 @@ export interface MonolithApi {
   set_config_strict(key: string, value: unknown): Promise<ApiResult>;
   analyze_image_brightness(imagePath: string): Promise<ApiResult<{ brightness: number }>>;
   get_history_data(): Promise<ApiResult<{ data: unknown }>>;
+  get_task_board(workspace: string): Promise<ApiResult<{ board: TaskBoard }>>;
+  create_task_list(workspace: string, title: string): Promise<ApiResult<{ board: TaskBoard }>>;
+  rename_task_list(workspace: string, listId: string, title: string): Promise<ApiResult<{ board: TaskBoard }>>;
+  delete_task_list(workspace: string, listId: string): Promise<ApiResult<{ board: TaskBoard }>>;
+  add_task_item(workspace: string, listId: string, text: string): Promise<ApiResult<{ board: TaskBoard }>>;
+  update_task_item(workspace: string, itemId: string, changes: { text?: string; done?: boolean }): Promise<ApiResult<{ board: TaskBoard }>>;
+  delete_task_item(workspace: string, itemId: string): Promise<ApiResult<{ board: TaskBoard }>>;
+  save_task_note(workspace: string, noteId: string | null, title: string, body: string): Promise<ApiResult<TaskNoteResult>>;
+  update_task_note(workspace: string, noteId: string, changes: { title?: string; body?: string }): Promise<ApiResult<{ board: TaskBoard }>>;
+  delete_task_note(workspace: string, noteId: string): Promise<ApiResult<{ board: TaskBoard }>>;
+  reset_task_storage(): Promise<ApiResult>;
+  browser_create(tabId: string, workspace: string, url: string, x: number, y: number, width: number, height: number, visible: boolean): Promise<ApiResult>;
+  browser_set_bounds(tabId: string, x: number, y: number, width: number, height: number, visible: boolean): Promise<ApiResult>;
+  browser_navigate(tabId: string, url: string): Promise<ApiResult>;
+  browser_back(tabId: string): Promise<ApiResult>;
+  browser_forward(tabId: string): Promise<ApiResult>;
+  browser_reload(tabId: string): Promise<ApiResult>;
+  browser_close(tabId: string): Promise<ApiResult>;
+  browser_focus(tabId: string): Promise<ApiResult>;
+  browser_sync_url(tabId: string): Promise<ApiResult>;
+  browser_capture_frame(tabId: string, x: number, y: number, width: number, height: number): Promise<ApiResult<{ dataUrl: string }>>;
+  sync_native_state(snapshot: NativeContextSnapshot): Promise<ApiResult>;
+  get_mcp_status(): Promise<ApiResult<McpStatus>>;
+  set_mcp_settings(settings: McpSettings): Promise<ApiResult<McpStatus>>;
   set_history_enabled(enabled: boolean): Promise<ApiResult>;
   set_history_retention(retention: string): Promise<ApiResult>;
   clear_history(): Promise<ApiResult>;
@@ -852,6 +959,110 @@ const api: MonolithApi = {
     return callApi('get_history_data', {}, (data) => ({ data }));
   },
 
+  get_task_board(workspace) {
+    return callApi('get_task_board', { workspace }, (board) => ({ board: board as TaskBoard }));
+  },
+
+  create_task_list(workspace, title) {
+    return callApi('create_task_list', { workspace, title }, (board) => ({ board: board as TaskBoard }));
+  },
+
+  rename_task_list(workspace, listId, title) {
+    return callApi('rename_task_list', { workspace, listId, title }, (board) => ({ board: board as TaskBoard }));
+  },
+
+  delete_task_list(workspace, listId) {
+    return callApi('delete_task_list', { workspace, listId }, (board) => ({ board: board as TaskBoard }));
+  },
+
+  add_task_item(workspace, listId, text) {
+    return callApi('add_task_item', { workspace, listId, text }, (board) => ({ board: board as TaskBoard }));
+  },
+
+  update_task_item(workspace, itemId, changes) {
+    return callApi(
+      'update_task_item',
+      { workspace, itemId, text: changes.text ?? null, done: changes.done ?? null },
+      (board) => ({ board: board as TaskBoard })
+    );
+  },
+
+  delete_task_item(workspace, itemId) {
+    return callApi('delete_task_item', { workspace, itemId }, (board) => ({ board: board as TaskBoard }));
+  },
+
+  save_task_note(workspace, noteId, title, body) {
+    return callApi('save_task_note', { workspace, noteId, title, body }, (value) => value as TaskNoteResult);
+  },
+
+  update_task_note(workspace, noteId, changes) {
+    return callApi(
+      'update_task_note',
+      { workspace, noteId, title: changes.title ?? null, body: changes.body ?? null },
+      (board) => ({ board: board as TaskBoard })
+    );
+  },
+
+  delete_task_note(workspace, noteId) {
+    return callApi('delete_task_note', { workspace, noteId }, (board) => ({ board: board as TaskBoard }));
+  },
+
+  reset_task_storage() {
+    return callApi('reset_task_storage', {});
+  },
+
+  browser_create(tabId, workspace, url, x, y, width, height, visible) {
+    return callApi('browser_create', { tabId, workspace, url, x, y, width, height, visible });
+  },
+
+  browser_set_bounds(tabId, x, y, width, height, visible) {
+    return callApi('browser_set_bounds', { tabId, x, y, width, height, visible });
+  },
+
+  browser_navigate(tabId, url) {
+    return callApi('browser_navigate', { tabId, url });
+  },
+
+  browser_back(tabId) {
+    return callApi('browser_back', { tabId });
+  },
+
+  browser_forward(tabId) {
+    return callApi('browser_forward', { tabId });
+  },
+
+  browser_reload(tabId) {
+    return callApi('browser_reload', { tabId });
+  },
+
+  browser_close(tabId) {
+    return callApi('browser_close', { tabId });
+  },
+
+  browser_focus(tabId) {
+    return callApi('browser_focus', { tabId });
+  },
+
+  browser_sync_url(tabId) {
+    return callApi('browser_sync_url', { tabId });
+  },
+
+  browser_capture_frame(tabId, x, y, width, height) {
+    return callApi('browser_capture_frame', { tabId, x, y, width, height }, (value) => ({ dataUrl: value as string }));
+  },
+
+  sync_native_state(snapshot) {
+    return callApi('sync_native_state', { snapshot });
+  },
+
+  get_mcp_status() {
+    return callApi('get_mcp_status', {}, (value) => value as McpStatus);
+  },
+
+  set_mcp_settings(settings) {
+    return callApi('set_mcp_settings', { settings }, (value) => value as McpStatus);
+  },
+
   set_history_enabled(enabled) {
     return callApi('set_history_enabled', { enabled });
   },
@@ -904,11 +1115,39 @@ function attachFsListener(listen: TauriListen): void {
   }).catch((error: unknown) => console.error('Failed to set up filesystem listener:', error));
 }
 
+function attachTasksListener(listen: TauriListen): void {
+  void listen('tasks-change', (event) => {
+    const payload = (event.payload ?? {}) as { workspace?: string };
+    if (!payload.workspace) return;
+    window.dispatchEvent(new CustomEvent('monolith:taskschange', { detail: payload.workspace }));
+  }).catch((error: unknown) => console.error('Failed to set up tasks listener:', error));
+}
+
+function attachBrowserListener(listen: TauriListen): void {
+  void listen('browser-state', (event) => {
+    const payload = event.payload as BrowserStateEvent | null;
+    if (!payload || typeof payload.tabId !== 'string') return;
+    window.dispatchEvent(new CustomEvent('monolith:browserstate', { detail: payload }));
+  }).catch((error: unknown) => console.error('Failed to set up browser listener:', error));
+  void listen('browser-menu', (event) => {
+    const payload = event.payload as BrowserMenuEvent | null;
+    if (!payload || typeof payload.tabId !== 'string') return;
+    window.dispatchEvent(new CustomEvent('monolith:browsermenu', { detail: payload }));
+  }).catch((error: unknown) => console.error('Failed to set up browser menu listener:', error));
+  void listen('browser-menu-prepare', (event) => {
+    const payload = event.payload as { tabId?: string } | null;
+    if (!payload || typeof payload.tabId !== 'string') return;
+    window.dispatchEvent(new CustomEvent('monolith:browsermenuprepare', { detail: { tabId: payload.tabId } }));
+  }).catch((error: unknown) => console.error('Failed to set up browser menu prepare listener:', error));
+}
+
 function setupListeners(): void {
   const listen = getListen();
   if (listen) {
     attachPtyListener(listen);
     attachFsListener(listen);
+    attachTasksListener(listen);
+    attachBrowserListener(listen);
     return;
   }
 
@@ -918,6 +1157,8 @@ function setupListeners(): void {
     window.clearInterval(timer);
     attachPtyListener(ready);
     attachFsListener(ready);
+    attachTasksListener(ready);
+    attachBrowserListener(ready);
   }, 50);
   window.setTimeout(() => window.clearInterval(timer), 10000);
 }

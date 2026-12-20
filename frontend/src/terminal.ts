@@ -286,6 +286,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       state.epoch += 1;
       observer?.disconnect();
       sessions.delete(sessionId);
+      window.dispatchEvent(new CustomEvent('monolith:nativecontextchange'));
       if (state.pty) void window.monolithApi.terminate_terminal(sessionId).catch(() => {});
       state.refs?.term.dispose();
       root.remove();
@@ -358,6 +359,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       if (sessionId) sessions.delete(sessionId);
       sessionId = `${tab.id}-${++sessionSeq}`;
       tab.sessionId = sessionId;
+      window.dispatchEvent(new CustomEvent('monolith:nativecontextchange'));
       sessions.set(sessionId, state);
       const activeSessionId = sessionId;
 

@@ -142,7 +142,7 @@ Open Settings -> Extensions to:
 - Enable or disable an installed pack.
 - Open the extensions folder.
 - Remove a pack, optionally deleting its saved extension data.
-- Manage approved local connections and the managed OpenCode executable.
+- Manage approved local connections and managed service executables.
 - Stop running managed services.
 
 Packs are copied to the `extensions/<id>` folder inside the Monoloth config directory. Installs use a staging folder and replace an existing pack only after validation succeeds.
