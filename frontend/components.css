@@ -1686,7 +1686,8 @@ dialog.whats-new {
 .setting > .seg,
 .setting > .switch,
 .setting > .bg-slider,
-.setting > .font-picker {
+.setting > .font-picker,
+.setting > .btn {
     align-self: center;
 }
 

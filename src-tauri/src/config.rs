@@ -135,12 +135,7 @@ fn defaults() -> Map<String, Value> {
         "selected": "default",
         "custom": null
     }));
-    m.insert("mcp".into(), serde_json::json!({
-        "enabled": false,
-        "allowTerminalWrite": false,
-        "allowBrowserControl": false,
-        "allowTasksWrite": false
-    }));
+    m.insert("mcp".into(), serde_json::to_value(crate::mcp::McpSettings::default()).unwrap_or(Value::Null));
     m.insert("pinned_workspaces".into(), Value::Array(vec![]));
     m
 }

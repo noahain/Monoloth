@@ -4,6 +4,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::browser::{self, BrowserState};
 use crate::config::AppConfig;
+use crate::events;
 use crate::mcp::McpSettings;
 use crate::native_context::NativeContextState;
 use crate::pty::PtyManager;
@@ -73,32 +74,33 @@ pub fn list_tools() -> Vec<Value> {
             "maxChars": property("number", "Maximum page text characters. Default 8000, max 20000.")
         }), &[])),
         tool("browser_console", "Read console messages and page errors buffered for the current page.", object_schema(json!({
-            "tab": property("string", "Browser tab id."),
+            "tab": property("string", "Browser tab id. Defaults to the active browser tab."),
             "limit": property("number", "Maximum entries. Default 50, max 200."),
             "clear": property("boolean", "Clear the buffer after reading.")
         }), &[])),
         tool("browser_network", "Read best-effort fetch and XMLHttpRequest records buffered for the current page.", object_schema(json!({
-            "tab": property("string", "Browser tab id."),
+            "tab": property("string", "Browser tab id. Defaults to the active browser tab."),
             "limit": property("number", "Maximum entries. Default 50, max 200."),
             "clear": property("boolean", "Clear the buffer after reading.")
         }), &[])),
+        tool("browser_clear_data", "Clear cookies, site storage, cache, and service workers for the shared Browser profile. Open Browser tabs keep in-memory state until reloaded. Requires Browser control permission.", object_schema(json!({}), &[])),
         tool("browser_navigate", "Navigate a browser tab to an http or https URL and wait up to 15 seconds for load completion. Requires Browser control permission.", object_schema(json!({
             "url": property("string", "Destination http or https URL."),
             "tab": property("string", "Browser tab id. Defaults to the active browser tab.")
         }), &["url"])),
         tool("browser_back", "Go back one history entry and wait up to 15 seconds for navigation completion. Requires Browser control permission.", object_schema(json!({
-            "tab": property("string", "Browser tab id.")
+            "tab": property("string", "Browser tab id. Defaults to the active browser tab.")
         }), &[])),
         tool("browser_forward", "Go forward one history entry and wait up to 15 seconds for navigation completion. Requires Browser control permission.", object_schema(json!({
-            "tab": property("string", "Browser tab id.")
+            "tab": property("string", "Browser tab id. Defaults to the active browser tab.")
         }), &[])),
         tool("browser_reload", "Reload a browser tab and wait up to 15 seconds for load completion. Requires Browser control permission.", object_schema(json!({
-            "tab": property("string", "Browser tab id.")
+            "tab": property("string", "Browser tab id. Defaults to the active browser tab.")
         }), &[])),
         tool("browser_click", "Click an element by snapshot ref, CSS selector, or viewport x/y coordinates. Requires exactly one target form and Browser control permission.", json!({
             "type": "object",
             "properties": {
-                "tab": property("string", "Browser tab id."),
+                "tab": property("string", "Browser tab id. Defaults to the active browser tab."),
                 "ref": property("string", "Element ref from browser_snapshot."),
                 "selector": property("string", "CSS selector."),
                 "x": property("number", "Viewport x coordinate."),
@@ -114,7 +116,7 @@ pub fn list_tools() -> Vec<Value> {
         tool("browser_type", "Type text into an input, textarea, or contenteditable element. Requires exactly one of ref or selector and Browser control permission.", json!({
             "type": "object",
             "properties": {
-                "tab": property("string", "Browser tab id."),
+                "tab": property("string", "Browser tab id. Defaults to the active browser tab."),
                 "ref": property("string", "Element ref from browser_snapshot."),
                 "selector": property("string", "CSS selector."),
                 "text": property("string", "Text to enter."),
@@ -129,14 +131,14 @@ pub fn list_tools() -> Vec<Value> {
             "additionalProperties": false
         })),
         tool("browser_press_key", "Dispatch keyboard events on the focused element or exactly one ref/selector target. Requires Browser control permission.", object_schema(json!({
-            "tab": property("string", "Browser tab id."),
+            "tab": property("string", "Browser tab id. Defaults to the active browser tab."),
             "key": property("string", "Key name such as Enter, Escape, Tab, ArrowDown, or a single character."),
             "modifiers": json!({ "type": "array", "items": { "type": "string" }, "description": "Modifier names: ctrl, meta, alt, shift." }),
             "ref": property("string", "Optional element ref."),
             "selector": property("string", "Optional CSS selector.")
         }), &["key"])),
         tool("browser_eval", "Evaluate a synchronous JavaScript expression or statement in the page and return a JSON-serializable result. Requires Browser control permission.", object_schema(json!({
-            "tab": property("string", "Browser tab id."),
+            "tab": property("string", "Browser tab id. Defaults to the active browser tab."),
             "expression": property("string", "Synchronous JavaScript expression or statement.")
         }), &["expression"])),
         tool("tasks_read", "Read the workspace Tasks board: all todo lists with items and all notes with bodies.", object_schema(json!({
@@ -147,31 +149,51 @@ pub fn list_tools() -> Vec<Value> {
             "title": property("string", "Todo list title.")
         }), &["title"])),
         tool("tasks_add_item", "Add a task item to a todo list. Requires Task editing permission.", object_schema(json!({
-            "workspace": property("string", "Open workspace root path."),
+            "workspace": property("string", "Open workspace root path. Defaults to the active workspace."),
             "listId": property("string", "Todo list id from tasks_read."),
             "text": property("string", "Task text.")
         }), &["listId", "text"])),
         tool("tasks_update_item", "Update task text or done state. Requires Task editing permission.", object_schema(json!({
-            "workspace": property("string", "Open workspace root path."),
+            "workspace": property("string", "Open workspace root path. Defaults to the active workspace."),
             "itemId": property("string", "Task item id."),
             "text": property("string", "New task text."),
             "done": property("boolean", "New done state.")
         }), &["itemId"])),
         tool("tasks_delete_item", "Delete a task item. Requires Task editing permission.", object_schema(json!({
-            "workspace": property("string", "Open workspace root path."),
+            "workspace": property("string", "Open workspace root path. Defaults to the active workspace."),
             "itemId": property("string", "Task item id.")
         }), &["itemId"])),
         tool("notes_write", "Create a note or update an existing note. Requires Task editing permission.", object_schema(json!({
-            "workspace": property("string", "Open workspace root path."),
+            "workspace": property("string", "Open workspace root path. Defaults to the active workspace."),
             "noteId": property("string", "Existing note id. Omit to create a new note."),
             "title": property("string", "Note title."),
             "body": property("string", "Note body text.")
         }), &["title", "body"])),
         tool("notes_delete", "Delete a note. Requires Task editing permission.", object_schema(json!({
-            "workspace": property("string", "Open workspace root path."),
+            "workspace": property("string", "Open workspace root path. Defaults to the active workspace."),
             "noteId": property("string", "Note id.")
         }), &["noteId"])),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tool_descriptions_document_default_targets() {
+        let tools = list_tools();
+        for tool_value in tools {
+            let name = tool_value.get("name").and_then(Value::as_str).unwrap_or("");
+            let properties = tool_value.pointer("/inputSchema/properties");
+            if let Some(tab) = properties.and_then(|value| value.get("tab")).and_then(|value| value.get("description")).and_then(Value::as_str) {
+                assert!(tab.contains("Defaults to the active browser tab."), "{} tab description", name);
+            }
+            if let Some(workspace) = properties.and_then(|value| value.get("workspace")).and_then(|value| value.get("description")).and_then(Value::as_str) {
+                assert!(workspace.contains("Defaults to the active workspace."), "{} workspace description", name);
+            }
+        }
+    }
 }
 
 fn arg_str<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
@@ -239,7 +261,7 @@ async fn terminal_tool(app: &AppHandle, name: &str, args: &Value) -> ToolCallRes
         }
         "terminal_send" => {
             if !settings.allow_terminal_write {
-                return ToolCallResult::error("Terminal input is disabled in Monoloth Settings > MCP");
+                return ToolCallResult::error("Terminal input is disabled in Monoloth Settings → MCP");
             }
             let Some(input) = arg_str(args, "text") else {
                 return ToolCallResult::error("text is required");
@@ -276,9 +298,9 @@ async fn browser_tool(app: &AppHandle, name: &str, args: &Value) -> ToolCallResu
         Ok(value) => value,
         Err(error) => return ToolCallResult::error(error),
     };
-    let control = matches!(name, "browser_navigate" | "browser_back" | "browser_forward" | "browser_reload" | "browser_click" | "browser_type" | "browser_press_key" | "browser_eval");
+    let control = matches!(name, "browser_navigate" | "browser_back" | "browser_forward" | "browser_reload" | "browser_click" | "browser_type" | "browser_press_key" | "browser_eval" | "browser_clear_data");
     if control && !settings.allow_browser_control {
-        return ToolCallResult::error("Browser control is disabled in Monoloth Settings > MCP");
+        return ToolCallResult::error("Browser control is disabled in Monoloth Settings → MCP");
     }
     if name == "browser_click" {
         let has_ref = arg_str(args, "ref").map(|value| !value.trim().is_empty()).unwrap_or(false);
@@ -308,6 +330,10 @@ async fn browser_tool(app: &AppHandle, name: &str, args: &Value) -> ToolCallResu
         }
     }
     match name {
+        "browser_clear_data" => match browser::clear_browsing_data(app) {
+            Ok(()) => ToolCallResult::text("Cleared Browser cookies and site data. Open Browser tabs keep in-memory state until reloaded."),
+            Err(error) => ToolCallResult::error(error),
+        },
         "browser_list" => {
             let active = context.default_browser_id();
             let entries: Vec<Value> = browser.live_tab_ids().into_iter().filter_map(|id| {
@@ -475,7 +501,7 @@ fn tasks_tool(app: &AppHandle, name: &str, args: &Value) -> ToolCallResult {
     }
     let settings = McpSettings::from_config(&config);
     if !settings.allow_tasks_write {
-        return ToolCallResult::error("Task editing is disabled in Monoloth Settings > MCP");
+        return ToolCallResult::error("Task editing is disabled in Monoloth Settings → MCP");
     }
     let result = match name {
         "tasks_add_list" => match arg_str(args, "title") {
@@ -504,7 +530,7 @@ fn tasks_tool(app: &AppHandle, name: &str, args: &Value) -> ToolCallResult {
             let note_id = arg_opt(args, "noteId");
             return match tasks.save_note(&workspace, note_id, title, body) {
                 Ok(saved) => {
-                    let _ = app.emit("tasks-change", json!({ "workspace": workspace }));
+                    let _ = app.emit(events::TASKS_CHANGE, json!({ "workspace": workspace }));
                     ToolCallResult::text(pretty(&saved))
                 }
                 Err(error) => ToolCallResult::error(error),
@@ -518,7 +544,7 @@ fn tasks_tool(app: &AppHandle, name: &str, args: &Value) -> ToolCallResult {
     };
     match result {
         Ok(board) => {
-            let _ = app.emit("tasks-change", json!({ "workspace": workspace }));
+            let _ = app.emit(events::TASKS_CHANGE, json!({ "workspace": workspace }));
             ToolCallResult::text(pretty(&board))
         }
         Err(error) => ToolCallResult::error(error),

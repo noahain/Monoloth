@@ -53,6 +53,14 @@ impl OutputBuffer {
         self.exited = true;
     }
 
+    pub fn size(&self) -> (u16, u16) {
+        (self.cols, self.rows)
+    }
+
+    pub fn exited(&self) -> bool {
+        self.exited
+    }
+
     pub fn snapshot(&self, max_chars: Option<usize>) -> TerminalOutput {
         let mut text = strip_terminal_control(&self.raw);
         let mut truncated = self.truncated;
@@ -108,6 +116,10 @@ pub fn strip_terminal_control(raw: &str) -> String {
                 if chars.peek() == Some(&'\n') {
                     chars.next();
                     out.push('\n');
+                } else if let Some(position) = out.rfind('\n') {
+                    out.truncate(position + 1);
+                } else {
+                    out.clear();
                 }
             }
             '\x08' => {
@@ -129,6 +141,11 @@ mod tests {
     fn strips_csi_osc_and_control_sequences() {
         let raw = "a\x1b[31mred\x1b[0m b\x1b]0;title\x07 c\r\nd\x08e\x00";
         assert_eq!(strip_terminal_control(raw), "ared b c\ne");
+    }
+
+    #[test]
+    fn lone_carriage_return_rewrites_the_current_line() {
+        assert_eq!(strip_terminal_control("10%\r20%\rdone\nnext"), "done\nnext");
     }
 
     #[test]

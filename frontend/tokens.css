@@ -204,6 +204,11 @@
     --w-toast: 320px;
     --w-trail: 197px;
     --w-preview: 420px;
+    --w-browser-s: 390px;
+    --w-browser-m: 768px;
+    --w-browser-l: 1024px;
+    --w-tasks-rail: var(--w-sidebar);
+    --w-tasks-sheet: var(--w-modal);
     --h-chart: 120px;
     --w-caret: 7px;
     --w-scrollbar: 8px;

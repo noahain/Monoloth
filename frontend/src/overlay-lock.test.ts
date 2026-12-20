@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { acquireOverlay, isOverlayOpen, overlayCoversRect, overlayFullyCoversRect } from './overlay-lock';
+import { acquireOverlay, overlayCoversRect, overlayFullyCoversRect } from './overlay-lock';
 
 let events: boolean[] = [];
 const originalWindow = globalThis.window;
@@ -16,18 +16,18 @@ beforeEach(() => {
 
 afterEach(() => {
   (globalThis as { window?: unknown }).window = originalWindow;
-  while (isOverlayOpen()) acquireOverlay()();
 });
 
 describe('overlay lock', () => {
   it('stays open until every holder releases', () => {
+    const rect = { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 } as DOMRect;
     const releaseFirst = acquireOverlay();
     const releaseSecond = acquireOverlay();
-    expect(isOverlayOpen()).toBe(true);
+    expect(overlayCoversRect(rect)).toBe(true);
     releaseFirst();
-    expect(isOverlayOpen()).toBe(true);
+    expect(overlayCoversRect(rect)).toBe(true);
     releaseSecond();
-    expect(isOverlayOpen()).toBe(false);
+    expect(overlayCoversRect(rect)).toBe(false);
     expect(events).toEqual([true, true, true, false]);
   });
 
@@ -64,10 +64,11 @@ describe('overlay lock', () => {
   });
 
   it('treats repeated release of one token as a no-op', () => {
+    const rect = { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 } as DOMRect;
     const release = acquireOverlay();
     release();
     release();
-    expect(isOverlayOpen()).toBe(false);
+    expect(overlayCoversRect(rect)).toBe(false);
     expect(events).toEqual([true, false]);
   });
 });

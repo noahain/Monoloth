@@ -16,7 +16,7 @@ Every theme stylesheet is loaded after the app stylesheets, so your CSS can over
 
 ## Raw palette variables
 
-The raw palette is owned by `colors.css`. Each built-in color set redeclares these values, and custom sets in Settings -> Appearance are generated with the same variable names.
+The raw palette is owned by `colors.css`. Each built-in color set redeclares these values, and custom sets in Settings → Appearance are generated with the same variable names.
 
 ### Core colors
 

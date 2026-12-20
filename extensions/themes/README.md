@@ -1,6 +1,6 @@
 # Theme Extensions
 
-A theme extension is a CSS-only pack that adds a theme choice beside the built-in skins in Settings -> Appearance.
+A theme extension is a CSS-only pack that adds a theme choice beside the built-in skins in Settings → Appearance.
 
 See the [shared extension guide](../README.md) for manifest fields, installation, storage, safe mode, and security rules. For the full token catalog, continue to [Theme CSS reference](css-reference.md).
 
@@ -49,7 +49,7 @@ Example:
 
 ## How themes are applied
 
-When a theme pack is enabled, it appears in Settings -> Appearance alongside the built-in skins. Selecting it:
+When a theme pack is enabled, it appears in Settings → Appearance alongside the built-in skins. Selecting it:
 
 1. Sets the app root's `data-skin` attribute to the pack's `extends` base skin (default `solid`).
 2. Sets `data-extension-theme` on the root to the pack id.
@@ -181,5 +181,5 @@ All files in the pack are served from the pack asset base. The `entry`, `icon`, 
 | Install fails with "Theme CSS cannot use @import" | Remove `@import`; use local `url()` references or copy the rules into `theme.css`. |
 | Install fails with "Theme CSS cannot load a remote or absolute resource" | Replace remote, absolute, protocol-relative, or `..` URLs with relative assets inside the pack. |
 | Install fails with "Unknown base skin" | Set `extends` to one of `solid`, `transparent`, `acrylic`, `glass`, `frosted`, or `aero`. |
-| Theme is not listed in Appearance | Check that the pack is enabled, has no load error in Settings -> Extensions, and safe mode is off. |
+| Theme is not listed in Appearance | Check that the pack is enabled, has no load error in Settings → Extensions, and safe mode is off. |
 | Colors do not change | Override raw `--c-*` variables or semantic tokens; component rules may be more specific than your selector. |

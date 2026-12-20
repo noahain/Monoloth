@@ -1,3 +1,5 @@
+import { EVENTS } from './events';
+
 export interface ApiResponse {
   success: boolean;
   error?: string;
@@ -22,14 +24,11 @@ export interface BackgroundConfig {
   wallpaperColor: string;
 }
 
-export type BrowserWidthPreset = 's' | 'm' | 'l' | 'full';
-
 export interface BrowserMenuEvent {
   tabId: string;
   x: number;
   y: number;
-  selection: string;
-  editable: boolean;
+  token: string;
 }
 
 export interface BrowserStateEvent {
@@ -419,6 +418,8 @@ export interface MonolithApi {
   browser_focus(tabId: string): Promise<ApiResult>;
   browser_sync_url(tabId: string): Promise<ApiResult>;
   browser_capture_frame(tabId: string, x: number, y: number, width: number, height: number): Promise<ApiResult<{ dataUrl: string }>>;
+  browser_menu_selection(tabId: string, token: string): Promise<ApiResult<{ text: string }>>;
+  clear_browser_data(): Promise<ApiResult>;
   sync_native_state(snapshot: NativeContextSnapshot): Promise<ApiResult>;
   get_mcp_status(): Promise<ApiResult<McpStatus>>;
   set_mcp_settings(settings: McpSettings): Promise<ApiResult<McpStatus>>;
@@ -1051,6 +1052,14 @@ const api: MonolithApi = {
     return callApi('browser_capture_frame', { tabId, x, y, width, height }, (value) => ({ dataUrl: value as string }));
   },
 
+  browser_menu_selection(tabId, token) {
+    return callApi('browser_menu_selection', { tabId, token }, (value) => ({ text: value as string }));
+  },
+
+  clear_browser_data() {
+    return callApi('clear_browser_data', {});
+  },
+
   sync_native_state(snapshot) {
     return callApi('sync_native_state', { snapshot });
   },
@@ -1096,7 +1105,7 @@ function getListen(): TauriListen | null {
 }
 
 function attachPtyListener(listen: TauriListen): void {
-  void listen('pty-output', (event) => {
+  void listen(EVENTS.ptyOutput, (event) => {
     const payload = (event.payload ?? {}) as PtyPayload;
     const sessionId = payload.sessionId ?? 'main';
     const generation = payload.generation ?? 0;
@@ -1110,34 +1119,34 @@ function attachPtyListener(listen: TauriListen): void {
 }
 
 function attachFsListener(listen: TauriListen): void {
-  void listen('fs-change', () => {
-    window.dispatchEvent(new CustomEvent('monolith:fschange'));
+  void listen(EVENTS.fsChange, () => {
+    window.dispatchEvent(new CustomEvent(EVENTS.fsChangeWindow));
   }).catch((error: unknown) => console.error('Failed to set up filesystem listener:', error));
 }
 
 function attachTasksListener(listen: TauriListen): void {
-  void listen('tasks-change', (event) => {
+  void listen(EVENTS.tasksChange, (event) => {
     const payload = (event.payload ?? {}) as { workspace?: string };
     if (!payload.workspace) return;
-    window.dispatchEvent(new CustomEvent('monolith:taskschange', { detail: payload.workspace }));
+    window.dispatchEvent(new CustomEvent(EVENTS.tasksChangeWindow, { detail: payload.workspace }));
   }).catch((error: unknown) => console.error('Failed to set up tasks listener:', error));
 }
 
 function attachBrowserListener(listen: TauriListen): void {
-  void listen('browser-state', (event) => {
+  void listen(EVENTS.browserState, (event) => {
     const payload = event.payload as BrowserStateEvent | null;
     if (!payload || typeof payload.tabId !== 'string') return;
-    window.dispatchEvent(new CustomEvent('monolith:browserstate', { detail: payload }));
+    window.dispatchEvent(new CustomEvent(EVENTS.browserStateWindow, { detail: payload }));
   }).catch((error: unknown) => console.error('Failed to set up browser listener:', error));
-  void listen('browser-menu', (event) => {
+  void listen(EVENTS.browserMenu, (event) => {
     const payload = event.payload as BrowserMenuEvent | null;
     if (!payload || typeof payload.tabId !== 'string') return;
-    window.dispatchEvent(new CustomEvent('monolith:browsermenu', { detail: payload }));
+    window.dispatchEvent(new CustomEvent(EVENTS.browserMenuWindow, { detail: payload }));
   }).catch((error: unknown) => console.error('Failed to set up browser menu listener:', error));
-  void listen('browser-menu-prepare', (event) => {
+  void listen(EVENTS.browserMenuPrepare, (event) => {
     const payload = event.payload as { tabId?: string } | null;
     if (!payload || typeof payload.tabId !== 'string') return;
-    window.dispatchEvent(new CustomEvent('monolith:browsermenuprepare', { detail: { tabId: payload.tabId } }));
+    window.dispatchEvent(new CustomEvent(EVENTS.browserMenuPrepareWindow, { detail: { tabId: payload.tabId } }));
   }).catch((error: unknown) => console.error('Failed to set up browser menu prepare listener:', error));
 }
 

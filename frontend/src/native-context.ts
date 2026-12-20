@@ -55,7 +55,7 @@ export function buildNativeContext(input: NativeContextInput): NativeContextSnap
     activeWorkspace: input.activeRoot || null,
     openWorkspaces: input.workspaces.map((entry) => entry.root),
     defaultTerminalId: recentTerminal && activeTerminalIds.has(recentTerminal) ? recentTerminal : null,
-    defaultBrowserId: browserTab ? browserTab.id : null,
+    defaultBrowserId: browserTab ? browserTab.sessionId ?? browserTab.id : null,
     terminals
   };
 }

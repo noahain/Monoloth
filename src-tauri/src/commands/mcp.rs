@@ -15,14 +15,7 @@ pub fn set_mcp_settings(
     state: State<McpState>,
     settings: McpSettings,
 ) -> Result<McpStatus, String> {
-    if settings.enabled && !state.is_running() {
-        mcp::start_server(app.clone(), &state, &settings).map_err(|error| {
-            state.mark_error(error.clone());
-            error
-        })?;
-    } else if !settings.enabled {
-        state.stop();
-    }
+    mcp::apply_settings(&app, &state, &settings)?;
     config.set("mcp", serde_json::to_value(&settings).map_err(|error| error.to_string())?);
     if settings.enabled && !state.is_running() {
         let error = "MCP server did not start".to_string();

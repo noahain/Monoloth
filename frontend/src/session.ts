@@ -1,6 +1,6 @@
-import { isHttpUrl } from './browser-url';
+import { isBrowserWidthPreset, isHttpUrl } from './browser-url';
 import { normalizeSizes, type SerializedNode, type SerializedTab } from './groups';
-import { surfaces, type BrowserWidthPreset } from './surfaces';
+import { surfaces } from './surfaces';
 
 export const SESSION_VERSION = 1;
 
@@ -54,12 +54,6 @@ function firstGroupId(node: SerializedNode): string | null {
     if (found) return found;
   }
   return null;
-}
-
-const BROWSER_WIDTH_PRESETS: ReadonlySet<string> = new Set(['s', 'm', 'l', 'full']);
-
-function isBrowserWidthPreset(value: unknown): value is BrowserWidthPreset {
-  return typeof value === 'string' && BROWSER_WIDTH_PRESETS.has(value);
 }
 
 function sanitizeTab(raw: unknown, knownTypes: Set<string>): SerializedTab | null {

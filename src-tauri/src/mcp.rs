@@ -12,6 +12,7 @@ use crate::config::{self, AppConfig};
 use crate::mcp_tools;
 
 pub const PROTOCOL_VERSION: &str = "2025-11-25";
+pub const MAX_LINE_BYTES: usize = 8 * 1024 * 1024;
 const SUPPORTED_VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -44,7 +45,6 @@ impl McpSettings {
 pub struct Endpoint {
     pub port: u16,
     pub token: String,
-    pub pid: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -152,7 +152,7 @@ pub fn start_server(app: AppHandle, state: &McpState, settings: &McpSettings) ->
     let listener = tauri::async_runtime::block_on(async move { TcpListener::from_std(std_listener) })
         .map_err(|error| format!("Could not start MCP listener: {}", error))?;
     let token = generate_token();
-    write_endpoint(&Endpoint { port, token: token.clone(), pid: std::process::id() })?;
+    write_endpoint(&Endpoint { port, token: token.clone() })?;
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     {
         let mut inner = state.inner.lock();
@@ -249,7 +249,7 @@ async fn handle_connection(
                 Err(_) => break,
             }
         };
-        if read > 8 * 1024 * 1024 {
+        if read > MAX_LINE_BYTES {
             break;
         }
         let trimmed = line.trim();
@@ -333,5 +333,20 @@ async fn handle_message(app: &AppHandle, message: Value, mut shutdown: watch::Re
         "resources/templates/list" => Some(result_response(id, json!({ "resourceTemplates": [] }))),
         "prompts/list" => Some(result_response(id, json!({ "prompts": [] }))),
         _ => Some(error_response(id, -32601, "Method not found")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mcp_settings_use_the_frontend_config_keys() {
+        let value = serde_json::to_value(McpSettings::default()).unwrap();
+        for key in ["enabled", "allowTerminalWrite", "allowBrowserControl", "allowTasksWrite"] {
+            assert!(value.get(key).and_then(Value::as_bool).is_some(), "missing key {}", key);
+        }
+        let decoded: McpSettings = serde_json::from_value(value).unwrap();
+        assert_eq!(decoded, McpSettings::default());
     }
 }

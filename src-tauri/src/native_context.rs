@@ -104,14 +104,6 @@ impl NativeContextState {
         self.inner.lock().default_browser_id.clone()
     }
 
-    pub fn active_workspace(&self) -> Option<String> {
-        self.inner.lock().active_workspace.clone()
-    }
-
-    pub fn snapshot_revision(&self) -> u64 {
-        self.inner.lock().revision
-    }
-
     pub fn resolve_workspace(&self, explicit: Option<&str>) -> Result<String, String> {
         let inner = self.inner.lock();
         if let Some(value) = explicit.map(str::trim).filter(|value| !value.is_empty()) {

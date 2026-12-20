@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hostForUrl, isHttpUrl, normalizeBrowserInput } from './browser-url';
+import { BROWSER_WIDTH_PRESETS, browserWidthPreset, hostForUrl, isBrowserWidthPreset, isHttpUrl, normalizeBrowserInput } from './browser-url';
 
 describe('normalizeBrowserInput', () => {
   it('adds http for localhost, loopback, and explicit ports', () => {
@@ -40,5 +40,15 @@ describe('isHttpUrl and hostForUrl', () => {
     expect(hostForUrl('https://example.com/x')).toBe('example.com');
     expect(hostForUrl('about:blank')).toBe('Browser');
     expect(hostForUrl('not a url')).toBe('Browser');
+  });
+});
+
+describe('browser width presets', () => {
+  it('uses one preset list for validation and fallback', () => {
+    expect(BROWSER_WIDTH_PRESETS).toEqual(['s', 'm', 'l', 'full']);
+    expect(isBrowserWidthPreset('m')).toBe(true);
+    expect(isBrowserWidthPreset('huge')).toBe(false);
+    expect(browserWidthPreset('l')).toBe('l');
+    expect(browserWidthPreset(undefined)).toBe('full');
   });
 });

@@ -155,11 +155,11 @@ const connectionId = await rpc('services.requestManaged', { service: 'opencode' 
 1. The bridge checks `event.source`, `launch-service`, and that `service` is a non-empty string.
 2. The frontend asks `list_managed_launchers` for this extension and checks that the requested service id is declared. Missing ids return `launch_service_unsupported`.
 3. If lookup fails, the bridge returns `service_unavailable`.
-4. Unless the user suppressed `Start managed service` in Settings -> Dialogs, Monoloth shows a modal dialog:
+4. Unless the user suppressed `Start managed service` in Settings → Dialogs, Monoloth shows a modal dialog:
 
    Title: `Start <name>?`
 
-   Body: `<extension> wants to start <name>. Monoloth will run its declared command on a loopback port with generated credentials and keep it running until you stop it in Settings -> Extensions or close Monoloth.`
+   Body: `<extension> wants to start <name>. Monoloth will run its declared command on a loopback port with generated credentials and keep it running until you stop it in Settings → Extensions or close Monoloth.`
 
    Buttons: `Start <name>` and `Cancel`.
 
@@ -273,7 +273,7 @@ The Settings **Managed services** list displays the label, a static `Running` ba
 
 ## Stopping and cleanup
 
-- **Settings -> Extensions -> Managed services -> Stop** kills and waits for the child, forgets the session secret, removes the managed connection, and cancels any streams for the connection.
+- **Settings → Extensions -> Managed services -> Stop** kills and waits for the child, forgets the session secret, removes the managed connection, and cancels any streams for the connection.
 - **Removing the extension** stops all managed services owned by that extension, cleans its connections and streams, and clears its launcher executable overrides.
 - **Exiting Monoloth** drops the managed state; its `Drop` implementation kills and waits for every managed child.
 - **Closing a surface tab** does not stop the managed service. It stays available for another tab or a later reopen while Monoloth is running.
@@ -284,7 +284,7 @@ The Settings **Managed services** list displays the label, a static `Running` ba
 
 ## Settings
 
-Settings -> Extensions has a dynamic **Managed launchers** section listing every service declared by installed surface packs that have `launch-service` and at least one service. The section is hidden when no launchers exist.
+Settings → Extensions has a dynamic **Managed launchers** section listing every service declared by installed surface packs that have `launch-service` and at least one service. The section is hidden when no launchers exist.
 
 Each row shows:
 
@@ -301,7 +301,7 @@ extensions.launcher.services.<extensionId>.<serviceId>
 
 New overrides take precedence over the manifest `command`. A successful save shows `Launcher executable saved`. Invalid or empty values fail and show an error toast.
 
-The confirmation prompt `Start managed service` can be disabled in Settings -> Dialogs or suppressed with **Don't ask again** in the prompt. When suppressed, `services.requestManaged` starts the declared service without showing the dialog. Re-enable the prompt in Settings -> Dialogs to require confirmation again.
+The confirmation prompt `Start managed service` can be disabled in Settings → Dialogs or suppressed with **Don't ask again** in the prompt. When suppressed, `services.requestManaged` starts the declared service without showing the dialog. Re-enable the prompt in Settings → Dialogs to require confirmation again.
 
 ## Errors
 
@@ -316,7 +316,7 @@ The confirmation prompt `Start managed service` can be disabled in Settings -> D
 
 Possible backend `launch_failed` messages include:
 
-- `Could not start <name>. Check the executable in Settings -> Extensions.`
+- `Could not start <name>. Check the executable in Settings → Extensions.`
 - `Workspace folder is not available.`
 - `<name> exited before it was ready (code N).`
 - `<name> did not become ready in time.`
@@ -351,7 +351,7 @@ async function startDeclaredService(rpc, serviceId) {
   } catch (error) {
     if (error.code === 'launch_cancelled') return null;
     if (error.code === 'launch_failed') {
-      // Show error.message and point the user to Settings -> Extensions for the executable.
+      // Show error.message and point the user to Settings → Extensions for the executable.
     }
     throw error;
   }
@@ -374,9 +374,9 @@ if (launchers.some((entry) => entry.id === 'opencode')) {
 ## Security notes
 
 - The manifest is installed with a user trust warning and declares the exact command, args, env, auth, and readiness path. Monoloth validates the declaration before installation and before launch.
-- Every launch asks for user confirmation unless the user explicitly suppresses `Start managed service` in Settings -> Dialogs or checks **Don't ask again**. Suppressing a confirmation allows an installed qualifying surface to start its declared services without a prompt.
+- Every launch asks for user confirmation unless the user explicitly suppresses `Start managed service` in Settings → Dialogs or checks **Don't ask again**. Suppressing a confirmation allows an installed qualifying surface to start its declared services without a prompt.
 - The host supplies the loopback port and generated credentials. A surface cannot supply a shell command, choose a port, or inspect the generated password.
 - Commands run directly without a shell. Stdio is null. On Windows the child runs without a console window.
 - Managed secrets are remembered only in session memory and never written to config or the credential store. No automatic restarts occur.
-- Users can override each declared service's executable in Settings -> Extensions, which is useful when an executable is not on PATH or needs a custom path.
+- Users can override each declared service's executable in Settings → Extensions, which is useful when an executable is not on PATH or needs a custom path.
 - Managed servers bind to `127.0.0.1` and surfaces reach them only through Monoloth's loopback service bridge.

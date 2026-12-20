@@ -1,4 +1,6 @@
 import { showContextMenu } from './context-menu';
+import { isDialogSuppressed, showConfirm } from './dialog';
+import { EVENTS } from './events';
 import { svgIcon } from './icons';
 import { motionMode, readEasing, reducedMotion, revealElement, runAnim } from './motion';
 import type { ApiResult, TaskBoard, TaskItem, TaskList, TaskNote } from './tauri-bridge';
@@ -28,6 +30,13 @@ function fieldRef(element: HTMLElement): TaskFieldRef | null {
 
 function isEditable(value: Element | null): value is Editable {
   return value instanceof HTMLInputElement || value instanceof HTMLTextAreaElement;
+}
+
+interface EditState {
+  ref: TaskFieldRef;
+  value: string;
+  start: number | null;
+  end: number | null;
 }
 
 function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
@@ -109,6 +118,37 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     return hasDirtyDraft([{ focused: true, value: active.value, savedValue: savedFieldValue(board, ref) }], pendingSaves);
   }
 
+  function captureEditState(): EditState | null {
+    const active = document.activeElement;
+    if (!isEditable(active) || !root.contains(active)) return null;
+    const ref = fieldRef(active);
+    if (!ref) return null;
+    return { ref, value: active.value, start: active.selectionStart, end: active.selectionEnd };
+  }
+
+  function restoreEditState(state: EditState | null): void {
+    if (!state) return;
+    for (const element of root.querySelectorAll<Editable>('input, textarea')) {
+      const ref = fieldRef(element);
+      if (!ref || JSON.stringify(ref) !== JSON.stringify(state.ref)) continue;
+      const changed = element.value !== state.value;
+      if (changed) element.value = state.value;
+      element.focus({ preventScroll: true });
+      if (state.start !== null && state.end !== null) {
+        const max = element.value.length;
+        element.setSelectionRange(Math.min(state.start, max), Math.min(state.end, max));
+      }
+      if (changed) element.dispatchEvent(new Event('input', { bubbles: true }));
+      break;
+    }
+  }
+
+  function renderPreservingEdits(): void {
+    const state = captureEditState();
+    render();
+    restoreEditState(state);
+  }
+
   function renderBanner(): void {
     root.querySelector('.tasks-banner')?.remove();
     if (!lastFailed) return;
@@ -150,28 +190,11 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       return true;
     }
     if (!force && hasLoadedBoard && loadError === null && JSON.stringify(result.board) === JSON.stringify(board)) return false;
-    const active = document.activeElement;
-    const activeEditable = isEditable(active) && root.contains(active) ? active : null;
-    const activeRef = activeEditable ? fieldRef(activeEditable) : null;
-    const activeRange = activeEditable
-      ? { start: activeEditable.selectionStart, end: activeEditable.selectionEnd }
-      : null;
     hasLoadedBoard = true;
     loadError = null;
     board = result.board;
     selection = nextSelection(board, selection);
-    render();
-    if (activeRef && activeRange) {
-      for (const element of root.querySelectorAll<Editable>('input, textarea')) {
-        const ref = fieldRef(element);
-        if (!ref || JSON.stringify(ref) !== JSON.stringify(activeRef)) continue;
-        element.focus({ preventScroll: true });
-        if (activeRange.start !== null && activeRange.end !== null) {
-          element.setSelectionRange(activeRange.start, activeRange.end);
-        }
-        break;
-      }
-    }
+    renderPreservingEdits();
     return true;
   }
 
@@ -185,7 +208,6 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
 
   async function mutate(
     run: () => Promise<MutationResult>,
-    keepDraftOnError = false,
     onSuccess?: (result: MutationResult) => void
   ): Promise<MutationResult | null> {
     pendingSaves += 1;
@@ -194,7 +216,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     if (disposed) return null;
     if (!result.success) {
       showToast(result.error ?? 'Could not save changes');
-      if (!keepDraftOnError) render();
+      render();
       return null;
     }
     board = result.board;
@@ -204,7 +226,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       pendingReload = false;
       if (await loadBoard()) return result;
     }
-    render();
+    renderPreservingEdits();
     return result;
   }
 
@@ -234,7 +256,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       pendingReload = false;
       if (await loadBoard()) return;
     }
-    if (document.activeElement !== element) render();
+    if (document.activeElement !== element) renderPreservingEdits();
   }
 
   function bindCommit(input: Editable, ref: TaskFieldRef): void {
@@ -247,7 +269,6 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
   function addList(): void {
     void mutate(
       () => window.monolithApi.create_task_list(workspaceRoot, 'New todo list'),
-      false,
       (saved) => {
         const created = saved.board.lists[saved.board.lists.length - 1];
         if (!created) return;
@@ -260,7 +281,6 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
   function addNote(): void {
     void mutate(
       () => window.monolithApi.save_task_note(workspaceRoot, null, '', ''),
-      false,
       (saved) => {
         const noteId = saved.noteId ?? saved.board.notes[saved.board.notes.length - 1]?.id;
         if (!noteId) return;
@@ -279,18 +299,39 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     title?.select();
   }
 
-  function deleteList(listId: string): void {
-    selection = null;
-    void mutate(() => window.monolithApi.delete_task_list(workspaceRoot, listId));
+  async function confirmDelete(prefKey: string, title: string, message: string): Promise<boolean> {
+    if (isDialogSuppressed(prefKey)) return true;
+    const confirmed = await showConfirm(title, message, { destructive: true, prefKey });
+    return confirmed && !disposed;
   }
 
-  function deleteNote(noteId: string): void {
-    selection = null;
-    void mutate(() => window.monolithApi.delete_task_note(workspaceRoot, noteId));
+  async function deleteList(listId: string): Promise<void> {
+    const list = board.lists.find((entry) => entry.id === listId);
+    if (!list) return;
+    const title = list.title || 'Untitled todo list';
+    const count = list.items.length;
+    const detail = count > 0 ? ` and its ${count} ${count === 1 ? 'item' : 'items'}` : '';
+    if (!(await confirmDelete('confirmDeleteTodoList', 'Delete todo list', `Delete "${title}"${detail}? This cannot be undone.`))) return;
+    await mutate(() => window.monolithApi.delete_task_list(workspaceRoot, listId));
   }
 
-  function deleteItem(itemId: string): void {
-    void mutate(() => window.monolithApi.delete_task_item(workspaceRoot, itemId));
+  async function deleteNote(noteId: string): Promise<void> {
+    const note = board.notes.find((entry) => entry.id === noteId);
+    if (!note) return;
+    const title = note.title || 'Untitled note';
+    if (!(await confirmDelete('confirmDeleteNote', 'Delete note', `Delete "${title}"? This cannot be undone.`))) return;
+    await mutate(() => window.monolithApi.delete_task_note(workspaceRoot, noteId));
+  }
+
+  async function deleteItem(itemId: string): Promise<void> {
+    let item: TaskItem | undefined;
+    for (const list of board.lists) {
+      item = list.items.find((entry) => entry.id === itemId);
+      if (item) break;
+    }
+    if (!item) return;
+    if (!(await confirmDelete('confirmDeleteTask', 'Delete task', `Delete "${item.text}"? This cannot be undone.`))) return;
+    await mutate(() => window.monolithApi.delete_task_item(workspaceRoot, itemId));
   }
 
   function toggleItemDone(item: TaskItem): void {
@@ -307,8 +348,8 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         icon: 'i-x',
         danger: true,
         run: () => {
-          if (kind === 'list') deleteList(entry.id);
-          else deleteNote(entry.id);
+          if (kind === 'list') void deleteList(entry.id);
+          else void deleteNote(entry.id);
         }
       }]
     ], { footer: title });
@@ -341,8 +382,8 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         remove.setAttribute('data-tip', kind === 'list' ? 'Delete todo list' : 'Delete note');
         remove.appendChild(svgIcon('i-x', 'i i--sm'));
         remove.addEventListener('click', () => {
-          if (kind === 'list') deleteList(entry.id);
-          else deleteNote(entry.id);
+          if (kind === 'list') void deleteList(entry.id);
+          else void deleteNote(entry.id);
         });
         item.append(open, remove);
         item.addEventListener('contextmenu', (event) => {
@@ -385,7 +426,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     remove.setAttribute('aria-label', 'Delete todo list');
     remove.setAttribute('data-tip', 'Delete todo list');
     remove.appendChild(svgIcon('i-x', 'i i--sm'));
-    remove.addEventListener('click', () => deleteList(list.id));
+    remove.addEventListener('click', () => { void deleteList(list.id); });
     bar.appendChild(remove);
     const title = make('input', 'tasks-sheet__title');
     title.value = list.title;
@@ -406,7 +447,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     const updateCount = (): void => {
       const done = list.items.filter((entry) => entry.done).length;
       const total = list.items.length;
-      count.textContent = `${total} ${total === 1 ? 'item' : 'items'}${done > 0 ? ` ? ${done} done` : ''}`;
+      count.textContent = `${total} ${total === 1 ? 'item' : 'items'}${done > 0 ? ` · ${done} done` : ''}`;
     };
     updateCount();
     for (const item of list.items) {
@@ -422,7 +463,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
             icon: 'i-check',
             run: () => toggleItemDone(item)
           }],
-          [{ label: 'Delete task', icon: 'i-x', danger: true, run: () => deleteItem(item.id) }]
+          [{ label: 'Delete task', icon: 'i-x', danger: true, run: () => { void deleteItem(item.id); } }]
         ], { footer: list.title || 'Untitled todo list' });
       });
       const checkLabel = make('label', 'check');
@@ -467,7 +508,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       del.setAttribute('aria-label', 'Delete task');
       del.setAttribute('data-tip', 'Delete task');
       del.appendChild(svgIcon('i-x', 'i i--sm'));
-      del.addEventListener('click', () => deleteItem(item.id));
+      del.addEventListener('click', () => { void deleteItem(item.id); });
       row.append(checkLabel, text, del);
       items.appendChild(row);
     }
@@ -498,22 +539,16 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     foot.append(make('span', 'setting__hint', 'Changes save automatically.'), count);
     sheet.appendChild(foot);
 
-    head.addEventListener('contextmenu', (event) => {
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      if (target?.closest('input, textarea')) return;
-      showContextMenu(event, [
-        [{ label: 'Add item', icon: 'i-plus', run: () => input.focus() }],
-        [{ label: 'Delete todo list', icon: 'i-x', danger: true, run: () => deleteList(list.id) }]
-      ], { footer: list.title || 'Untitled todo list' });
-    });
-    items.addEventListener('contextmenu', (event) => {
+    const openListMenu = (event: MouseEvent): void => {
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (target?.closest('.tasks-item, input, textarea')) return;
       showContextMenu(event, [
         [{ label: 'Add item', icon: 'i-plus', run: () => input.focus() }],
-        [{ label: 'Delete todo list', icon: 'i-x', danger: true, run: () => deleteList(list.id) }]
+        [{ label: 'Delete todo list', icon: 'i-x', danger: true, run: () => { void deleteList(list.id); } }]
       ], { footer: list.title || 'Untitled todo list' });
-    });
+    };
+    head.addEventListener('contextmenu', openListMenu);
+    items.addEventListener('contextmenu', openListMenu);
     main.appendChild(sheet);
   }
 
@@ -533,7 +568,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     remove.setAttribute('aria-label', 'Delete note');
     remove.setAttribute('data-tip', 'Delete note');
     remove.appendChild(svgIcon('i-x', 'i i--sm'));
-    remove.addEventListener('click', () => deleteNote(note.id));
+    remove.addEventListener('click', () => { void deleteNote(note.id); });
     bar.append(eyebrow, remove);
     const title = make('input', 'tasks-sheet__title');
     title.value = note.title;
@@ -547,7 +582,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (target?.closest('input, textarea')) return;
       showContextMenu(event, [[
-        { label: 'Delete note', icon: 'i-x', danger: true, run: () => deleteNote(note.id) }
+        { label: 'Delete note', icon: 'i-x', danger: true, run: () => { void deleteNote(note.id); } }
       ]], { footer: note.title || 'Untitled note' });
     });
     sheet.appendChild(head);
@@ -712,7 +747,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     requestReload();
   }
 
-  window.addEventListener('monolith:taskschange', onTasksChange);
+  window.addEventListener(EVENTS.tasksChangeWindow, onTasksChange);
 
   const surface: SurfaceInstance = {
     node: root,
@@ -726,7 +761,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     dispose(): void {
       disposed = true;
       window.clearTimeout(bodyTimer);
-      window.removeEventListener('monolith:taskschange', onTasksChange);
+      window.removeEventListener(EVENTS.tasksChangeWindow, onTasksChange);
       root.remove();
     }
   };

@@ -5,12 +5,28 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, Url};
 
+use crate::events;
+
 const INSTRUMENTATION_SCRIPT: &str = include_str!("browser_agent.js");
 const TOOL_SCRIPT: &str = include_str!("browser_tools.js");
 
-pub fn combined_script(tab_id: &str) -> String {
-    let encoded = serde_json::to_string(tab_id).unwrap_or_else(|_| "\"\"".to_string());
-    format!("window.__MONOLOTH_TAB_ID__ = {};\n{}\n{}", encoded, INSTRUMENTATION_SCRIPT, TOOL_SCRIPT)
+const MENU_SCHEME: &str = "https";
+pub const MENU_HOST: &str = "monolith-menu.invalid";
+pub const MENU_PREPARE_PATH: &str = "/prepare";
+pub const MENU_PATH: &str = "/menu";
+const MENU_QUERY_X: &str = "x";
+const MENU_QUERY_Y: &str = "y";
+const MENU_QUERY_TOKEN: &str = "token";
+
+pub fn combined_script() -> String {
+    let menu = serde_json::json!({
+        "scheme": MENU_SCHEME,
+        "host": MENU_HOST,
+        "preparePath": MENU_PREPARE_PATH,
+        "menuPath": MENU_PATH,
+        "query": { "x": MENU_QUERY_X, "y": MENU_QUERY_Y, "token": MENU_QUERY_TOKEN }
+    });
+    format!("window.__MONOLOTH_MENU__ = {};\n{}\n{}", menu, INSTRUMENTATION_SCRIPT, TOOL_SCRIPT)
 }
 static FOCUS_SEQ: AtomicU64 = AtomicU64::new(1);
 static CREATED_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -52,10 +68,6 @@ pub fn webview_label(tab_id: &str) -> String {
     format!("browser-{}", tab_id)
 }
 
-pub fn instrumentation_script() -> &'static str {
-    INSTRUMENTATION_SCRIPT
-}
-
 pub fn is_http_url(raw: &str) -> bool {
     match Url::parse(raw) {
         Ok(url) => matches!(url.scheme(), "http" | "https"),
@@ -75,6 +87,42 @@ pub fn is_allowed_navigation(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https") || (url.scheme() == "about" && url.path() == "blank")
 }
 
+pub enum MenuNotification {
+    Prepare,
+    Menu { x: f64, y: f64, token: String },
+}
+
+pub fn parse_menu_url(url: &Url) -> Option<MenuNotification> {
+    if url.scheme() != MENU_SCHEME || url.host_str() != Some(MENU_HOST) {
+        return None;
+    }
+    if url.path() == MENU_PREPARE_PATH {
+        return Some(MenuNotification::Prepare);
+    }
+    if url.path() != MENU_PATH {
+        return None;
+    }
+    let mut x = 0.0;
+    let mut y = 0.0;
+    let mut token = String::new();
+    for (key, value) in url.query_pairs() {
+        if key.as_ref() == MENU_QUERY_X {
+            x = value.parse::<f64>().unwrap_or(0.0);
+        } else if key.as_ref() == MENU_QUERY_Y {
+            y = value.parse::<f64>().unwrap_or(0.0);
+        } else if key.as_ref() == MENU_QUERY_TOKEN {
+            token = value.chars().take(128).collect();
+        }
+    }
+    if !x.is_finite() {
+        x = 0.0;
+    }
+    if !y.is_finite() {
+        y = 0.0;
+    }
+    Some(MenuNotification::Menu { x: x.clamp(0.0, 100_000.0), y: y.clamp(0.0, 100_000.0), token })
+}
+
 pub fn parse_history_target(raw: &str) -> Result<Url, String> {
     let url = Url::parse(raw.trim()).map_err(|_| format!("Invalid history URL: {}", raw))?;
     if is_allowed_navigation(&url) {
@@ -92,6 +140,11 @@ pub fn initial_url(raw: &str) -> String {
     }
 }
 
+pub fn clear_browsing_data(app: &AppHandle) -> Result<(), String> {
+    let main = app.try_state::<crate::MainWindow>().ok_or_else(|| "Main window not found".to_string())?;
+    main.0.clear_all_browsing_data().map_err(|error| format!("Could not clear Browser data: {}", error))
+}
+
 impl BrowserSession {
     fn new(tab_id: &str, label: &str, workspace: &str, url: &str) -> Self {
         Self {
@@ -103,7 +156,7 @@ impl BrowserSession {
             url: url.to_string(),
             title: String::new(),
             loading: false,
-            pending: None,
+            pending: Some(url.to_string()),
             last_focus: 0,
             created_seq: CREATED_SEQ.fetch_add(1, Ordering::SeqCst),
         }
@@ -212,7 +265,7 @@ impl BrowserSession {
 
 impl BrowserState {
     fn emit(&self, app: &AppHandle, event: BrowserStateEvent) {
-        let _ = app.emit("browser-state", event);
+        let _ = app.emit(events::BROWSER_STATE, event);
     }
 
     pub fn emit_snapshot(&self, app: &AppHandle, tab_id: &str) {
@@ -257,10 +310,6 @@ impl BrowserState {
 
     pub fn loading(&self, tab_id: &str) -> bool {
         self.sessions.lock().get(tab_id).map(|session| session.loading).unwrap_or(false)
-    }
-
-    pub fn current_url(&self, tab_id: &str) -> Option<String> {
-        self.sessions.lock().get(tab_id).map(|session| session.url.clone())
     }
 
     pub fn live_tab_ids(&self) -> Vec<String> {
@@ -490,6 +539,35 @@ mod tests {
         assert_eq!(session.prepare_forward().as_deref(), Some("https://b.test/"));
         assert_eq!(session.index, 2);
         assert!(session.prepare_forward().is_none());
+    }
+
+    #[test]
+    fn initial_page_load_does_not_duplicate_starting_url() {
+        let mut session = BrowserSession::new("t1", "browser-t1", "C:\\repo", "https://example.com/");
+        session.on_started("https://example.com/");
+        session.on_finished("https://example.com/");
+        assert_eq!(session.history, vec!["https://example.com/"]);
+        assert_eq!(session.index, 0);
+        assert!(!session.event().can_go_back);
+    }
+
+    #[test]
+    fn menu_notifications_are_parsed_only_from_the_internal_host() {
+        let menu_url = format!(
+            "{}://{}{}?{}={}&{}={}&{}={}",
+            MENU_SCHEME, MENU_HOST, MENU_PATH, MENU_QUERY_X, 12, MENU_QUERY_Y, 34, MENU_QUERY_TOKEN, "abc"
+        );
+        match parse_menu_url(&Url::parse(&menu_url).unwrap()) {
+            Some(MenuNotification::Menu { x, y, token }) => {
+                assert_eq!(x, 12.0);
+                assert_eq!(y, 34.0);
+                assert_eq!(token, "abc");
+            }
+            _ => panic!("expected menu notification"),
+        }
+        let prepare_url = format!("{}://{}{}", MENU_SCHEME, MENU_HOST, MENU_PREPARE_PATH);
+        assert!(matches!(parse_menu_url(&Url::parse(&prepare_url).unwrap()), Some(MenuNotification::Prepare)));
+        assert!(parse_menu_url(&Url::parse("https://example.com/menu?x=1&y=2").unwrap()).is_none());
     }
 
     #[test]

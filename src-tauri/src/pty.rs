@@ -262,13 +262,13 @@ impl PtyManager {
 
     pub fn output_size(&self, session_id: &str) -> Option<(u16, u16)> {
         let buffer = self.outputs.lock().get(session_id)?.clone();
-        let snapshot = buffer.lock().snapshot(None);
-        Some((snapshot.cols, snapshot.rows))
+        let size = buffer.lock().size();
+        Some(size)
     }
 
     pub fn terminal_exited(&self, session_id: &str) -> Option<bool> {
         let buffer = self.outputs.lock().get(session_id)?.clone();
-        let exited = buffer.lock().snapshot(None).exited;
+        let exited = buffer.lock().exited();
         Some(exited)
     }
 

@@ -11,7 +11,7 @@ This folder documents the extension platform for pack authors:
   - [Local services](surfaces/local-services.md): approved loopback HTTP connections, authentication, requests, streams, and limits.
   - [Managed services](surfaces/managed-services.md): manifest-declared service schema, host-managed process lifecycle, placeholders, auth, readiness checks, and errors.
 
-For the app-level overview, see the [README](../README.md).
+For the app-level overview, see the [README](../README.md). For the user-facing extension overview, bridge API, and local and managed service behavior, see [EXTENSIONS.md](../EXTENSIONS.md).
 
 ## Pack layout
 
@@ -105,7 +105,7 @@ Permissions are opt-in per surface pack. A call without its required permission 
 - Surface `services` declarations are validated with the manifest. Up to 8 services per pack, unique ids, valid command/args/env/auth/username/readyPath/timeout fields. See [Managed services](surfaces/managed-services.md).
 - Zip archives reject symlinks, duplicate file names (case-insensitive), absolute paths, traversal segments, and files outside the root or single top-level folder. Windows backslash entry names are normalized.
 - Folder installs reject symbolic links and enforce the same file count and size caps.
-- There is no signing or registry. Installation shows a trust warning for themes and surfaces; users can disable the confirmation in Settings -> Dialogs.
+- There is no signing or registry. Installation shows a trust warning for themes and surfaces; users can disable the confirmation in Settings → Dialogs.
 
 ## Asset URLs and serving
 
@@ -135,7 +135,7 @@ Surfaces with the `storage` permission can store JSON values through the bridge.
 
 ## Installing and managing packs
 
-Open Settings -> Extensions to:
+Open Settings → Extensions to:
 
 - Install a pack from a `.zip` file or a folder.
 - Update an installed pack by installing the same id with a newer version.
@@ -160,7 +160,7 @@ Disabling or removing a surface never deletes its open tabs. The tab shows a pla
 - Surface documents receive a restrictive CSP that allows scripts and styles only from that extension's asset path and `unsafe-inline`, images and media from local assets/data/blob, and blocks `connect-src`, frames, objects, forms, and base URL changes.
 - The only way a surface reaches host features is the bridge, which checks the exact iframe source, the installed extension manifest, and the required permission on every request.
 - Local connection secrets never enter the surface. Monoloth injects authentication in the backend, keeps secrets in the OS credential store when available, and only falls back to session memory when the store is unavailable.
-- Managed services are declared in the surface manifest with `launch-service`. Monoloth validates the declaration, asks the user to confirm each start (unless suppressed in Settings -> Dialogs), supplies the loopback port and generated credentials, and runs the declared command directly without a shell. Users can override each declared service's executable in Settings -> Extensions.
+- Managed services are declared in the surface manifest with `launch-service`. Monoloth validates the declaration, asks the user to confirm each start (unless suppressed in Settings → Dialogs), supplies the loopback port and generated credentials, and runs the declared command directly without a shell. Users can override each declared service's executable in Settings → Extensions.
 
 ## Where to go next
 

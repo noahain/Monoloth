@@ -2056,8 +2056,8 @@ body[data-bg-layer="above"] .group__host::before {
 }
 
 .tasks-rail {
-    width: var(--w-sidebar);
-    flex: 0 0 var(--w-sidebar);
+    width: var(--w-tasks-rail);
+    flex: 0 0 var(--w-tasks-rail);
     max-width: 45%;
     border-right: 1px solid var(--line-subtle);
     padding: var(--space-xs);
@@ -2147,7 +2147,7 @@ body[data-bg-layer="above"] .group__host::before {
 
 .tasks-main > * {
     width: 100%;
-    max-width: var(--w-modal);
+    max-width: var(--w-tasks-sheet);
 }
 
 .tasks-actions {
@@ -2469,15 +2469,15 @@ body[data-bg-layer="above"] .group__host::before {
 }
 
 .browser__frame[data-width="s"] {
-    max-width: 390px;
+    max-width: var(--w-browser-s);
 }
 
 .browser__frame[data-width="m"] {
-    max-width: 768px;
+    max-width: var(--w-browser-m);
 }
 
 .browser__frame[data-width="l"] {
-    max-width: 1024px;
+    max-width: var(--w-browser-l);
 }
 
 .browser__frame[data-width="full"] {

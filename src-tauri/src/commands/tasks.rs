@@ -1,6 +1,7 @@
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
+use crate::events;
 use crate::tasks::{SavedNote, TaskBoard, TasksStore};
 
 #[derive(Clone, Serialize)]
@@ -9,7 +10,7 @@ struct TasksChange {
 }
 
 fn emit_change(app: &AppHandle, workspace: &str) {
-    let _ = app.emit("tasks-change", TasksChange { workspace: workspace.to_string() });
+    let _ = app.emit(events::TASKS_CHANGE, TasksChange { workspace: workspace.to_string() });
 }
 
 #[tauri::command]

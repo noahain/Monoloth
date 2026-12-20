@@ -23,6 +23,7 @@ import { cancelReveal, motionMode, reducedMotion, revealElement, syncSlider } fr
 import { acquireOverlay, overlayViewportRect } from './overlay-lock';
 import { closeDialogFusion, openDialogFusion } from './overlay-fusion';
 import { syncCardIndicator, syncCardIndicators, syncNavIndicator, syncSegIndicator } from './seg';
+import { openWhatsNew } from './whats-new';
 import {
   ACTIONS,
   DEFAULTS,
@@ -2575,6 +2576,7 @@ function init(): void {
   });
   document.getElementById('history-clear')?.addEventListener('click', () => { void clearHistory(); });
   document.getElementById('check-update-btn')?.addEventListener('click', checkForUpdates);
+  document.getElementById('open-changelog-btn')?.addEventListener('click', () => { void openWhatsNew(); });
 
   document.querySelectorAll<HTMLInputElement>('[data-dialog-pref]').forEach((input) => {
     input.addEventListener('change', () => {

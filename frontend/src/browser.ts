@@ -1,6 +1,7 @@
-import { hostForUrl, isHttpUrl, normalizeBrowserInput } from './browser-url';
+import { BROWSER_WIDTH_PRESETS, browserWidthPreset, hostForUrl, isHttpUrl, normalizeBrowserInput } from './browser-url';
 import { copyText } from './clipboard';
 import { showMenuAt, type ContextMenuItem } from './context-menu';
+import { EVENTS } from './events';
 import { svgIcon } from './icons';
 import { overlayCoversRect, overlayFullyCoversRect } from './overlay-lock';
 import { syncSegIndicator } from './seg';
@@ -9,21 +10,13 @@ import type { BrowserMenuEvent, BrowserStateEvent } from './tauri-bridge';
 import { show as showToast } from './toast';
 import { workspace } from './workspace';
 
-const WIDTH_PRESETS: BrowserWidthPreset[] = ['s', 'm', 'l', 'full'];
+const SNAPSHOT_FRESH_MS = 1200;
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
   if (className) element.className = className;
   if (text) element.textContent = text;
   return element;
-}
-
-function widthPresetOf(value: unknown): BrowserWidthPreset {
-  return value === 's' || value === 'm' || value === 'l' || value === 'full' ? value : 'full';
-}
-
-interface BrowserMenuEntry extends ContextMenuItem {
-  actionId: string;
 }
 
 interface BrowserBounds {
@@ -43,12 +36,13 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
 
   const tabId = tab.id;
   const browserId = `${tabId}-${++browserInstanceSeq}`;
+  tab.sessionId = browserId;
   const workspaceRoot = tab.root ?? '';
-  const preset = widthPresetOf(tab.widthPreset);
+  const preset = browserWidthPreset(tab.widthPreset);
   tab.widthPreset = preset;
 
   let currentUrl = isHttpUrl(tab.url ?? '') ? tab.url ?? '' : '';
-  let currentTitle = '';
+  let pendingNavigation: string | null = null;
   let loading = false;
   let canGoBack = false;
   let canGoForward = false;
@@ -64,6 +58,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
   let webviewVisible = false;
   let snapshotActive = false;
   let snapshotPending = false;
+  let snapshotBlocked = false;
   let snapshotToken = 0;
   let prefetchedData: string | null = null;
   let prefetchedAt = 0;
@@ -72,7 +67,6 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
   let syncUrlTimer = 0;
   let syncingUrl = false;
   let widthsReady = false;
-  let pendingMenuSelection = '';
   const watchedAnimations = new WeakSet<Animation>();
   const motionSyncTimers = new Set<number>();
 
@@ -108,7 +102,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
   const widthLabels: Record<BrowserWidthPreset, string> = { s: 'Small', m: 'Medium', l: 'Large', full: 'Full' };
   const widths = make('div', 'seg browser__widths');
   const widthButtons = new Map<BrowserWidthPreset, HTMLButtonElement>();
-  for (const value of WIDTH_PRESETS) {
+  for (const value of BROWSER_WIDTH_PRESETS) {
     const button = make('button', '', value === 'full' ? 'Full' : value.toUpperCase());
     button.type = 'button';
     button.dataset.widthPreset = value;
@@ -235,7 +229,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
 
   function prefetchSnapshot(): void {
     if (disposed || !created || creationFailed || snapshotActive || snapshotPending || !webviewVisible) return;
-    if (prefetchedData && performance.now() - prefetchedAt < 1200) return;
+    if (prefetchedData && performance.now() - prefetchedAt < SNAPSHOT_FRESH_MS) return;
     if (prefetchPromise) return;
     const token = ++prefetchToken;
     const promise = captureCurrentFrame().then((dataUrl) => {
@@ -307,12 +301,14 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         height: Math.max(1, Math.round(rect.height * scale)),
         visible: !overlayCoversRect(rect)
       };
+      const initialUrl = currentUrl;
+      pendingNavigation = null;
       lastGoodBounds = bounds;
       creating = true;
       void window.monolithApi.browser_create(
         browserId,
         workspaceRoot,
-        currentUrl,
+        initialUrl,
         bounds.x,
         bounds.y,
         bounds.width,
@@ -320,9 +316,13 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         bounds.visible
       ).then((result) => {
         creating = false;
-        if (disposed) return;
+        if (disposed) {
+          void window.monolithApi.browser_close(browserId).catch(() => {});
+          return;
+        }
         if (!result.success) {
           creationFailed = true;
+          pendingNavigation = null;
           showUnavailable(result.error ?? 'Could not create browser view');
           updateToolbar();
           return;
@@ -330,7 +330,13 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
         created = true;
         lastSentKey = boundsKey(bounds);
         webviewVisible = bounds.visible;
-        scheduleSync();
+        if (pendingNavigation) {
+          const target = pendingNavigation;
+          pendingNavigation = null;
+          navigateExisting(target);
+        } else {
+          scheduleSync();
+        }
       });
       return;
     }
@@ -355,8 +361,8 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       width: Math.max(1, Math.round(rect.width * scale)),
       height: Math.max(1, Math.round(rect.height * scale))
     };
-    if (overlapped && !fullyCovered && !snapshotActive && !snapshotPending && webviewVisible) {
-      const fresh = prefetchedData && performance.now() - prefetchedAt < 1200 ? prefetchedData : null;
+    if (overlapped && !fullyCovered && !snapshotActive && !snapshotPending && webviewVisible && !snapshotBlocked) {
+      const fresh = prefetchedData && performance.now() - prefetchedAt < SNAPSHOT_FRESH_MS ? prefetchedData : null;
       if (fresh) {
         prefetchedData = null;
         showSnapshot(fresh);
@@ -367,6 +373,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
           if (disposed || token !== snapshotToken) return;
           snapshotPending = false;
           if (dataUrl) showSnapshot(dataUrl);
+          else snapshotBlocked = true;
           scheduleSync();
         });
         return;
@@ -377,6 +384,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
           if (disposed || token !== snapshotToken) return;
           snapshotPending = false;
           if (dataUrl) showSnapshot(dataUrl);
+          else snapshotBlocked = true;
           scheduleSync();
         });
         return;
@@ -388,6 +396,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       visible: !overlapped
     };
     if (!overlapped) {
+      snapshotBlocked = false;
       if (snapshotActive || snapshotPending) {
         clearSnapshot();
         resetPrefetch();
@@ -405,16 +414,30 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     });
   }
 
+  function navigateExisting(url: string): void {
+    void window.monolithApi.browser_navigate(browserId, url).then((result) => {
+      if (!result.success) showToast(result.error ?? 'Could not navigate');
+    });
+  }
+
   function navigate(raw: string): void {
     const normalized = normalizeBrowserInput(raw);
     if (!normalized) {
       showToast('Enter a valid http or https URL');
       return;
     }
+    if (creationFailed) {
+      showToast('Browser view unavailable');
+      return;
+    }
     currentUrl = normalized;
-    void window.monolithApi.browser_navigate(browserId, normalized).then((result) => {
-      if (!result.success) showToast(result.error ?? 'Could not navigate');
-    });
+    if (!created) {
+      pendingNavigation = normalized;
+      if (!creating) scheduleSync();
+      urlInput.blur();
+      return;
+    }
+    navigateExisting(normalized);
     urlInput.blur();
   }
 
@@ -465,73 +488,63 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     if (groups && groupId) void groups.closeTab(groupId, tabId);
   }
 
-  function runMenuAction(action: string): void {
-    if (action === 'back') goBack();
-    else if (action === 'forward') goForward();
-    else if (action === 'reload') reloadBrowser();
-    else if (action === 'copy-selection') {
-      if (pendingMenuSelection) void copyText(pendingMenuSelection);
-    } else if (action === 'copy-url') {
-      if (isHttpUrl(currentUrl)) void copyText(currentUrl);
-    } else if (action === 'external') openExternal();
-    else if (action === 'split-row') splitBrowser('row');
-    else if (action === 'split-column') splitBrowser('column');
-    else if (action === 'close') closeBrowserTab();
+  function copyMenuSelection(token: string): void {
+    if (!token) return;
+    void window.monolithApi.browser_menu_selection(browserId, token).then((result) => {
+      if (result.success) void copyText(result.text);
+      else showToast(result.error ?? 'Could not copy selection');
+    });
   }
 
   function menuFooter(): string {
     return isHttpUrl(currentUrl) ? currentUrl : (tab.title ?? hostForUrl(currentUrl));
   }
 
-  function buildMenuRows(selection: string): BrowserMenuEntry[][] {
-    const navigationItems: BrowserMenuEntry[] = [
-      { actionId: 'back', label: 'Back', icon: 'i-arrow-left', disabled: !canGoBack, run: () => runMenuAction('back') },
-      { actionId: 'forward', label: 'Forward', icon: 'i-arrow-right', disabled: !canGoForward, run: () => runMenuAction('forward') },
-      { actionId: 'reload', label: 'Reload', icon: 'i-refresh', disabled: !created || creationFailed, run: () => runMenuAction('reload') }
+  function buildMenuRows(selectionToken: string): ContextMenuItem[][] {
+    const navigationItems: ContextMenuItem[] = [
+      { label: 'Back', icon: 'i-arrow-left', disabled: !canGoBack, run: goBack },
+      { label: 'Forward', icon: 'i-arrow-right', disabled: !canGoForward, run: goForward },
+      { label: 'Reload', icon: 'i-refresh', disabled: !created || creationFailed, run: reloadBrowser }
     ];
-    const pageItems: BrowserMenuEntry[] = [];
-    if (selection) {
+    const pageItems: ContextMenuItem[] = [];
+    if (selectionToken) {
       pageItems.push({
-        actionId: 'copy-selection',
         label: 'Copy',
         icon: 'i-copy',
-        run: () => runMenuAction('copy-selection')
+        run: () => copyMenuSelection(selectionToken)
       });
     }
     if (isHttpUrl(currentUrl)) {
       pageItems.push({
-        actionId: 'copy-url',
         label: 'Copy URL',
         icon: 'i-copy',
-        run: () => runMenuAction('copy-url')
+        run: () => { if (isHttpUrl(currentUrl)) void copyText(currentUrl); }
       });
       pageItems.push({
-        actionId: 'external',
         label: 'Open externally',
         icon: 'i-external',
-        run: () => runMenuAction('external')
+        run: openExternal
       });
     }
     const groups = workspace.activeGroups();
     const groupId = root.closest<HTMLElement>('.group')?.dataset.group ?? '';
     const canManageTab = Boolean(groups && groupId);
-    const rows: BrowserMenuEntry[][] = [navigationItems];
+    const rows: ContextMenuItem[][] = [navigationItems];
     if (pageItems.length > 0) rows.push(pageItems);
     rows.push(
       [
-        { actionId: 'split-row', label: 'Split right', icon: 'i-split', disabled: !canManageTab, run: () => runMenuAction('split-row') },
-        { actionId: 'split-column', label: 'Split down', icon: 'i-split-down', disabled: !canManageTab, run: () => runMenuAction('split-column') }
+        { label: 'Split right', icon: 'i-split', disabled: !canManageTab, run: () => splitBrowser('row') },
+        { label: 'Split down', icon: 'i-split-down', disabled: !canManageTab, run: () => splitBrowser('column') }
       ],
       [
-        { actionId: 'close', label: 'Close tab', icon: 'i-x', danger: true, disabled: !canManageTab, run: () => runMenuAction('close') }
+        { label: 'Close tab', icon: 'i-x', danger: true, disabled: !canManageTab, run: closeBrowserTab }
       ]
     );
     return rows;
   }
 
-  function openLocalMenu(x: number, y: number, selection = ''): void {
-    pendingMenuSelection = selection;
-    showMenuAt(x, y, buildMenuRows(selection), { footer: menuFooter() });
+  function openLocalMenu(x: number, y: number, selectionToken = ''): void {
+    showMenuAt(x, y, buildMenuRows(selectionToken), { footer: menuFooter() });
   }
 
   function onRootContextMenu(event: MouseEvent): void {
@@ -553,7 +566,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     if (disposed || !detail || detail.tabId !== browserId) return;
     if (!surfaceVisible(frame.getBoundingClientRect())) return;
     const rect = frame.getBoundingClientRect();
-    openLocalMenu(rect.left + detail.x, rect.top + detail.y, detail.selection || '');
+    openLocalMenu(rect.left + detail.x, rect.top + detail.y, detail.token || '');
   }
 
   urlInput.addEventListener('blur', collapseUrlSelection);
@@ -569,14 +582,13 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
   reloadButton.addEventListener('click', reloadBrowser);
   externalButton.addEventListener('click', openExternal);
   root.addEventListener('contextmenu', onRootContextMenu);
-  window.addEventListener('monolith:browsermenu', onPageMenu);
-  window.addEventListener('monolith:browsermenuprepare', onPageMenuPrepare);
+  window.addEventListener(EVENTS.browserMenuWindow, onPageMenu);
+  window.addEventListener(EVENTS.browserMenuPrepareWindow, onPageMenuPrepare);
 
   function onState(event: Event): void {
     const detail = (event as CustomEvent<BrowserStateEvent>).detail;
     if (disposed || !detail || detail.tabId !== browserId) return;
     currentUrl = detail.url;
-    currentTitle = detail.title;
     loading = detail.loading;
     canGoBack = detail.canGoBack;
     canGoForward = detail.canGoForward;
@@ -606,7 +618,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     schedulePostMotionSync();
   }
 
-  window.addEventListener('monolith:browserstate', onState);
+  window.addEventListener(EVENTS.browserStateWindow, onState);
   window.addEventListener('monolith:overlaychange', onOverlayChange);
   window.addEventListener('monolith:workspacechange', onWorkspaceChange);
   window.addEventListener('resize', onWindowResize);
@@ -657,7 +669,7 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
     },
     dispose(): void {
       disposed = true;
-      pendingMenuSelection = '';
+      if (tab.sessionId === browserId) delete tab.sessionId;
       clearSnapshot();
       resetPrefetch();
       window.clearInterval(syncUrlTimer);
@@ -668,9 +680,9 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
       visibilityObserver?.disconnect();
       window.removeEventListener('blur', collapseUrlSelection);
       root.removeEventListener('contextmenu', onRootContextMenu);
-      window.removeEventListener('monolith:browsermenu', onPageMenu);
-      window.removeEventListener('monolith:browsermenuprepare', onPageMenuPrepare);
-      window.removeEventListener('monolith:browserstate', onState);
+      window.removeEventListener(EVENTS.browserMenuWindow, onPageMenu);
+      window.removeEventListener(EVENTS.browserMenuPrepareWindow, onPageMenuPrepare);
+      window.removeEventListener(EVENTS.browserStateWindow, onState);
       window.removeEventListener('monolith:overlaychange', onOverlayChange);
       window.removeEventListener('monolith:workspacechange', onWorkspaceChange);
       window.removeEventListener('resize', onWindowResize);
@@ -692,7 +704,7 @@ export function installBrowser(): void {
     serialize: (tab) => ({
       type: 'browser',
       url: isHttpUrl(tab.url ?? '') ? tab.url : undefined,
-      widthPreset: widthPresetOf(tab.widthPreset)
+      widthPreset: browserWidthPreset(tab.widthPreset)
     })
   });
 }

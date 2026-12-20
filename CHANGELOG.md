@@ -7,16 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.3.0] - 2026-12-19
+## [3.3.0] - 2026-12-20
 
 ### Added
-- Tasks: a new built-in tab with a shared workspace board for named to-do lists and notes. Todo lists, items, and notes edit inline, and drafts are preserved when an agent updates the same board through MCP.
+- Tasks: a new built-in tab with a shared workspace board for named todo lists and notes. Todo lists, items, and notes edit inline and save automatically; drafts are preserved while agent updates arrive through MCP.
 - Browser: a new built-in tab for previewing local and remote pages with Back, Forward, Reload, an address bar, Open external, and S, M, L, or Full width presets. Browser tabs restore with valid saved URLs and presets.
-- MCP server: Settings -> MCP can start an off-by-default local MCP server on loopback and show copyable stdio config snippets for Claude Code, Codex, and OpenCode without editing agent config files.
+- Browser tools: agents can list and inspect tabs, read page snapshots with element refs, and read console, page error, and network state. With Browser control enabled, they can navigate, go back or forward, reload, click, type, press keys, evaluate scripts, and clear Browser data.
+- MCP server: Settings → MCP starts an off-by-default local MCP server on loopback and shows copyable stdio config snippets for Claude Code, Codex, and OpenCode without editing agent config files.
 - Terminal tools: agents can list plain terminal tabs, read retained output (including exited tabs), and send input when Terminal input is enabled. Agent tabs and hidden sessions are excluded.
-- Browser tools: agents can list tabs, take page snapshots with element refs, navigate, go back or forward, reload, click, type, press keys, evaluate scripts, and read console, page error, network, and history state when Browser control is enabled.
-- Tasks and notes tools: agents can read workspace boards and add, update, or delete todo lists, items, and notes when Task editing is enabled.
-- MCP permissions: Terminal input, Browser control, and Task editing are separate toggles in Settings -> MCP, all off by default. Read-only terminal and Tasks tools work whenever MCP is enabled.
+- Tasks and notes tools: agents can read workspace boards and, when Task editing is enabled, add todo lists, add, update, or delete items, create or update notes, and delete notes.
+- Browser data: Settings → MCP has a Clear data action for cookies, site storage, cache, and service workers in the shared Browser profile; the `browser_clear_data` MCP tool does the same when Browser control is enabled.
+- About: Settings → About has a Changelog button that reopens the release highlights for the current version.
+
+### Changed
+- MCP permissions: Terminal input, Browser control, and Task editing are separate toggles in Settings → MCP, all off by default. Read-only terminal, Browser, and Tasks tools work whenever MCP is enabled.
+- Confirmation prompts: deleting a todo list, task, or note and clearing Browser data ask for confirmation first. Each prompt can be disabled with "Don't ask again" or turned back on in Settings → Dialogs.
+- Browser context menus use Monoloth's app menu. Partial overlaps show a captured frame behind the menu while full dialogs and overlays hide the webview.
+- What's New is marked seen when the release highlights appear, so each version shows the popup once and can be reopened from Settings → About.
+
+### Security
+- Browser pages run without generic Tauri event permissions. Page context-menu notifications use a reserved internal navigation channel validated per Browser tab.
 
 ## [3.2.0] - 2026-12-18
 
@@ -658,7 +668,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Initial release.
 
-[Unreleased]: https://github.com/noahain/Monoloth/compare/v3.2.0...beta
+[Unreleased]: https://github.com/noahain/Monoloth/compare/v3.3.0...beta
+[3.3.0]: https://github.com/noahain/Monoloth/compare/v3.2.0...v3.3.0
 [3.2.0]: https://github.com/noahain/Monoloth/compare/v3.1.1...v3.2.0
 [3.0.0]: https://github.com/noahain/Monoloth/compare/v2.3.0...v3.0.0
 [2.3.0]: https://github.com/noahain/Monoloth/compare/v2.2.7...v2.3.0

@@ -12,7 +12,7 @@
     }
 
     function textOf(el) {
-        return String(el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder') || el.value || el.innerText || el.textContent || '')
+        return String(el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder') || el.innerText || el.textContent || '')
             .trim().replace(/\s+/g, ' ').slice(0, 120);
     }
 
@@ -104,9 +104,61 @@
             altKey: mods.indexOf('alt') >= 0,
             shiftKey: mods.indexOf('shift') >= 0
         };
-        el.dispatchEvent(new KeyboardEvent('keydown', init));
-        if (key.length === 1) el.dispatchEvent(new KeyboardEvent('keypress', init));
+        var proceed = el.dispatchEvent(new KeyboardEvent('keydown', init));
+        if (proceed && key.length === 1) el.dispatchEvent(new KeyboardEvent('keypress', init));
         el.dispatchEvent(new KeyboardEvent('keyup', init));
+        return proceed;
+    }
+
+    function focusableElements() {
+        var nodes = document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]');
+        var list = [];
+        for (var i = 0; i < nodes.length; i += 1) {
+            var el = nodes[i];
+            if (el.disabled || el.getAttribute('tabindex') === '-1' || !visible(el)) continue;
+            list.push(el);
+        }
+        return list;
+    }
+
+    function moveFocus(backwards) {
+        var list = focusableElements();
+        if (list.length === 0) return;
+        var index = list.indexOf(document.activeElement);
+        var next = index < 0
+            ? (backwards ? list.length - 1 : 0)
+            : (index + (backwards ? -1 : 1) + list.length) % list.length;
+        list[next].focus();
+    }
+
+    function applyDefaultKey(el, key, shift) {
+        if (key === 'Enter') {
+            if (el.tagName === 'INPUT' && el.form && typeof el.form.requestSubmit === 'function') el.form.requestSubmit();
+            else if (el.tagName === 'BUTTON' || el.tagName === 'A' || el.getAttribute('role') === 'button' || el.getAttribute('role') === 'link') el.click();
+            return;
+        }
+        if (key === ' ' || key === 'Spacebar') {
+            if (el.tagName === 'BUTTON' || el.tagName === 'A' || (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio'))) el.click();
+            return;
+        }
+        if (key === 'Tab') {
+            moveFocus(shift);
+            return;
+        }
+        if (el.tagName === 'SELECT' && (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End')) {
+            var options = el.options;
+            if (!options || options.length === 0) return;
+            var index = el.selectedIndex;
+            if (key === 'ArrowDown') index = Math.min(options.length - 1, index + 1);
+            else if (key === 'ArrowUp') index = Math.max(0, index - 1);
+            else if (key === 'Home') index = 0;
+            else index = options.length - 1;
+            if (index !== el.selectedIndex) {
+                el.selectedIndex = index;
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
     }
 
     function type(args) {
@@ -141,9 +193,10 @@
         if (typeof el.focus === 'function') el.focus();
         var key = String(args.key || '');
         if (!key) throw new Error('key is required');
-        dispatchKey(el, key, Array.isArray(args.modifiers) ? args.modifiers : []);
-        if (key === 'Enter' && el.tagName === 'INPUT' && el.form && typeof el.form.requestSubmit === 'function') {
-            el.form.requestSubmit();
+        var mods = Array.isArray(args.modifiers) ? args.modifiers : [];
+        var proceed = dispatchKey(el, key, mods);
+        if (proceed && mods.indexOf('ctrl') < 0 && mods.indexOf('meta') < 0 && mods.indexOf('alt') < 0) {
+            applyDefaultKey(el, key, mods.indexOf('shift') >= 0);
         }
         return { ok: true, key: key };
     }
@@ -193,6 +246,12 @@
                 return { ok: true, entries: entries };
             }
             if (name === 'history') return { ok: true, url: location.href, seq: state.historySeq, kind: state.historyKind || '' };
+            if (name === 'menuSelection') {
+                if (input.token && input.token === state.menuToken) {
+                    return { ok: true, text: state.menuSelection || '' };
+                }
+                return { ok: false, error: 'Selection is no longer available' };
+            }
             return { ok: false, error: 'Unknown page tool: ' + name };
         } catch (error) {
             return { ok: false, error: String(error && error.message ? error.message : error) };

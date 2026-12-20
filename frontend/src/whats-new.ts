@@ -1,5 +1,6 @@
 import { svgIcon } from './icons';
 import { closeDialogFusion, openDialogFusion } from './overlay-fusion';
+import { acquireOverlay, overlayViewportRect } from './overlay-lock';
 
 export interface WhatsNewItem {
   icon: string;
@@ -17,22 +18,22 @@ const RELEASES: Record<string, WhatsNewItem[]> = {
     {
       icon: 'i-tasks',
       title: 'Tasks, built into your workspace',
-      body: 'Open a Tasks tab from the New Tab menu to keep named to-do lists and notes beside your project. Everything stays in one shared board per workspace.'
+      body: 'Open a Tasks tab from the New Tab menu to keep named todo lists and notes beside your project. Everything stays in one shared board per workspace, and deleting a todo list, task, or note asks first.'
     },
     {
       icon: 'i-globe',
       title: 'Browser previews in a tab',
-      body: 'Open local or remote pages in a Browser tab with Back, Forward, Reload, an address bar, Open external, and S, M, L, or Full width presets.'
+      body: 'Open local or remote pages in a Browser tab with Back, Forward, Reload, an address bar, Open external, and S, M, L, or Full width presets. Clear cookies and site data from Settings → MCP when you need a fresh session.'
     },
     {
-      icon: 'i-command',
+      icon: 'i-plug',
       title: 'Connect your agent with MCP',
-      body: 'Settings to MCP turns on a local server for your agents. Copy a ready-made config snippet for Claude Code, Codex, or OpenCode and choose which tools can change things.'
+      body: 'Settings → MCP turns on a local server for your agents. Copy a ready-made config snippet for Claude Code, Codex, or OpenCode and choose which tools can change things.'
     },
     {
       icon: 'i-terminal',
       title: 'Terminal and Browser tools',
-      body: 'Agents can read terminal output, send commands, inspect pages, and drive navigation, clicking, typing, and scripts when you enable those permissions.'
+      body: 'Agents can read terminal output, send commands, inspect pages, and drive navigation, clicking, typing, scripts, and Browser data clearing when you enable those permissions.'
     }
   ],
   '3.2.0': [
@@ -141,6 +142,8 @@ const RELEASES: Record<string, WhatsNewItem[]> = {
 let dialog: HTMLDialogElement | null = null;
 let activeVersion = '';
 let closing = false;
+let lastTrigger: HTMLElement | null = null;
+let overlayRelease: (() => void) | null = null;
 
 export function releaseForVersion(version: string): WhatsNewRelease | null {
   const key = version.trim();
@@ -191,13 +194,10 @@ function closeWhatsNew(): void {
   if (!dialog?.open || closing) return;
   closing = true;
   const target = dialog;
-  const version = activeVersion;
   const finish = (): void => {
     target.close();
-    if (version && window.monolithApi) {
-      void window.monolithApi.set_config_strict('whats_new_seen_version', version).catch(() => {});
-    }
-    document.getElementById('btn-settings')?.focus();
+    const focusTarget = lastTrigger?.isConnected ? lastTrigger : document.getElementById('btn-settings');
+    focusTarget?.focus();
   };
   if (closeDialogFusion(target, finish)) return;
   closing = false;
@@ -225,20 +225,28 @@ function initDialog(): HTMLDialogElement | null {
   });
   existing.addEventListener('close', () => {
     closing = false;
+    overlayRelease?.();
+    overlayRelease = null;
   });
   return existing;
 }
 
+async function loadRelease(): Promise<WhatsNewRelease | null> {
+  if (!window.monolithApi) return null;
+  const raw = await window.monolithApi.get_current_version().catch(() => null);
+  const version = typeof raw === 'string' ? raw.trim() : '';
+  return releaseForVersion(version);
+}
+
+function stageRelease(target: HTMLDialogElement, release: WhatsNewRelease): void {
+  renderRelease(target, release);
+  activeVersion = release.version;
+  closing = false;
+}
+
 export async function prepareWhatsNew(): Promise<boolean> {
   if (!window.monolithApi) return false;
-  let rawVersion: unknown = null;
-  try {
-    rawVersion = await window.monolithApi.get_current_version();
-  } catch {
-    return false;
-  }
-  const version = typeof rawVersion === 'string' ? rawVersion.trim() : '';
-  const release = releaseForVersion(version);
+  const release = await loadRelease();
   if (!release) return false;
 
   let seen: unknown = null;
@@ -247,22 +255,38 @@ export async function prepareWhatsNew(): Promise<boolean> {
   } catch {
     return false;
   }
-  if (!shouldShowWhatsNew(version, seen)) return false;
+  if (!shouldShowWhatsNew(release.version, seen)) return false;
 
   const target = initDialog();
   if (!target || target.open) return false;
-  renderRelease(target, release);
-  activeVersion = version;
-  closing = false;
+  stageRelease(target, release);
   return true;
+}
+
+function presentWhatsNew(target: HTMLDialogElement, trigger: HTMLElement | null, version: string): void {
+  lastTrigger = trigger;
+  target.showModal();
+  overlayRelease = acquireOverlay(() => target.open ? overlayViewportRect() : null);
+  openDialogFusion(target, trigger);
+  if (version && window.monolithApi) {
+    void window.monolithApi.set_config_strict('whats_new_seen_version', version).catch(() => {});
+  }
 }
 
 export function showPreparedWhatsNew(): void {
   const target = dialog;
   if (!target || target.open || closing) return;
   if (!releaseForVersion(activeVersion)) return;
-  target.showModal();
-  openDialogFusion(target, document.getElementById('btn-settings'));
+  presentWhatsNew(target, document.getElementById('btn-settings'), activeVersion);
+}
+
+export async function openWhatsNew(): Promise<void> {
+  const release = await loadRelease();
+  if (!release) return;
+  const target = initDialog();
+  if (!target || target.open) return;
+  stageRelease(target, release);
+  presentWhatsNew(target, document.getElementById('open-changelog-btn'), release.version);
 }
 
 export function isWhatsNewOpen(): boolean {

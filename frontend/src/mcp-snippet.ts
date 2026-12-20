@@ -1,11 +1,11 @@
 import type { McpSettings } from './tauri-bridge';
 
-export const DEFAULT_MCP_SETTINGS: McpSettings = {
-  enabled: false,
-  allowTerminalWrite: false,
-  allowBrowserControl: false,
-  allowTasksWrite: false
-};
+export const MCP_SETTING_FIELDS: ReadonlyArray<{ id: string; key: keyof McpSettings }> = [
+  { id: 'mcp-enabled', key: 'enabled' },
+  { id: 'mcp-allow-terminal', key: 'allowTerminalWrite' },
+  { id: 'mcp-allow-browser', key: 'allowBrowserControl' },
+  { id: 'mcp-allow-tasks', key: 'allowTasksWrite' }
+];
 
 export interface McpSnippet {
   id: 'claude' | 'codex' | 'opencode';

@@ -23,6 +23,17 @@ describe('whats new releases', () => {
     expect(copy).not.toMatch(/separator/i);
   });
 
+  it('has curated highlights for 3.3.0', () => {
+    const release = releaseForVersion('3.3.0');
+    expect(release?.version).toBe('3.3.0');
+    expect(release?.items.length).toBe(4);
+    for (const item of release?.items ?? []) {
+      expect(item.icon).toMatch(/^i-/);
+      expect(item.title.length).toBeGreaterThan(0);
+      expect(item.body.length).toBeGreaterThan(0);
+    }
+  });
+
   it('keeps the previous release notes', () => {
     expect(releaseForVersion('3.1.1')?.version).toBe('3.1.1');
     expect(releaseForVersion('3.1.0')?.version).toBe('3.1.0');

@@ -362,7 +362,7 @@ fn spawn_service(
     }
     command.spawn().map_err(|_| {
         format!(
-            "Could not start {}. Check the executable in Settings -> Extensions.",
+            "Could not start {}. Check the executable in Settings → Extensions.",
             name
         )
     })

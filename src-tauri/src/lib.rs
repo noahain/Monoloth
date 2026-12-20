@@ -2,6 +2,7 @@ mod browser;
 mod commands;
 mod config;
 mod credentials;
+mod events;
 mod extensions;
 mod history;
 mod managed;
@@ -19,7 +20,7 @@ pub use mcp_bridge::run_mcp_stdio_bridge;
 pub struct MainWindow(pub tauri::WebviewWindow);
 
 use tauri::ipc::Channel;
-use tauri::{Emitter, Listener, Manager};
+use tauri::Manager;
 use tauri_plugin_updater::UpdaterExt;
 use tokio::sync::{oneshot, Mutex};
 
@@ -302,57 +303,6 @@ pub fn run() {
             let window = setup_window(app, &cfg)?;
             app.manage(MainWindow(window.clone()));
 
-            let prepare_state = app.state::<browser::BrowserState>().inner().clone();
-            let prepare_handle = app.handle().clone();
-            app.listen("browser-page-menu-prepare", move |event| {
-                let payload: serde_json::Value = match serde_json::from_str(event.payload()) {
-                    Ok(value) => value,
-                    Err(_) => return,
-                };
-                let Some(tab_id) = payload.get("tabId").and_then(|value| value.as_str()) else {
-                    return;
-                };
-                if prepare_state.label_for(tab_id).is_none() {
-                    return;
-                }
-                let _ = prepare_handle.emit("browser-menu-prepare", serde_json::json!({ "tabId": tab_id }));
-            });
-
-            let browser_state = app.state::<browser::BrowserState>().inner().clone();
-            let browser_handle = app.handle().clone();
-            app.listen("browser-page-menu", move |event| {
-                let payload: serde_json::Value = match serde_json::from_str(event.payload()) {
-                    Ok(value) => value,
-                    Err(_) => return,
-                };
-                let Some(tab_id) = payload.get("tabId").and_then(|value| value.as_str()) else {
-                    return;
-                };
-                if browser_state.label_for(tab_id).is_none() {
-                    return;
-                }
-                let x = payload.get("x").and_then(|value| value.as_f64()).unwrap_or(0.0);
-                let y = payload.get("y").and_then(|value| value.as_f64()).unwrap_or(0.0);
-                if !x.is_finite() || !y.is_finite() {
-                    return;
-                }
-                let selection: String = payload
-                    .get("selection")
-                    .and_then(|value| value.as_str())
-                    .unwrap_or("")
-                    .chars()
-                    .take(200000)
-                    .collect();
-                let editable = payload.get("editable").and_then(|value| value.as_bool()).unwrap_or(false);
-                let _ = browser_handle.emit("browser-menu", serde_json::json!({
-                    "tabId": tab_id,
-                    "x": x.max(0.0),
-                    "y": y.max(0.0),
-                    "selection": selection,
-                    "editable": editable
-                }));
-            });
-
             let mcp_state = app.state::<mcp::McpState>().inner().clone();
             let mcp_settings = mcp::McpSettings::from_config(&app.state::<AppConfig>());
             if mcp_settings.enabled {
@@ -441,6 +391,8 @@ pub fn run() {
             commands::browser_focus,
             commands::browser_sync_url,
             commands::browser_capture_frame,
+            commands::clear_browser_data,
+            commands::browser_menu_selection,
             commands::get_mcp_status,
             commands::set_mcp_settings,
             commands::get_current_version,

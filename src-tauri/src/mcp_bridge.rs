@@ -1,7 +1,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Shutdown, TcpStream};
 
-use crate::mcp::{endpoint_path, Endpoint};
+use crate::mcp::{endpoint_path, Endpoint, MAX_LINE_BYTES};
 
 fn read_endpoint() -> Result<Endpoint, String> {
     let path = endpoint_path();
@@ -52,7 +52,7 @@ pub fn run_mcp_stdio_bridge() -> i32 {
                     std::process::exit(0);
                 }
                 Ok(_) => {
-                    if line.len() > 8 * 1024 * 1024 {
+                    if line.len() > MAX_LINE_BYTES {
                         eprintln!("MCP message exceeds 8 MiB limit");
                         std::process::exit(1);
                     }
@@ -71,7 +71,7 @@ pub fn run_mcp_stdio_bridge() -> i32 {
         match reader.read_line(&mut line) {
             Ok(0) => break,
             Ok(_) => {
-                if line.len() > 8 * 1024 * 1024 {
+                if line.len() > MAX_LINE_BYTES {
                     eprintln!("MCP message exceeds 8 MiB limit");
                     return 1;
                 }

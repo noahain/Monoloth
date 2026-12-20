@@ -1,5 +1,6 @@
 import { copyText } from './clipboard';
-import { formatMcpSnippets, normalizeMcpSettings } from './mcp-snippet';
+import { isDialogSuppressed, showConfirm } from './dialog';
+import { formatMcpSnippets, MCP_SETTING_FIELDS, normalizeMcpSettings } from './mcp-snippet';
 import type { McpStatus } from './tauri-bridge';
 import { show as showToast } from './toast';
 
@@ -11,24 +12,17 @@ function byId<T extends HTMLElement>(id: string): T | null {
 }
 
 function readForm(): ReturnType<typeof normalizeMcpSettings> {
-  return normalizeMcpSettings({
-    enabled: byId<HTMLInputElement>('mcp-enabled')?.checked === true,
-    allowTerminalWrite: byId<HTMLInputElement>('mcp-allow-terminal')?.checked === true,
-    allowBrowserControl: byId<HTMLInputElement>('mcp-allow-browser')?.checked === true,
-    allowTasksWrite: byId<HTMLInputElement>('mcp-allow-tasks')?.checked === true
-  });
+  const raw: Record<string, boolean> = {};
+  for (const field of MCP_SETTING_FIELDS) {
+    raw[field.key] = byId<HTMLInputElement>(field.id)?.checked === true;
+  }
+  return normalizeMcpSettings(raw);
 }
 
 function writeForm(settings: ReturnType<typeof normalizeMcpSettings>): void {
-  const values: Array<[string, boolean]> = [
-    ['mcp-enabled', settings.enabled],
-    ['mcp-allow-terminal', settings.allowTerminalWrite],
-    ['mcp-allow-browser', settings.allowBrowserControl],
-    ['mcp-allow-tasks', settings.allowTasksWrite]
-  ];
-  for (const [id, value] of values) {
-    const input = byId<HTMLInputElement>(id);
-    if (input) input.checked = value;
+  for (const field of MCP_SETTING_FIELDS) {
+    const input = byId<HTMLInputElement>(field.id);
+    if (input) input.checked = settings[field.key];
   }
 }
 
@@ -98,13 +92,33 @@ async function saveFromForm(): Promise<void> {
   renderStatus(settings);
 }
 
+async function clearBrowserData(): Promise<void> {
+  if (!isDialogSuppressed('confirmClearBrowserData')) {
+    const confirmed = await showConfirm(
+      'Clear Browser data',
+      'Clear cookies, site storage, cache, and service workers for the shared Browser profile? Open Browser tabs keep in-memory state until reloaded.',
+      { destructive: true, prefKey: 'confirmClearBrowserData' }
+    );
+    if (!confirmed) return;
+  }
+  const result = await window.monolithApi.clear_browser_data();
+  if (!result.success) {
+    showToast(result.error ?? 'Could not clear Browser data');
+    return;
+  }
+  showToast('Browser data cleared. Reload open Browser tabs to apply.');
+}
+
 export function initMcpPanel(): void {
   if (initialized) return;
   initialized = true;
-  for (const id of ['mcp-enabled', 'mcp-allow-terminal', 'mcp-allow-browser', 'mcp-allow-tasks']) {
-    byId<HTMLInputElement>(id)?.addEventListener('change', () => {
+  for (const field of MCP_SETTING_FIELDS) {
+    byId<HTMLInputElement>(field.id)?.addEventListener('change', () => {
       void saveFromForm();
     });
   }
+  byId<HTMLButtonElement>('mcp-clear-browser-data')?.addEventListener('click', () => {
+    void clearBrowserData();
+  });
   void refreshMcpPanel();
 }

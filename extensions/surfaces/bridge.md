@@ -203,7 +203,7 @@ See [Local services](local-services.md) for the connection dialog, credential st
 
 ### `services.removeConnection`
 
-Requires `local-service` permission. Params must include a non-empty `connectionId` string. Removes the connection if it belongs to this extension and cancels any streams using it. Returns `null` on success. Unknown or foreign connections return `connection_not_found`; other failures return `service_unavailable`. Managed connections cannot be removed through this method; use `services.requestManaged` only to request a launch, and stop managed services in Settings -> Extensions.
+Requires `local-service` permission. Params must include a non-empty `connectionId` string. Removes the connection if it belongs to this extension and cancels any streams using it. Returns `null` on success. Unknown or foreign connections return `connection_not_found`; other failures return `service_unavailable`. Managed connections cannot be removed through this method; use `services.requestManaged` only to request a launch, and stop managed services in Settings → Extensions.
 
 ### `services.request`
 
@@ -337,7 +337,7 @@ A surface can use this on boot to check whether its declared service is availabl
 
 Requires `launch-service` permission. Params must include a non-empty `service` string matching an `id` in the extension manifest's `services` array. Unknown ids return `launch_service_unsupported`. If launcher lookup fails, the host returns `service_unavailable`.
 
-The host asks for confirmation unless the user suppressed the `Start managed service` prompt in Settings -> Dialogs or checked **Don't ask again** in an earlier prompt. The dialog title and button use the declared service name, for example `Start OpenCode?`. Cancelling returns `launch_cancelled`. On success the result is a managed connection id string. Starting failures return `launch_failed` with the host error message.
+The host asks for confirmation unless the user suppressed the `Start managed service` prompt in Settings → Dialogs or checked **Don't ask again** in an earlier prompt. The dialog title and button use the declared service name, for example `Start OpenCode?`. Cancelling returns `launch_cancelled`. On success the result is a managed connection id string. Starting failures return `launch_failed` with the host error message.
 
 The surface must also have `local-service` permission to call `services.request`, `services.openStream`, `services.listConnections`, `services.removeConnection`, or `services.closeStream` with the returned connection id. Read [Managed services](managed-services.md) for the manifest schema, placeholders, lifecycle, executable settings, workspace rules, and limits.
 

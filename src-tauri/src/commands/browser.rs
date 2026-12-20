@@ -1,6 +1,7 @@
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Position, Rect, Size, State};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Position, Rect, Size, State};
 
 use crate::browser::{self, BrowserState};
+use crate::events;
 
 fn webview_for(app: &AppHandle, state: &BrowserState, tab_id: &str) -> Result<tauri::Webview, String> {
     let label = state.label_for(tab_id).ok_or_else(|| format!("Browser tab not found: {}", tab_id))?;
@@ -34,9 +35,28 @@ pub async fn browser_create(
     let tab_load = tab_id.clone();
     let app_title = app.clone();
     let tab_title = tab_id.clone();
+    let app_nav = app.clone();
+    let tab_nav = tab_id.clone();
     let builder = tauri::webview::WebviewBuilder::new(label.clone(), tauri::WebviewUrl::External(parsed))
-        .initialization_script(browser::combined_script(&tab_id))
-        .on_navigation(browser::is_allowed_navigation)
+        .initialization_script(browser::combined_script())
+        .on_navigation(move |url| {
+            match browser::parse_menu_url(url) {
+                Some(browser::MenuNotification::Prepare) => {
+                    let _ = app_nav.emit(events::BROWSER_MENU_PREPARE, serde_json::json!({ "tabId": tab_nav.clone() }));
+                    false
+                }
+                Some(browser::MenuNotification::Menu { x, y, token }) => {
+                    let _ = app_nav.emit(events::BROWSER_MENU, serde_json::json!({
+                        "tabId": tab_nav.clone(),
+                        "x": x,
+                        "y": y,
+                        "token": token
+                    }));
+                    false
+                }
+                None => browser::is_allowed_navigation(url),
+            }
+        })
         .on_page_load(move |_webview, payload| {
             let started = matches!(payload.event(), tauri::webview::PageLoadEvent::Started);
             manager_load.on_page_load(&app_load, &tab_load, started, payload.url().as_str());
@@ -169,6 +189,32 @@ pub async fn browser_sync_url(app: AppHandle, state: State<'_, BrowserState>, ta
         state.sync_url(&app, &tab_id, &url, &kind);
     }
     Ok(())
+}
+
+#[tauri::command]
+pub async fn clear_browser_data(app: AppHandle) -> Result<(), String> {
+    browser::clear_browsing_data(&app)
+}
+
+#[tauri::command]
+pub async fn browser_menu_selection(
+    app: AppHandle,
+    state: State<'_, BrowserState>,
+    tab_id: String,
+    token: String,
+) -> Result<String, String> {
+    let value = BrowserState::eval_tool(
+        &app,
+        &state,
+        &tab_id,
+        "menuSelection",
+        &serde_json::json!({ "token": token }),
+    ).await?;
+    if value.get("ok").and_then(serde_json::Value::as_bool) == Some(true) {
+        Ok(value.get("text").and_then(serde_json::Value::as_str).unwrap_or("").to_string())
+    } else {
+        Err(value.get("error").and_then(serde_json::Value::as_str).unwrap_or("Could not read selection").to_string())
+    }
 }
 
 #[tauri::command]

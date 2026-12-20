@@ -10,21 +10,33 @@
         historySeq: 0,
         historyKind: '',
         lastPopAt: 0,
-        lastUrl: location.href
+        lastUrl: location.href,
+        menuToken: '',
+        menuSelection: ''
     };
     Object.defineProperty(window, '__monolothInstalled', { value: true, configurable: false });
     Object.defineProperty(window, '__monoloth', { value: state, configurable: false });
+
+    var menuConfig = window.__MONOLOTH_MENU__ || null;
+    try {
+        delete window.__MONOLOTH_MENU__;
+    } catch (_) {}
+
+    function notifyMenu(path, query) {
+        if (!menuConfig || !menuConfig.scheme || !menuConfig.host || !path) return;
+        var url = menuConfig.scheme + '://' + menuConfig.host + path + (query ? '?' + query : '');
+        try {
+            window.location.assign(url);
+        } catch (_) {
+            window.location.href = url;
+        }
+    }
 
     try {
         window.addEventListener('pointerdown', function (event) {
             try {
                 if (event.button !== 2) return;
-                var invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
-                if (typeof invoke !== 'function') return;
-                void invoke('plugin:event|emit', {
-                    event: 'browser-page-menu-prepare',
-                    payload: { tabId: window.__MONOLOTH_TAB_ID__ || '' }
-                }).catch(function () {});
+                notifyMenu(menuConfig && menuConfig.preparePath, '');
             } catch (_) {}
         }, true);
     } catch (_) {}
@@ -33,22 +45,26 @@
         window.addEventListener('contextmenu', function (event) {
             try {
                 if (event.defaultPrevented) return;
-                var invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
-                if (typeof invoke !== 'function') return;
                 event.preventDefault();
-                var active = document.activeElement;
                 var selection = String((window.getSelection && window.getSelection().toString()) || '').slice(0, 200000);
-                var editable = !!(active && (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA'));
-                void invoke('plugin:event|emit', {
-                    event: 'browser-page-menu',
-                    payload: {
-                        tabId: window.__MONOLOTH_TAB_ID__ || '',
-                        x: Number(event.clientX) || 0,
-                        y: Number(event.clientY) || 0,
-                        selection: selection,
-                        editable: editable
-                    }
-                }).catch(function () {});
+                var token = '';
+                if (selection) {
+                    token = String(Date.now()) + '-' + String(Math.random()).slice(2);
+                    state.menuSelection = selection;
+                    state.menuToken = token;
+                } else {
+                    state.menuSelection = '';
+                    state.menuToken = '';
+                }
+                var x = Math.max(0, Number(event.clientX) || 0);
+                var y = Math.max(0, Number(event.clientY) || 0);
+                var query = '';
+                if (menuConfig && menuConfig.query) {
+                    query = menuConfig.query.x + '=' + encodeURIComponent(String(x))
+                        + '&' + menuConfig.query.y + '=' + encodeURIComponent(String(y))
+                        + '&' + menuConfig.query.token + '=' + encodeURIComponent(token);
+                }
+                notifyMenu(menuConfig && menuConfig.menuPath, query);
             } catch (_) {}
         }, true);
     } catch (_) {}

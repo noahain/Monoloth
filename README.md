@@ -15,7 +15,7 @@
   </p>
 </div>
 
-[![Monoloth Main Window](assets/screenshots/main-app-121726.png)](https://github.com/noahain/Monoloth/releases/latest)
+[![Monoloth Main Window](assets/screenshots/main-app-122026.png)](https://github.com/noahain/Monoloth/releases/latest)
 
 ---
 
@@ -118,93 +118,34 @@ npm run tauri build
 - **Split panes and drag layout**: drag a tab onto a pane edge to split, onto a sash to create a third pane, or between strips to move it; the layout survives a restart.
 - **Files and git in the sidebar**: a lazy project tree that opens files as editor tabs, images and video in zoomable media tabs, and audio in player tabs, plus git status, diffs, stage/unstage, commit, push, and history. Drag rows onto folders to move them, drop files in from Explorer or Finder to copy or move them, and right-click to cut, copy, and paste files and folders (copies also go to the system clipboard). The tree and Git status refresh when files change on disk.
 - **Nine colour sets and six skins**: Graphite, Claude, Apple, Dragon, Nightfall, Fjord, Kiln, Harbor, and OLED; Solid, Transparent, Acrylic, Liquid Glass, Frosted Glass, and Aero; backgrounds, gradients, and wallpapers.
-- **Extensions**: Settings → Extensions installs local packs from a `.zip` file or folder, with Themes and Surfaces grouped separately. Theme packs add custom CSS themes beside the built-in skins in Appearance. Surface packs add sandboxed HTML/CSS/JS tab types to the New Tab menu, with icons, workspace-aware tabs, the active theme's colors and CSS tokens, per-extension saved data, optional user-approved loopback local service connections, manifest-declared managed service startup, and clear placeholders when disabled or removed.
-- **Tasks**: a shared workspace board for to-do lists and notes. Open it from the New Tab menu, edit todo lists and items inline, and keep drafts safe when an agent updates the same board through MCP.
-- **Browser**: a built-in preview browser tab with Back and Forward buttons, Reload, an address bar, Open external, and S, M, L, or Full width presets. It embeds a native webview in the pane and restores with valid saved URLs and presets.
-- **MCP server**: an off-by-default local MCP server for agents. Copy a ready-made stdio config snippet for Claude Code, Codex, or OpenCode from Settings to MCP, then let agents read and edit Tasks, inspect and control Browser tabs, and read or write plain terminal tabs. Terminal input, browser control, and task editing each have their own permission toggle.
-- **Fluid motion or Legacy**: Settings → Appearance switches between the spring-based Fluid animations and the original Legacy motion; menus, dialogs, tooltips, tabs, and controls morph or glide with the same spring motion. What's New shows release highlights on the first launch of a new version.
+- **Extensions**: install local theme and sandboxed surface packs from a `.zip` file or folder in Settings → Extensions. Themes add custom themes and surfaces add sandboxed tab types. See [EXTENSIONS.md](EXTENSIONS.md).
+- **Tasks**: a shared workspace board for todo lists and notes. Open it from the New Tab menu, edit todo lists and items inline, and keep drafts safe when an agent updates the same board through MCP. Deleting a todo list, task, or note asks for confirmation first.
+- **Browser**: a built-in preview browser tab with Back and Forward buttons, Reload, an address bar, Open external, and S, M, L, or Full width presets. It embeds a native webview in the pane, restores with valid saved URLs and presets, and keeps cookies and site storage in the shared webview profile until cleared from Settings → MCP.
+- **MCP server**: an optional local Model Context Protocol server that lets agents read and act on your Tasks board, Browser tabs, and plain terminals through separate permissions. See [MCP](#mcp).
+- **Fluid motion or Legacy**: Settings → Appearance switches between the spring-based Fluid animations and the original Legacy motion; menus, dialogs, tooltips, tabs, and controls morph or glide with the same spring motion. What's New shows release highlights once on the first launch of a new version and can be reopened from Settings → About.
 - **Fonts, app icon, and dialogs**: pick app, terminal, and agent fonts from built-in or imported custom font files; choose an app icon preset or add a custom image from Settings → About to update the app window, Alt+Tab, and taskbar previews (on Windows 11, edit or repin the shortcut to change the combined taskbar button too); and manage confirmation prompts from Settings → Dialogs or with a "Don't ask again" checkbox.
 - **Right-click menus and a command palette**: every surface has a context menu, and `Ctrl+P` searches files and actions.
 - **Rebindable shortcuts and usage history**: a filterable shortcut editor and adaptive usage charts.
 
+### MCP
+
+Monoloth includes an optional local Model Context Protocol server that lets MCP-capable agents work inside Monoloth itself, not just in their own terminal. An agent connected to it can see the Tasks board, Browser tabs, and plain terminals you have open, inspect them, and make changes when you grant permission.
+
+To connect an agent, open Settings → MCP, turn on the server, and copy the ready-made stdio snippet into Claude Code, Codex, or OpenCode. Any other MCP client can launch the app executable with the `mcp` argument (`Monoloth.exe mcp` on Windows), which bridges stdio to Monoloth's loopback listener using a random per-session token. The server is off by default and stops when you disable it or exit Monoloth.
+
+| Area | Read tools | Write tools (off by default) |
+| --- | --- | --- |
+| Terminal | List plain terminal tabs and read their retained output | With Terminal input enabled, send command text and optional Enter |
+| Browser | List tabs, inspect pages with element refs, and read console, page error, and network records | With Browser control enabled, navigate, go back or forward, reload, click, type, press keys, run page scripts, and clear cookies, site storage, cache, and service workers |
+| Tasks and notes | Read the workspace Tasks board | With Task editing enabled, add todo lists, add, update, or delete items, and create, update, or delete notes |
+
+Read-only tools work whenever MCP is enabled. Terminal input, Browser control, and Task editing are separate toggles in Settings → MCP, all off by default. When MCP is running, `mcp-endpoint.json` in the Monoloth config directory holds the loopback port and session token and is removed when MCP stops. See [SECURITY.md](SECURITY.md) for the security model and [ARCHITECTURE.md](ARCHITECTURE.md) for internals.
+
 ### Extensions
 
-A pack is a folder or `.zip` containing `extension.json` and its assets. It has one type: `theme` (CSS only) or `surface` (an HTML/JS app). Packs live in the `extensions` folder under the [Monoloth config directory](#configuration); saved surface data lives beside it under `extension-data/<id>/` and survives updates. Install, update, remove extension, remove local connection, and managed service launch prompts include a Don't ask again checkbox; the same prompts can be re-enabled from Settings → Dialogs. Pack author documentation is in [extensions/README.md](extensions/README.md).
+Theme and surface packs install locally from Settings → Extensions. Themes add custom themes beside the built-in skins, and surfaces add sandboxed HTML/CSS/JS tab types that follow the active theme and can request approved local service connections.
 
-Surface packs run in an iframe with `sandbox="allow-scripts"` only. They have an opaque origin, cannot reach the Monoloth window, Tauri APIs, or the network directly, and receive a restrictive Content Security Policy from the `monoloth-ext` asset protocol. Only relative files inside the pack are served. Surface pages receive a small host context-menu script from the asset protocol so right-click opens Monoloth's surface menu (Copy, Paste, Select all, Split right, Split down, Reload surface, and Close tab) instead of the webview menu. SVG surface icons are rendered inline in tabs so they follow the tab text color through `currentColor` and inherit the built-in icon stroke defaults when no root `fill` or `stroke` is set; they are sanitized and isolated in a shadow root before display. Raster icons remain images. Surfaces that need a local service use the host bridge and an approved loopback connection; service credentials never leave the main app, and the iframe only receives a connection id and label.
-
-Surface manifest example:
-
-```json
-{
-  "id": "friend.field-notes",
-  "name": "Field Notes",
-  "version": "1.0.0",
-  "apiVersion": 1,
-  "type": "surface",
-  "entry": "index.html",
-  "icon": "icon.svg",
-  "permissions": ["storage", "workspace:read"]
-}
-```
-
-Permissions are opt-in per pack. `storage` allows per-extension saved data; `workspace:read` allows reading the current workspace name and folder; `local-service` allows requesting user-approved loopback HTTP connections through Monoloth; `launch-service` allows asking Monoloth to start a managed service declared in the surface manifest. Calls without their required permission return a permission error. Launching with `--safe-mode` skips both theme and surface extensions for that run without changing saved enabled state.
-
-#### Surface bridge (API version 1)
-
-The iframe talks to its host with `postMessage` envelopes. Requests use `{ v: 1, id, method, params }`; responses use `{ v: 1, id, ok: true, result }` or `{ v: 1, id, ok: false, error: { code, message } }`. `theme.get()` and the `theme.changed` push share one payload: `{ palette, variables, skin, motion }`. `palette` holds the 11 core colors; `variables` maps every active root CSS custom property (`--surface-*`, `--fg-*`, `--line-*`, `--font-*`, `--radius-*`, `--space-*`, motion, skin hooks, and so on) to its computed value. Apply entries in `variables` to your own `document.documentElement.style`, and mirror `skin` and `motion` as `data-skin` and `data-motion` on the root element. The host pushes `{ v: 1, event: "theme.changed", data: { palette, variables, skin, motion } }` when the active theme changes. Custom fonts loaded only inside Monoloth's document are unavailable to the sandboxed frame, so font stacks fall back normally.
-
-| Method | Permission | Result |
-| --- | --- | --- |
-| `storage.get(key)` | `storage` | Saved JSON value or `null` |
-| `storage.set(key, value)` | `storage` | Stores one JSON value (256 MB total quota per extension across per-key files) |
-| `storage.remove(key)` | `storage` | Deletes one key |
-| `workspace.get()` | `workspace:read` | `{ name, root }` for the tab's workspace, or `null` |
-| `theme.get()` | none | `{ palette: { ink, canvas, pane, raised, overlay, sunken, accent, green, red, warning, blue }, variables, skin, motion }` |
-| `surface.setTitle(title)` | none | Sets the tab title as plain text |
-| `services.requestConnection(options)` | `local-service` | Opens Monoloth's approval dialog and returns a connection id |
-| `services.listConnections()` | `local-service` | `[{ id, label }]` for this extension only |
-| `services.removeConnection(id)` | `local-service` | Removes the connection and closes its streams |
-| `services.request(connectionId, request)` | `local-service` | One HTTP request; returns `{ status, headers, body }` |
-| `services.openStream(connectionId, request)` | `local-service` | Opens `request.path` as a stream and returns a stream id |
-| `services.closeStream(streamId)` | `local-service` | Closes a stream opened by this surface |
-| `services.listManagedLaunchers()` | `launch-service` | `[{ id, name }]` declared by this extension |
-| `services.requestManaged(service)` | `launch-service` | Asks Monoloth to confirm and start a manifest-declared managed service, returning a connection id |
-
-Service method params use `{ connectionId, request: { method, path, headers, body } }` for requests and `{ connectionId, request: { path, headers } }` for streams. Only relative paths under the approved base URL are accepted. The backend talks to loopback (`localhost`, `127.0.0.1`, or `::1`) with proxies and redirects disabled, injects authentication itself, rejects sensitive user headers, and caps request bodies, response bodies, header counts, events, and concurrent streams. Stream events arrive as `{ v: 1, event: "services.stream", data: { streamId, type: "sse" | "chunk" | "error" | "close", ... } }`; SSE events include `event`, `id`, and `data`.
-
-The host checks the sender frame, the extension manifest, and the required permission for every request.
-
-### Local service connections
-
-Surfaces with `local-service` can ask to connect to a local server. Monoloth shows its own approval dialog for the label, base URL, authentication mode (None, Basic, or Bearer), and credentials. Secrets are kept in the OS credential store (Windows Credential Manager, macOS Keychain, or Linux Secret Service via `secret-tool`) and never returned to the extension or written to `config.json`. If secure storage is unavailable, the secret is kept only for the current session and Settings → Extensions shows a session-only notice so you can re-enter it after restart. Basic authentication suggests the username `opencode`, and OpenCode's `GET /api/event` SSE endpoint works through the stream bridge.
-
-Settings → Extensions lists approved connections with their address, auth mode, credential storage status, and credentials error state. You can update credentials or remove a connection there; removing an extension also removes its connections and secrets.
-
-### Managed launchers
-
-A surface with `launch-service` can declare local HTTP services in its manifest `services` array and ask Monoloth to start one. Each declaration supplies a service id, name, command, args, environment, auth mode, readiness path, and timeout. Monoloth validates the declaration, asks for confirmation, picks a free loopback port, substitutes `{port}`, `{username}`, and `{password}` placeholders, spawns the command directly without a shell, waits for `GET <readyPath>` to answer 2xx, and returns a managed connection id. The generated password is kept in memory only and is never exposed to the surface. Surfaces also need `local-service` to call `services.request`, `services.openStream`, and `services.listConnections` against the managed connection, and can discover declared services with `services.listManagedLaunchers`.
-
-For example, the OpenCode manifest declares:
-
-```json
-{
-  "id": "opencode",
-  "name": "OpenCode",
-  "command": "opencode",
-  "args": ["serve", "--hostname", "127.0.0.1", "--port", "{port}"],
-  "env": {
-    "OPENCODE_SERVER_USERNAME": "{username}",
-    "OPENCODE_SERVER_PASSWORD": "{password}"
-  },
-  "auth": "basic",
-  "username": "opencode",
-  "readyPath": "/api/session",
-  "timeoutMs": 20000
-}
-```
-
-Settings → Extensions has a dynamic **Managed launchers** list with an executable field for each declared service and a **Managed services** list showing active services with their owner, port, workspace, and a **Stop** action. A managed service keeps running until you stop it, its extension is removed, or Monoloth exits; closing a surface tab does not stop it. Crashed or stopped services are not restarted automatically. One managed service instance is reused per extension, service, and workspace. See [extensions/surfaces/managed-services.md](extensions/surfaces/managed-services.md) for the full schema and rules.
+See [EXTENSIONS.md](EXTENSIONS.md) for pack format, permissions, the surface bridge API, and local and managed service behavior. Pack author documentation is in [extensions/README.md](extensions/README.md).
 
 ### How it works
 
@@ -265,7 +206,8 @@ Monoloth/
 │   │   ├── extensions.rs       # Pack validation, asset paths, storage, CSS checks
 │   │   ├── history.rs          # HistoryManager, session tracking
 │   │   ├── managed.rs          # ManagedState, launcher lifecycle
-│   │   ├── browser.rs          # Browser session state and page tools
+│   │   ├── browser.rs          # Browser session state, page tools, profile data
+│   │   ├── events.rs           # Shared backend event names
 │   │   ├── mcp.rs              # MCP listener, protocol, and status
 │   │   ├── mcp_bridge.rs       # Stdio bridge for `Monoloth.exe mcp`
 │   │   ├── mcp_tools.rs        # MCP tool schemas, permissions, handlers
@@ -287,10 +229,11 @@ Monoloth/
 │   │   ├── extension-services.ts # Connection dialogs and managed service UI
 │   │   ├── extension-surface.ts # Sandboxed surface runtime and bridge host
 │   │   ├── extensions.ts       # Extension state, themes, and surface metadata
-│   │   ├── extensions-ui.ts    # Settings -> Extensions panel
+│   │   ├── extensions-ui.ts    # Settings → Extensions panel
 │   │   ├── browser.ts          # Browser tab surface and toolbar
-│   │   ├── browser-url.ts      # Browser URL helpers
-│   │   ├── mcp-settings.ts     # Settings -> MCP panel
+│   │   ├── browser-url.ts      # Browser URL helpers and width presets
+│   │   ├── events.ts           # Shared frontend event names
+│   │   ├── mcp-settings.ts     # Settings → MCP panel
 │   │   ├── mcp-snippet.ts      # Agent MCP config snippets
 │   │   ├── native-context.ts   # Frontend native context sync
 │   │   ├── overlay-lock.ts     # Native browser view overlay lock
@@ -326,63 +269,17 @@ Monoloth/
 ├── ARCHITECTURE.md             # System architecture overview
 ├── CONTRIBUTING.md             # Build, style, and PR guide
 ├── CHANGELOG.md                # Release history
+├── CONFIGURATION.md            # Config storage, options, and Settings tabs
+├── EXTENSIONS.md               # Extension packs, bridge API, and local services
 └── SECURITY.md                 # Security reporting and app scope
 ```
 </details>
 
 ### Configuration
 
-Monoloth stores settings in `config.json` under the platform config directory:
+Monoloth stores settings in `config.json` under the platform config directory (`%APPDATA%\Monoloth\` on Windows, `~/Library/Application Support/Monoloth/` on macOS, `~/.config/Monoloth/` on Linux). Browser cookies, site storage, cache, and service workers live in the platform webview profile instead.
 
-| Platform | Location |
-| -------- | -------- |
-| Windows | `%APPDATA%\Monoloth\` |
-| macOS | `~/Library/Application Support/Monoloth/` |
-| Linux | `~/.config/Monoloth/` |
-
-The Settings dialog edits most of it. The app also writes window state, the last directory, recent directories, and the saved session. Theme, sidebar, terminal, agent, workspace, shortcut, extensions, and MCP settings each have their own object; fonts, app icon, and pinned workspaces use their own global entries, and background settings use the flat `bg_*` keys. Installed packs live under `extensions/` in this directory, per-extension data lives under `extension-data/<id>/`, and Tasks workspace boards live in `tasks.json`. When MCP is enabled, `mcp-endpoint.json` holds the loopback port and session token for local agent connections and is removed when MCP stops or Monoloth exits.
-
-#### Key Configuration Options
-
-| Parameter | Default | Description |
-| --------- | ------- | ----------- |
-| `theme.skin` | `solid` | `solid`, `transparent`, `acrylic`, `glass` (Liquid Glass), `frosted` (Frosted Glass), or `aero` |
-| `theme.color` | `graphite` | Built-in set id: `graphite`, `clay` (Claude), `cupertino` (Apple), `dragon`, `nightfall`, `fjord`, `kiln`, `harbor`, `espresso` (OLED), or a custom set id |
-| `theme.motion` | `fluid` | `fluid` (spring-based animations) or `legacy` |
-| `theme.extension` | `null` | Active extension theme id, or `null` for a built-in skin |
-| `terminal.shell` | platform default | Shell for new terminal tabs: `cmd` or PowerShell on Windows; the login shell on macOS and Linux |
-| `terminal.scrollback` | `5000` | Lines kept per terminal |
-| `terminal.fontSize` | `12` | Font size for new terminals |
-| `terminal.webgl` | `true` | Use WebGL rendering for new terminal tabs |
-| `agent.default` | `opencode` | Agent launched by a new agent tab when you skip the picker |
-| `agent.pickOnNewTab` | `true` | Show the agent picker in the New Tab menu; off launches the default directly |
-| `agent.webgl` | `true` | Use WebGL rendering for new agent tabs |
-| `fonts` | defaults, no custom fonts | App, agent, and terminal font selections plus imported custom font files |
-| `app_icon` | `{ selected: "default", custom: null }` | Chosen app icon preset or custom image path |
-| `pinned_workspaces` | `[]` | Workspace roots pinned to the top of the workspace menu |
-| `sidebar.fileIcons` | `color` | `mono`, `color`, or `off` |
-| `sidebar.iconSaturation` | `40` | Saturation for colored file icons (0 to 100) |
-| `sidebar.externalDrop` | `copy` | External drag/drop mode: `copy` or `move` |
-| `workspace.saveState` | `true` | Restore tabs, splits, and surfaces on launch |
-| `mcp.enabled` | `false` | Enable the local MCP server for agent tools |
-| `mcp.allowTerminalWrite` | `false` | Allow MCP tools to send input to plain terminal tabs |
-| `mcp.allowBrowserControl` | `false` | Allow MCP tools to navigate, click, type, press keys, and run scripts in Browser tabs |
-| `mcp.allowTasksWrite` | `false` | Allow MCP tools to add, update, and delete tasks and notes |
-| `bg_type` | `none` | `none`, `desktop`, `image`, `color`, or `gradient` |
-
-#### Settings Tabs
-
-- **Appearance**: skins, nine built-in colour sets plus custom sets, background type, custom gradients, Animation (Fluid/Legacy), App font
-- **Sidebar**: file icon style (Mono/Color/Off, default Color at 40% saturation), saturation, folder icons, external drop mode (Copy/Move), scrollbar visibility for the sidebar and file tabs
-- **Workspace**: save workspace state, cached-workspace limit, keep-loaded mode, custom command buttons
-- **Terminal**: shell, scrollback, font size, scrollbar visibility, Terminal font, WebGL rendering
-- **Agent**: default agent cards, custom agents, secondary commands, picker behavior, WebGL rendering, Agent font
-- **Extensions**: theme and surface packs, approved local connections, managed launcher executables, and running managed services
-- **MCP**: enable the local MCP server, see its running status, toggle Terminal input, Browser control, and Task editing permissions, and copy stdio config snippets for Claude Code, Codex, and OpenCode
-- **Shortcuts**: filterable rebindable shortcut list
-- **Dialogs**: re-enable confirmation prompts suppressed with "Don't ask again", including extension and managed launch prompts
-- **History**: tracking toggle, retention, ranges, and the usage chart
-- **About**: version, update check, app icon picker, GitHub link
+See [CONFIGURATION.md](CONFIGURATION.md) for storage details, key settings and defaults, and the Settings tabs reference.
 
 ### Tech Stack
 

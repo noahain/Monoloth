@@ -2,6 +2,7 @@ import { isDialogSuppressed, open as openDialog } from './dialog';
 import { enhanceLiquidGlass } from './liquid-glass';
 import { motionMode, reducedMotion } from './motion';
 import { cleanupDialogFusion, closeDialogFusion, openDialogFusion } from './overlay-fusion';
+import { acquireOverlay, overlayViewportRect } from './overlay-lock';
 import { show as showToast } from './toast';
 import type {
   LocalServiceCallResponse,
@@ -209,6 +210,7 @@ export function openConnectionDialog(options: {
     let submitting = false;
     let result: LocalServiceConnection | null = null;
     let glassCleanup: (() => void) | null = null;
+    let overlayRelease: (() => void) | null = null;
     let removed = false;
     const removeDialog = (): void => {
       if (removed) return;
@@ -216,6 +218,8 @@ export function openConnectionDialog(options: {
       cleanupDialogFusion(dialog);
       glassCleanup?.();
       glassCleanup = null;
+      overlayRelease?.();
+      overlayRelease = null;
       dialog.remove();
       resolve(result);
     };
@@ -308,6 +312,7 @@ export function openConnectionDialog(options: {
 
     document.body.appendChild(dialog);
     dialog.showModal();
+    overlayRelease = acquireOverlay(() => dialog.open ? overlayViewportRect() : null);
     const fused = openDialogFusion(dialog, null, () => {
       if (removed || closing) return;
       glassCleanup = enhanceLiquidGlass(dialog);
@@ -398,7 +403,7 @@ export async function startManagedForExtension(
   if (!isDialogSuppressed('confirmStartManagedService')) {
     const body = document.createElement('div');
     const message = document.createElement('p');
-    message.textContent = `${extensionName} wants to start ${launcher.name}. Monoloth will run its declared command on a loopback port with generated credentials and keep it running until you stop it in Settings -> Extensions or close Monoloth.`;
+    message.textContent = `${extensionName} wants to start ${launcher.name}. Monoloth will run its declared command on a loopback port with generated credentials and keep it running until you stop it in Settings → Extensions or close Monoloth.`;
     body.appendChild(message);
     const choice = await openDialog(`Start ${launcher.name}?`, body, [`Start ${launcher.name}`, 'Cancel'], {
       defaultIndex: 0,

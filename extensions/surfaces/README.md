@@ -242,12 +242,12 @@ Open surface tabs are restored with the workspace even if the pack was removed. 
 Placeholder states:
 
 - **missing**: the pack is no longer installed.
-- **disabled**: the pack exists but is disabled. Re-enable it in Settings -> Extensions.
+- **disabled**: the pack exists but is disabled. Re-enable it in Settings → Extensions.
 - **safe-mode**: Monoloth was started with `--safe-mode`.
 - **error**: the pack is invalid or failed validation.
 - **wrong-type**: the referenced pack is not a surface.
 
-Disabling or removing a pack never deletes open surface tabs. Closing a surface tab does not stop a managed service; stop it in Settings -> Extensions or exit Monoloth.
+Disabling or removing a pack never deletes open surface tabs. Closing a surface tab does not stop a managed service; stop it in Settings → Extensions or exit Monoloth.
 
 ## Theme payload
 
@@ -291,7 +291,7 @@ See [Theme CSS reference](../themes/css-reference.md) for the complete token cat
 
 ## Tab icons
 
-Declare `icon` in the manifest and place the image inside the pack. Raster icons (`png`, `jpg`, `jpeg`, `webp`) render as images in the tab strip, Settings -> Extensions, and the New Tab menu.
+Declare `icon` in the manifest and place the image inside the pack. Raster icons (`png`, `jpg`, `jpeg`, `webp`) render as images in the tab strip, Settings → Extensions, and the New Tab menu.
 
 SVG icons are treated specially in the tab strip:
 
@@ -359,10 +359,10 @@ Do not add your own `contextmenu` handler unless you have a specific in-app reas
 ## Testing and troubleshooting
 
 1. Create the pack folder with `extension.json` and its files.
-2. Open Settings -> Extensions and choose **Install file** (`.zip`) or **Install folder**.
+2. Open Settings → Extensions and choose **Install file** (`.zip`) or **Install folder**.
 3. Confirm the trust prompt. Surface installs warn that surfaces run bundled HTML and JavaScript.
 4. Open the New Tab menu and choose the surface under **Surfaces**.
-5. Use Settings -> Extensions to disable, enable, update, or remove it. Check the reload and placeholder behavior too.
+5. Use Settings → Extensions to disable, enable, update, or remove it. Check the reload and placeholder behavior too.
 
 | Symptom | Likely cause |
 | --- | --- |
@@ -370,7 +370,7 @@ Do not add your own `contextmenu` handler unless you have a specific in-app reas
 | "Surface entry must be an .html file" | Change `entry` to an `.html` file. |
 | "Surface icon is missing" / "Surface icon must be a PNG, JPEG, WebP, or SVG image" | Add the declared icon file or use an allowed image extension. |
 | Tab shows "not a surface extension" | The tab's extension id points to a theme or another pack type. |
-| Tab shows "disabled" | Enable the pack in Settings -> Extensions. |
+| Tab shows "disabled" | Enable the pack in Settings → Extensions. |
 | Requests fail with `connect-src` errors | Use the bridge instead of direct `fetch`, `WebSocket`, or `EventSource`. |
 | Bridge calls return `permission_denied` | Add the required permission to the manifest and update/reinstall the pack. |
 | Theme colors do not apply | Call `theme.get()` on boot, apply `variables` to your document root, and listen for `theme.changed`. |

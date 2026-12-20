@@ -20,10 +20,6 @@ export function acquireOverlay(getRect?: OverlayRect): () => void {
   };
 }
 
-export function isOverlayOpen(): boolean {
-  return holders.size > 0;
-}
-
 export function overlayViewportRect(): DOMRect {
   return {
     left: 0,

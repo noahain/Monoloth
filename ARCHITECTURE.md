@@ -109,7 +109,7 @@ file per concern:
 | `extensions.rs` | Listing, installing, enabling, removing, and validating extension packs; extension storage and asset protocol responses |
 | `services.rs` | Approving and removing local service connections; proxied HTTP requests and SSE/text streams |
 | `managed.rs` | Listing declared launchers, saving executable overrides, and starting/listing/stopping managed services |
-| `browser.rs` | Creating, sizing, navigating, and closing embedded browser child webviews; page state and tool evaluation |
+| `browser.rs` | Creating, sizing, navigating, closing, and clearing embedded browser child webviews; page state and tool evaluation |
 | `tasks.rs` | Workspace-scoped Tasks boards: todo lists, items, notes, atomic storage, corruption reset |
 | `native_context.rs` | Native workspace, tab, focus, and terminal snapshots for MCP target resolution |
 | `mcp.rs` | Local loopback MCP listener, token auth, JSON-RPC tools protocol, and lifecycle status |
@@ -149,7 +149,10 @@ The core subsystems sit one level up:
   order). Page instrumentation (`browser_agent.js`) records console, errors,
   history, and network events, while `browser_tools.js` exposes snapshot and
   interaction helpers through `eval_tool`; `wait_for_navigation` waits for full
-  or same-document navigation with a timeout.
+  or same-document navigation with a timeout. `clear_browsing_data` clears the
+  shared webview profile through the main window.
+- **`events.rs`**: shared backend event-name constants for `tasks-change`,
+  `browser-state`, `browser-menu`, and `browser-menu-prepare`.
 - **`tasks.rs`**: owns `TasksStore`, a mutex-guarded, atomically written
   `tasks.json` wrapper with a file-level version and per-workspace boards.
   Mutations validate limits and emit `tasks-change` from command handlers.
@@ -166,7 +169,7 @@ The core subsystems sit one level up:
 - **`mcp_bridge.rs`**: `run_mcp_stdio_bridge` powers `Monoloth.exe mcp`; it reads
   the endpoint file, connects to loopback, authenticates, and forwards
   newline-delimited JSON-RPC between stdin/stdout and the socket with an 8 MiB
-  line cap. `mcp_tools.rs` defines the 22 tools, permission checks, and tool
+  line cap. `mcp_tools.rs` defines the 23 tools, permission checks, and tool
   handlers for terminals, Browser, Tasks, and notes.
 
 ## Extensions subsystem
@@ -287,15 +290,18 @@ module entry in this order: `lib/xterm.js`, `lib/xterm-addon-fit.js`,
 extensions, migrates and installs the theme with any extension themes, and sets
 up shared interactions (context menu, dialog liquid glass, motion drag
 handlers). After loading Windows PTY info, it registers the terminal, agent,
-file, diff, and extension surfaces, loads shortcut overrides, and boots the
-shell. It then restores settings, workspace session, sidebar UI, session
-persistence, and background; starts the palette, settings, tooltip, and updater;
-opens What's New after the warm-up; and owns the single delegated `keydown`
-chain: focus/dialog handling, then palette, settings, active surface keys,
-sidebar, and workspace switching.
+file, diff, tasks, browser, and extension surfaces, loads shortcut overrides,
+and boots the shell. It then restores settings, workspace session, sidebar UI,
+session persistence, and background; starts the palette, settings, tooltip, and
+updater; opens What's New after the warm-up; and owns the single delegated
+`keydown` chain: focus/dialog handling, then palette, settings, active surface
+keys, sidebar, and workspace switching.
 
 What's New content is prepared before the hidden animation warm-up in
 `warmup.ts` runs, and the dialog opens only after that warm-up finishes.
+Showing the dialog records `whats_new_seen_version` so launch highlights appear
+once per version; the Changelog button in Settings → About reopens them on
+demand without resetting that preference.
 
 ### Surfaces and workspaces
 
@@ -331,7 +337,8 @@ with physical coordinates, converted to logical pixels before hit-testing.
 ### Settings, themes, and motion
 
 `settings.ts` owns the Settings dialog and its tabs: Appearance, Sidebar,
-Workspace, Terminal, Agent, Extensions, Shortcuts, Dialogs, History, and About.
+Workspace, Terminal, Agent, Extensions, MCP, Shortcuts, Dialogs, History, and
+About.
 `theme.ts` sets `data-skin`, `data-colors`, and `data-motion` on the document
 root and loads an active extension theme stylesheet; `colors.css` holds
 built-in palettes (custom sets are generated at runtime), `skins.css` holds
@@ -357,6 +364,10 @@ Personalization modules:
   service dialogs, sandboxed surface runtime, bridge protocol, and inline SVG
   tab icons.
 - `whats-new.ts`: curated release highlights with once-per-version gating.
+  Highlights mark the version as seen when shown and can be reopened from the
+  Changelog button in Settings → About.
+- `events.ts`: shared frontend event-name constants matching `events.rs` and
+  the `monolith:*` window events.
 - `warmup.ts`: an invisible post-launch pass that prepares Settings, dialogs,
   menus, and glass maps so the first open is smooth.
 
@@ -371,8 +382,8 @@ directory elsewhere):
   the active profile.
 - `tasks.json`: versioned wrapper around per-workspace Tasks boards under
   `boards`; corrupt files are backed up to `tasks.corrupt-<ms>.json` by reset.
-- `mcp-endpoint.json`: active MCP listener port, session token, and pid while
-  MCP is running; removed on disable or clean exit.
+- `mcp-endpoint.json`: active MCP listener port and session token while MCP is
+  running; removed on disable or clean exit.
 - `profiles/*.json`: per-profile overrides. Keys not in `GLOBAL_KEYS` are
   profile-overridable; switching profiles deep-merges the chosen profile's
   overrides onto the global base. The v3 UI does not foreground profiles, but
@@ -412,37 +423,49 @@ The updater has two halves:
 ## Tasks, Browser, and MCP
 
 - **Tasks.** `frontend/src/tasks.ts` registers the `tasks` surface and renders
-  a shared board for the owning workspace root: named to-do lists with inline
+  a shared board for the owning workspace root: named todo lists with inline
   editing and notes. Dirty fields
   defer `tasks-change` reloads until the local save completes, preserving
-  drafts on failure with retry/discard actions. The backend store is shared by
-  Tauri commands and MCP tools; `update_task_note` updates one field so note
-  title and body edits do not clobber each other.
+  drafts on failure with retry/discard actions. Deleting a todo list, task, or
+  note confirms through the shared dialog with `confirmDeleteTodoList`,
+  `confirmDeleteTask`, and `confirmDeleteNote` preferences. The backend store
+  is shared by Tauri commands and MCP tools; `update_task_note` updates one
+  field so note title and body edits do not clobber each other.
 - **Browser.** `frontend/src/browser.ts` registers the `browser` surface with a
   toolbar (Back, Forward, Reload, address bar, Open external, S/M/L/Full width
   presets) and a viewport frame. The native child webview is created through
   `Window::add_child`, requires Tauri's `unstable` feature, and is positioned
   from measured DOM bounds and device pixel ratio. `overlay-lock.ts` hides the
-  child while context menus, dialogs, palette, Settings, or the New Tab menu
-  are open; `chromeHidden` persists outside-click hiding until the user
-  re-activates the Browser. The main `WebviewWindow` handle is managed as
+  child while context menus, dialogs, palette, Settings, What's New, or the New
+  Tab menu are open, using a locally captured frame snapshot behind partial
+  overlaps when available. The main `WebviewWindow` handle is managed as
   `MainWindow` because `get_webview_window("main")` stops resolving once a
   differently labeled child exists. Navigation is limited to http(s) plus the
   internal `about:blank`; session restore keeps valid URLs and width presets
   only. Instrumentation covers title/URL updates, SPA history, console, page
-  errors, and best-effort fetch/XHR records; no screenshots are taken.
+  errors, and best-effort fetch/XHR records. Context-menu overlaps capture the
+  visible Browser pane through `browser_capture_frame`; the image stays in the
+  renderer for the menu background and is not stored or uploaded. Page
+  context-menu notifications use the reserved `https://monolith-menu.invalid`
+  navigation channel intercepted by `on_navigation`, so remote Browser pages
+  need no Tauri event permission. Browser profile data (cookies, site storage,
+  cache, and service workers) persists across restarts and is cleared through
+  `clear_all_browsing_data`, exposed as the `clear_browser_data` command and
+  `browser_clear_data` MCP tool.
 - **MCP.** Native context sync (`native-context.ts`) sends revisioned snapshots
   on workspace, tab, title, focus, and terminal lifecycle changes. MCP tools
   resolve explicit ids directly against live state and otherwise use the
   active or most recently focused default, with first-in-tab-order tie breaks.
   `tools/list` always advertises the full tool set; `tools/call` checks write
   toggles at call time and returns `isError` text naming the relevant
-  Settings -> MCP toggle when denied. Terminal output is buffered for plain
+  Settings → MCP toggle when denied. Terminal output is buffered for plain
   terminal tabs only (agent tabs and hidden secondary sessions are excluded).
   Browser tools evaluate synchronously on the page and may target hidden live
   tabs; Tasks tools operate on open workspaces and emit `tasks-change` after
-  mutations. Settings -> MCP reads config, shows live status, and renders
-  copyable stdio snippets without editing agent config files.
+  mutations. `browser_clear_data` is a Browser control tool that clears the
+  shared profile and warns that open tabs keep in-memory state until reloaded.
+  Settings → MCP reads config, shows live status, clears Browser data, and
+  renders copyable stdio snippets without editing agent config files.
 
 ## Key design decisions
 

@@ -1,3 +1,14 @@
+export const BROWSER_WIDTH_PRESETS = ['s', 'm', 'l', 'full'] as const;
+export type BrowserWidthPreset = (typeof BROWSER_WIDTH_PRESETS)[number];
+
+export function isBrowserWidthPreset(value: unknown): value is BrowserWidthPreset {
+  return typeof value === 'string' && (BROWSER_WIDTH_PRESETS as readonly string[]).includes(value);
+}
+
+export function browserWidthPreset(value: unknown): BrowserWidthPreset {
+  return isBrowserWidthPreset(value) ? value : 'full';
+}
+
 export function isHttpUrl(value: string): boolean {
   try {
     const url = new URL(value);

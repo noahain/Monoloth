@@ -1,4 +1,4 @@
-import type { BrowserWidthPreset } from './tauri-bridge';
+import type { BrowserWidthPreset } from './browser-url';
 export type { BrowserWidthPreset };
 
 export interface SurfaceTab {

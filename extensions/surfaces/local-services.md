@@ -41,7 +41,7 @@ Prefill values are sanitized before opening: `label`, `baseUrl`, and `username` 
 
 The result is a new connection id string. Cancelling or closing the dialog returns `connection_cancelled`. The extension only receives the id; it never sees the address, auth mode, username, password, or token from the dialog.
 
-Monoloth shows the dialog with `openConnectionDialog`; the same dialog is used when updating an existing connection in Settings -> Extensions. On update, leaving the password or token field blank keeps the existing secret.
+Monoloth shows the dialog with `openConnectionDialog`; the same dialog is used when updating an existing connection in Settings → Extensions. On update, leaving the password or token field blank keeps the existing secret.
 
 ## Connection model and credentials
 
@@ -57,7 +57,7 @@ Rules:
   - Windows Credential Manager via `wincred`;
   - macOS Keychain via `/usr/bin/security`;
   - Linux Secret Service via `secret-tool`.
-- If the OS credential store is unavailable, the secret is cached in memory for the current session and the connection is marked `sessionOnly`. Settings -> Extensions shows "Session only, re-enter after restart". The secret is never written to `config.json`.
+- If the OS credential store is unavailable, the secret is cached in memory for the current session and the connection is marked `sessionOnly`. Settings → Extensions shows "Session only, re-enter after restart". The secret is never written to `config.json`.
 - Basic authentication builds an `Authorization: Basic ...` header in the backend. Bearer authentication builds `Authorization: Bearer ...` in the backend. Surface-supplied `authorization` headers are rejected.
 - For Basic auth, an empty username or missing stored password returns `credentials_required`. For Bearer auth, a missing stored token returns `credentials_required`.
 - Removing a connection deletes its stored secret and cancels any open streams using it.
@@ -326,7 +326,7 @@ The parser intentionally ignores retry fields and does not auto-reconnect. A sur
 
 ## Settings and cleanup
 
-Settings -> Extensions lists approved connections with:
+Settings → Extensions lists approved connections with:
 
 - label, auth mode badge, base URL, owning extension name;
 - credential storage status (`No credentials`, `Session only, re-enter after restart`, or `Stored in the system credential store`);
@@ -338,7 +338,7 @@ Actions:
 - **Update credentials** opens the connection dialog prefilled from the stored metadata. Blank secret keeps the current stored secret.
 - **Remove** confirms and removes the connection, deletes its secret, and cancels streams.
 
-`services.removeConnection` only removes connections stored for the calling extension. A managed connection is not persisted and should be stopped from Settings -> Extensions. If a system credential store is unavailable, remember that the secret only survives until Monoloth exits.
+`services.removeConnection` only removes connections stored for the calling extension. A managed connection is not persisted and should be stopped from Settings → Extensions. If a system credential store is unavailable, remember that the secret only survives until Monoloth exits.
 
 ## Errors
 

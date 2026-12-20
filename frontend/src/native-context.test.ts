@@ -8,7 +8,7 @@ const workspaces = [
     activeTabId: 't2',
     tabs: [
       { id: 't1', type: 'terminal', sessionId: 's1', title: 'Terminal', cwd: 'C:\\one' },
-      { id: 't2', type: 'browser', title: 'Docs' },
+      { id: 't2', type: 'browser', sessionId: 'browser-t2-1', title: 'Docs' },
       { id: 't3', type: 'agent', sessionId: 's-agent', title: 'Agent', cwd: 'C:\\one' }
     ]
   },
@@ -34,7 +34,7 @@ describe('buildNativeContext', () => {
     expect(snapshot.openWorkspaces).toEqual(['C:\\one', 'C:\\two', 'C:\\three']);
     expect(snapshot.terminals.map((entry) => entry.id)).toEqual(['s1', 's2']);
     expect(snapshot.defaultTerminalId).toBe('s1');
-    expect(snapshot.defaultBrowserId).toBe('t2');
+    expect(snapshot.defaultBrowserId).toBe('browser-t2-1');
   });
 
   it('drops stale defaults that are no longer in the active workspace', () => {
