@@ -2,7 +2,7 @@
   <img src="assets/banner.png" alt="Monoloth" width="60%" />
   <br />
 
-  <p><strong>An Agentic Development Environment (ADE) for CLI coding agents</strong></p>
+  <p><strong>One home for all your coding agents</strong></p>
 
   <p>Your agent CLIs, terminals, files, git, and split panes in one window.</p>
 
