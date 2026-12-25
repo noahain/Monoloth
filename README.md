@@ -7,11 +7,13 @@
   <p>Your agent CLIs, terminals, files, git, and split panes in one window.</p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-3.5.0-blue" alt="version" />
-    <a href="https://monoloth.noahain.xyz"><img src="https://img.shields.io/badge/website-monoloth.noahain.xyz-blue" alt="website" /></a>
-    <a href="https://monoloth.noahain.xyz/docs/"><img src="https://img.shields.io/badge/docs-monoloth.noahain.xyz-blue" alt="docs" /></a>
-    <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="license" />
-    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="platform" />
+    <img src="https://img.shields.io/badge/version-3.5.0-746e87?style=social&amp;logo=git&amp;logoColor=%23333333" alt="version" />
+    <a href="https://monoloth.noahain.xyz"><img src="https://img.shields.io/badge/website-monoloth.noahain.xyz-0078D6?style=flat&amp;logo=googlechrome&amp;logoColor=white" alt="website" /></a>
+    <a href="https://monoloth.noahain.xyz/docs/"><img src="https://img.shields.io/badge/docs-monoloth.noahain.xyz-2F81F7?style=flat&amp;logo=readthedocs&amp;logoColor=white" alt="docs" /></a>
+    <img src="https://img.shields.io/badge/license-GPLv3-22C55E?style=flat&amp;logo=opensourceinitiative&amp;logoColor=white" alt="license" />
+    <img src="https://img.shields.io/badge/Windows-0078D6?style=flat&amp;logo=windows&amp;logoColor=white" alt="Windows" />
+    <img src="https://img.shields.io/badge/macOS-000000?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS" />
+    <img src="https://img.shields.io/badge/Linux-FCC624?style=flat&amp;logo=linux&amp;logoColor=black" alt="Linux" />
   </p>
 </div>
 
