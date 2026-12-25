@@ -19,7 +19,7 @@ Surface manifest example:
 }
 ```
 
-Permissions are opt-in per pack. `storage` allows per-extension saved data; `workspace:read` allows reading the current workspace name and folder; `local-service` allows requesting user-approved loopback HTTP connections through Monoloth; `launch-service` allows asking Monoloth to start a managed service declared in the surface manifest. Calls without their required permission return a permission error. Launching with `--safe-mode` skips both theme and surface extensions for that run without changing saved enabled state.
+Permissions are opt-in per pack. `storage` allows per-extension saved data; `workspace:read` allows reading the current workspace name and folder; `local-service` allows requesting user-approved loopback HTTP connections through Monoloth; `launch-service` allows asking Monoloth to start a managed service declared in the surface manifest; `local-websocket` allows opening loopback WebSocket connections through owned local connections; `open-external` allows opening `http`, `https`, and `mailto` URLs in the default browser; `clipboard` allows writing text to the clipboard. Calls without their required permission return a permission error. Launching with `--safe-mode` skips both theme and surface extensions for that run without changing saved enabled state.
 
 ## Surface bridge (API version 1)
 
@@ -33,28 +33,34 @@ The iframe talks to its host with `postMessage` envelopes. Requests use `{ v: 1,
 | `workspace.get()` | `workspace:read` | `{ name, root }` for the tab's workspace, or `null` |
 | `theme.get()` | none | `{ palette: { ink, canvas, pane, raised, overlay, sunken, accent, green, red, warning, blue }, variables, skin, motion }` |
 | `surface.setTitle(title)` | none | Sets the tab title as plain text |
+| `host.openExternal(url)` | `open-external` | Opens an `http`, `https`, or `mailto` URL with the OS default handler |
+| `clipboard.writeText(text)` | `clipboard` | Writes a string up to 2,000,000 characters to the clipboard |
 | `services.requestConnection(options)` | `local-service` | Opens Monoloth's approval dialog and returns a connection id |
 | `services.listConnections()` | `local-service` | `[{ id, label }]` for this extension only |
-| `services.removeConnection(id)` | `local-service` | Removes the connection and closes its streams |
-| `services.request(connectionId, request)` | `local-service` | One HTTP request; returns `{ status, headers, body }` |
+| `services.removeConnection(id)` | `local-service` | Removes the connection and closes its streams and sockets |
+| `services.request(connectionId, request)` | `local-service` | One HTTP request; returns `{ status, headers, body, encoding }` |
 | `services.openStream(connectionId, request)` | `local-service` | Opens `request.path` as a stream and returns a stream id |
 | `services.closeStream(streamId)` | `local-service` | Closes a stream opened by this surface |
+| `services.openSocket(connectionId, request)` | `local-websocket` | Opens a WebSocket at `request.path` and returns a socket id after the handshake |
+| `services.sendSocket(socketId, data, encoding)` | `local-websocket` | Sends a text or base64 binary frame once queued |
+| `services.closeSocket(socketId)` | `local-websocket` | Closes a socket opened by this surface |
 | `services.listManagedLaunchers()` | `launch-service` | `[{ id, name }]` declared by this extension |
 | `services.requestManaged(service)` | `launch-service` | Asks Monoloth to confirm and start a manifest-declared managed service, returning a connection id |
+| `services.stopManaged(service)` | `launch-service` | Stops this extension's running service for the tab workspace; returns `{ stopped }` |
 
-Service method params use `{ connectionId, request: { method, path, headers, body } }` for requests and `{ connectionId, request: { path, headers } }` for streams. Only relative paths under the approved base URL are accepted. The backend talks to loopback (`localhost`, `127.0.0.1`, or `::1`) with proxies and redirects disabled, injects authentication itself, rejects sensitive user headers, and caps request bodies, response bodies, header counts, events, and concurrent streams. Stream events arrive as `{ v: 1, event: "services.stream", data: { streamId, type: "sse" | "chunk" | "error" | "close", ... } }`; SSE events include `event`, `id`, and `data`.
+Service method params use `{ connectionId, request: { method, path, headers, body, responseType, timeoutMs } }` for requests and `{ connectionId, request: { path, headers } }` for streams and sockets. Only relative paths under the approved base URL are accepted. The backend talks to loopback (`localhost`, `127.0.0.1`, or `::1`) with proxies and redirects disabled, injects authentication itself, rejects sensitive user headers, and caps request bodies (32 MiB), response bodies (32 MiB), header counts, events (32 MiB per SSE event, 512 MiB per stream), and concurrent activity (4 streams and 4 sockets per extension, 32 total each). `services.request` accepts `responseType: "text" | "base64"` (default `"text"`) to return raw bytes as base64 and `timeoutMs` from 1000 to 600000 (default 30000). Stream events arrive as `{ v: 1, event: "services.stream", data: { streamId, type: "sse" | "chunk" | "error" | "close", ... } }`; SSE events include `event`, `id`, and `data`. Socket events arrive as `{ v: 1, event: "services.socket", data: { socketId, type: "text" | "binary" | "close" | "error", ... } }`; `text` carries UTF-8 text, `binary` carries base64, `close` carries optional `code` and `reason`, and `error` carries `{ code, message }`.
 
 The host checks the sender frame, the extension manifest, and the required permission for every request.
 
 ## Local service connections
 
-Surfaces with `local-service` can ask to connect to a local server. Monoloth shows its own approval dialog for the label, base URL, authentication mode (None, Basic, or Bearer), and credentials. Secrets are kept in the OS credential store (Windows Credential Manager, macOS Keychain, or Linux Secret Service via `secret-tool`) and never returned to the extension or written to `config.json`. If secure storage is unavailable, the secret is kept only for the current session and Settings → Extensions shows a session-only notice so you can re-enter it after restart. Basic authentication suggests the username `opencode`, and OpenCode's `GET /api/event` SSE endpoint works through the stream bridge.
+Surfaces with `local-service` can ask to connect to a local server, and surfaces with `local-websocket` can open WebSockets to connections they own. Monoloth shows its own approval dialog for the label, base URL, authentication mode (None, Basic, or Bearer), and credentials. Secrets are kept in the OS credential store (Windows Credential Manager, macOS Keychain, or Linux Secret Service via `secret-tool`) and never returned to the extension or written to `config.json`. If secure storage is unavailable, the secret is kept only for the current session and Settings → Extensions shows a session-only notice so you can re-enter it after restart. Basic authentication suggests the username `opencode`, and OpenCode's `GET /api/event` SSE endpoint and WebSocket PTY endpoint work through the stream and socket bridges.
 
 Settings → Extensions lists approved connections with their address, auth mode, credential storage status, and credentials error state. You can update credentials or remove a connection there; removing an extension also removes its connections and secrets.
 
 ## Managed launchers
 
-A surface with `launch-service` can declare local HTTP services in its manifest `services` array and ask Monoloth to start one. Each declaration supplies a service id, name, command, args, environment, auth mode, readiness path, and timeout. Monoloth validates the declaration, asks for confirmation, picks a free loopback port, substitutes `{port}`, `{username}`, and `{password}` placeholders, spawns the command directly without a shell, waits for `GET <readyPath>` to answer 2xx, and returns a managed connection id. The generated password is kept in memory only and is never exposed to the surface. Surfaces also need `local-service` to call `services.request`, `services.openStream`, and `services.listConnections` against the managed connection, and can discover declared services with `services.listManagedLaunchers`.
+A surface with `launch-service` can declare local HTTP services in its manifest `services` array and ask Monoloth to start one. Each declaration supplies a service id, name, command, args, environment, auth mode, readiness path, and timeout. Monoloth validates the declaration, asks for confirmation, picks a free loopback port, substitutes `{extensionDir}`, `{port}`, `{username}`, and `{password}` placeholders in commands, args, and environment values, spawns the command directly without a shell (`.cmd` and `.bat` shims run through `cmd.exe` on Windows with their process tree in a Job Object), waits for `GET <readyPath>` to answer 2xx, and returns a managed connection id. The generated password is kept in memory only and is never exposed to the surface. Surfaces also need `local-service` to call `services.request`, `services.openStream`, and `services.listConnections` against the managed connection, `local-websocket` for `services.openSocket`, and can discover declared services with `services.listManagedLaunchers`. A surface can stop its own running service for the current workspace with `services.stopManaged` and start it again with `services.requestManaged`.
 
 For example, the OpenCode manifest declares:
 

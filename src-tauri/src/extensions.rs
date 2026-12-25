@@ -11,7 +11,15 @@ use zip::ZipArchive;
 
 pub const API_VERSION: u32 = 1;
 pub const BUILTIN_SKINS: [&str; 6] = ["solid", "transparent", "acrylic", "glass", "frosted", "aero"];
-const ALLOWED_PERMISSIONS: [&str; 4] = ["storage", "workspace:read", "local-service", "launch-service"];
+const ALLOWED_PERMISSIONS: [&str; 7] = [
+    "storage",
+    "workspace:read",
+    "local-service",
+    "launch-service",
+    "local-websocket",
+    "open-external",
+    "clipboard",
+];
 const MAX_FILES: usize = 500;
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_MANIFEST_BYTES: u64 = 256 * 1024;
@@ -1257,6 +1265,23 @@ mod tests {
         surface.entry = "index.html".into();
         surface.extends = None;
         surface.permissions = vec!["storage".into(), "workspace:read".into()];
+        assert!(validate_manifest(&surface).is_ok());
+
+        surface.permissions.push("root".into());
+        assert!(validate_manifest(&surface).is_err());
+    }
+
+    #[test]
+    fn accepts_new_surface_permissions() {
+        let mut surface = valid_theme();
+        surface.kind = "surface".into();
+        surface.entry = "index.html".into();
+        surface.extends = None;
+        surface.permissions = vec![
+            "local-websocket".into(),
+            "open-external".into(),
+            "clipboard".into(),
+        ];
         assert!(validate_manifest(&surface).is_ok());
 
         surface.permissions.push("root".into());

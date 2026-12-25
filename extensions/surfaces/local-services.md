@@ -1,6 +1,6 @@
 # Local Service Connections
 
-Surfaces have no raw network. The `local-service` permission lets a surface use user-approved loopback HTTP connections through Monoloth's backend.
+Surfaces have no raw network. The `local-service` permission lets a surface use user-approved loopback HTTP connections through Monoloth's backend. The separate `local-websocket` permission lets a surface open loopback WebSockets on connections it owns.
 
 - [Connection approval](#connection-approval)
 - [Connection model and credentials](#connection-model-and-credentials)
@@ -10,6 +10,7 @@ Surfaces have no raw network. The `local-service` permission lets a surface use 
 - [Request limits and timeouts](#request-limits-and-timeouts)
 - [Stream rules](#stream-rules)
 - [SSE parsing](#sse-parsing)
+- [WebSocket connections](#websocket-connections)
 - [Settings and cleanup](#settings-and-cleanup)
 - [Errors](#errors)
 - [Complete example](#complete-example)
@@ -65,18 +66,21 @@ Rules:
 
 ## Bridge methods
 
-All local service bridge methods require the `local-service` permission.
+All local service bridge methods require the `local-service` permission except the WebSocket methods, which require `local-websocket`.
 
-| Method | Purpose |
-| --- | --- |
-| `services.listConnections()` | Returns `[{ id, label }]` for this extension. Includes running managed connections. |
-| `services.requestConnection(prefill?)` | Opens the approval dialog and returns a connection id. |
-| `services.removeConnection(connectionId)` | Removes a persisted connection and cancels its streams. |
-| `services.request(connectionId, request)` | Sends one HTTP request and returns `{ status, headers, body }`. |
-| `services.openStream(connectionId, request)` | Opens a GET stream and returns a stream id. |
-| `services.closeStream(streamId)` | Cancels one stream opened by this surface. |
+| Method | Permission | Purpose |
+| --- | --- | --- |
+| `services.listConnections()` | `local-service` | Returns `[{ id, label }]` for this extension. Includes running managed connections. |
+| `services.requestConnection(prefill?)` | `local-service` | Opens the approval dialog and returns a connection id. |
+| `services.removeConnection(connectionId)` | `local-service` | Removes a persisted connection and cancels its streams and sockets. |
+| `services.request(connectionId, request)` | `local-service` | Sends one HTTP request and returns `{ status, headers, body, encoding }`. |
+| `services.openStream(connectionId, request)` | `local-service` | Opens a GET stream and returns a stream id. |
+| `services.closeStream(streamId)` | `local-service` | Cancels one stream opened by this surface. |
+| `services.openSocket(connectionId, request)` | `local-websocket` | Opens a WebSocket and returns a socket id after the handshake. |
+| `services.sendSocket(socketId, data, encoding?)` | `local-websocket` | Queues a text or base64 binary frame. |
+| `services.closeSocket(socketId)` | `local-websocket` | Cancels and closes one socket. |
 
-Managed connections created by `services.requestManaged` are used with the same `services.request` and `services.openStream` methods, but still need `local-service` permission in addition to `launch-service`. Their label is `<service name> (managed)`.
+Managed connections created by `services.requestManaged` are used with the same `services.request`, `services.openStream`, and `services.openSocket` methods, but still need `local-service` or `local-websocket` permission in addition to `launch-service`. Their label is `<service name> (managed)`.
 
 ## Request rules
 
@@ -139,11 +143,11 @@ The backend sends requests with `reqwest`:
 - `localhost` resolves only to IPv4 and IPv6 loopback addresses.
 - User agent is `Monoloth`.
 - Connect timeout: 5 seconds.
-- Normal request timeout: 30 seconds.
+- Normal request timeout: 30 seconds by default, overridden per request by `timeoutMs` from 1000 to 600000.
 - Streaming read timeout: 300 seconds per read.
-- Request body limit: 2 MB.
-- Response body limit: 4 MB.
-- Response body is decoded as UTF-8 with lossy replacement.
+- Request body limit: 32 MiB.
+- Response body limit: 32 MiB of raw bytes.
+- Response body is decoded as UTF-8 with lossy replacement by default. With `request.responseType: "base64"`, the raw bytes are standard-base64 encoded and returned with `encoding: "base64"`.
 - 401 and 403 responses return `upstream_unauthorized`.
 - Response headers are filtered and returned with lowercase names; `set-cookie`, `set-cookie2`, `connection`, `keep-alive`, `transfer-encoding`, `content-encoding`, `content-length`, `proxy-authenticate`, `te`, `trailer`, `upgrade`, and `alt-svc` are omitted. At most 64 headers, each value at most 2048 bytes. Non-ASCII header values are skipped.
 
@@ -154,7 +158,9 @@ In `services.request`:
 - `body` omitted or `null`: no body is sent.
 - `body` is a string: sent as-is.
 - `body` is another JSON value: `JSON.stringify` is used. If the header map has no `content-type` (case-insensitive check), `content-type: application/json` is added.
-- Bodies over 2 MB return `request_too_large`.
+- Bodies over 32 MiB return `request_too_large`.
+- `request.responseType` is `"text"` (default) or `"base64"`; any other value returns `invalid_params`.
+- `request.timeoutMs` is an integer from 1000 to 600000, default 30000; invalid values return `invalid_params`.
 
 ### Response shape
 
@@ -167,11 +173,12 @@ On success, `services.request` returns:
     "content-type": "application/json",
     "x-custom": "value"
   },
-  "body": "{\"items\":[]}"
+  "body": "{\"items\":[]}",
+  "encoding": "text"
 }
 ```
 
-The response envelope result is the object above, not the raw `LocalServiceCallResponse` envelope. Errors come back as normal bridge error responses with `error.code` and `error.message`.
+The response envelope result is the object above, not the raw `LocalServiceCallResponse` envelope. `encoding` is `"text"` or `"base64"` and matches `request.responseType`. Errors come back as normal bridge error responses with `error.code` and `error.message`.
 
 ## Allowed methods and headers
 
@@ -240,20 +247,24 @@ The host injects the connection's `Authorization` header after filtering surface
 | Setting | Limit |
 | --- | --- |
 | Connections per extension | 8 persisted |
-| Request body | 2 MB |
-| Response body | 4 MB |
+| Request body | 32 MiB |
+| Response body | 32 MiB |
+| Bridge message envelope | 32,000,000 characters |
 | Request headers | 32 |
 | Header name | 64 bytes |
 | Header value | 2048 bytes |
 | Secret | 2048 bytes |
-| Normal request timeout | 30 seconds |
+| Normal request timeout | 30 seconds default, 1 second to 10 minutes per request |
 | Connect timeout | 5 seconds |
 | Stream response header timeout | 15 seconds |
 | Stream read timeout | 300 seconds |
-| Single SSE event | 1 MiB |
-| Total stream size | 64 MiB |
+| Single SSE event | 32 MiB |
+| Total stream size | 512 MiB |
 | Open streams per extension | 4 |
 | Open streams total | 32 |
+| WebSocket message | 4 MiB |
+| Open sockets per extension | 4 |
+| Open sockets total | 32 |
 
 ## Stream rules
 
@@ -318,11 +329,75 @@ The backend implements an incremental SSE parser:
 - `data:` appends the line and a newline. Multiple `data:` lines become one event with newline separators; the trailing newline is removed on dispatch.
 - An empty line dispatches the current event if it has data or an event name.
 - At EOF, a final unterminated line is processed and any pending event is dispatched.
-- A single event's data is capped at 1 MiB (`stream_event_too_large`).
-- Total stream bytes are capped at 64 MiB (`response_too_large`).
+- A single event's data is capped at 32 MiB (`stream_event_too_large`).
+- Total stream bytes are capped at 512 MiB (`response_too_large`).
 - Events without `data` but with an `event` name are dispatched with empty data.
 
 The parser intentionally ignores retry fields and does not auto-reconnect. A surface can call `services.openStream` again if needed.
+
+## WebSocket connections
+
+WebSocket methods require the `local-websocket` permission and use connections owned by the calling extension. The connection must be a persisted approved connection or a currently running managed connection. Base URL `http://` becomes `ws://` and `https://` becomes `wss://`; path validation, loopback checks, header filtering, injected auth, and redirect rejection match normal requests. No subprotocol negotiation is supported.
+
+- `services.openSocket({ connectionId, request: { path, headers? } })` performs the handshake and returns a socket id after it succeeds. Handshake timeout is 15 seconds. HTTP 401 or 403 returns `upstream_unauthorized`, a redirect returns `redirect_rejected`, other non-success statuses return `upstream_error`, and connection failures return `upstream_unreachable`.
+- `services.sendSocket({ socketId, data, encoding? })` queues a message. `encoding` defaults to `"text"`; `"base64"` decodes strict standard base64 and sends a binary frame. Invalid base64 or an unknown encoding returns `invalid_params`. The result resolves once queued, not when delivered.
+- `services.closeSocket({ socketId })` cancels and closes the socket. Unknown or already closed ids return `socket_not_found`.
+- Limits: 4 MiB text or decoded binary per message, 4 open sockets per extension and 32 total. Exceeding the count returns `socket_limit`; oversized sends or incoming messages return `socket_message_too_large`. Invalid base64 returns `invalid_params`.
+
+Socket events use the `services.socket` host event:
+
+```json
+{
+  "v": 1,
+  "event": "services.socket",
+  "data": {
+    "socketId": "w-18bc...-1",
+    "type": "text",
+    "data": "server output"
+  }
+}
+```
+
+| Type | Fields | Meaning |
+| --- | --- | --- |
+| `text` | `data` | Server text message as UTF-8 |
+| `binary` | `data` | Server binary message as standard base64 |
+| `close` | `code?`, `reason?` | Socket closed, with close frame values when supplied |
+| `error` | `error: { code, message }` | Terminal socket failure |
+
+Ping and Pong frames are handled by the host and are not forwarded. Events arriving before the `openSocket` response reaches the surface are queued and released after the response is delivered. Events use the socket id returned by `openSocket`, so register the id and handler before sending. Disposing or reloading a tab closes all of its sockets. Removing a connection, stopping a managed service, or removing an extension cancels the affected sockets.
+
+### OpenCode v2 PTY example
+
+OpenCode's PTY API uses an HTTP control plane and a WebSocket for terminal input and output:
+
+```js
+const pty = await rpc('services.request', {
+  connectionId,
+  request: { method: 'POST', path: '/api/pty', body: {} }
+});
+const ptyId = JSON.parse(pty.body).id;
+
+const socketId = await rpc('services.openSocket', {
+  connectionId,
+  request: { path: `/api/pty/${encodeURIComponent(ptyId)}/connect?cursor=-1` }
+});
+```
+
+The host injects the connection's Basic authentication on the WebSocket handshake, so the surface does not need a separate connect ticket. OpenCode sends terminal output as text frames plus a control frame whose first byte is `0x00` followed by JSON containing `{"cursor":N}`; strip and parse that control frame before displaying the rest. Send terminal input with `services.sendSocket({ socketId, data: 'ls\r' })` or as a base64 binary frame. Resizing is an HTTP request, not a WebSocket frame:
+
+```js
+await rpc('services.request', {
+  connectionId,
+  request: {
+    method: 'PUT',
+    path: `/api/pty/${encodeURIComponent(ptyId)}`,
+    body: { size: { rows: 24, cols: 80 } }
+  }
+});
+```
+
+Close the socket with `services.closeSocket({ socketId })`, or delete the PTY with `DELETE /api/pty/${ptyId}`.
 
 ## Settings and cleanup
 
@@ -360,17 +435,22 @@ Codes returned by service calls include:
 | `invalid_method` | HTTP method is not allowed. |
 | `invalid_path` | Path fails validation or escapes the base URL. |
 | `invalid_headers` | Header count, syntax, value, or allowlist failure. |
-| `request_too_large` | Request body exceeds 2 MB. |
-| `redirect_rejected` | Upstream returned a 3xx response. |
+| `invalid_params` | Invalid `responseType`, `timeoutMs`, socket id, socket encoding, or base64 payload. |
+| `request_too_large` | Request body exceeds 32 MiB. |
+| `redirect_rejected` | Upstream returned a 3xx response or WebSocket redirect. |
 | `upstream_unauthorized` | Upstream returned 401 or 403. |
 | `upstream_unreachable` | Could not connect to the loopback service. |
-| `upstream_timeout` | Request or response header timeout. |
+| `upstream_timeout` | Request, response header, or WebSocket handshake timeout. |
 | `upstream_error` | Other upstream or client setup error. |
-| `response_too_large` | Response body exceeds 4 MB or stream exceeds 64 MiB. |
+| `response_too_large` | Response body exceeds 32 MiB or stream exceeds 512 MiB. |
 | `stream_limit` | Duplicate stream id or open stream cap reached. |
 | `stream_not_found` | No matching stream for this extension. |
 | `stream_unavailable` | Frame or streaming bridge unavailable, or invalid stream response. |
-| `stream_event_too_large` | SSE event or parser buffer exceeds 1 MiB. |
+| `stream_event_too_large` | SSE event or parser buffer exceeds 32 MiB. |
+| `socket_limit` | Duplicate socket id or open socket cap reached. |
+| `socket_not_found` | No matching socket for this extension. |
+| `socket_unavailable` | Frame or socket bridge unavailable, or the socket cannot queue the message. |
+| `socket_message_too_large` | WebSocket message exceeds 4 MiB. |
 | `connection_cancelled` | User cancelled the connection approval dialog. |
 | `service_unavailable` | Connection listing or removal failed for another reason. |
 

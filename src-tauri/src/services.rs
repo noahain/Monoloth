@@ -2,7 +2,11 @@ use crate::config::AppConfig;
 use crate::credentials;
 use crate::extensions;
 use base64::Engine as _;
-use futures_util::StreamExt;
+use futures_util::{SinkExt, StreamExt};
+use tokio_tungstenite::connect_async_with_config;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::tungstenite::Message;
 use percent_encoding::percent_decode_str;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION};
 use reqwest::{Method, Response, Url};
@@ -15,20 +19,26 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::ipc::Channel;
 
 pub const MAX_CONNECTIONS_PER_EXTENSION: usize = 8;
-pub const MAX_REQUEST_BODY_BYTES: usize = 2 * 1024 * 1024;
-pub const MAX_RESPONSE_BODY_BYTES: usize = 4 * 1024 * 1024;
-pub const MAX_STREAM_EVENT_BYTES: usize = 1024 * 1024;
-pub const MAX_STREAM_TOTAL_BYTES: usize = 64 * 1024 * 1024;
+pub const MAX_REQUEST_BODY_BYTES: usize = 32 * 1024 * 1024;
+pub const MAX_RESPONSE_BODY_BYTES: usize = 32 * 1024 * 1024;
+pub const MAX_STREAM_EVENT_BYTES: usize = 32 * 1024 * 1024;
+pub const MAX_STREAM_TOTAL_BYTES: usize = 512 * 1024 * 1024;
 pub const MAX_REQUEST_HEADERS: usize = 32;
 pub const MAX_HEADER_NAME_BYTES: usize = 64;
 pub const MAX_HEADER_VALUE_BYTES: usize = 2048;
 pub const MAX_SECRET_BYTES: usize = 2048;
-pub const REQUEST_TIMEOUT_SECS: u64 = 30;
+pub const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 30_000;
+pub const MIN_REQUEST_TIMEOUT_MS: u64 = 1_000;
+pub const MAX_REQUEST_TIMEOUT_MS: u64 = 600_000;
 pub const CONNECT_TIMEOUT_SECS: u64 = 5;
 pub const STREAM_RESPONSE_TIMEOUT_SECS: u64 = 15;
 pub const STREAM_READ_TIMEOUT_SECS: u64 = 300;
 pub const MAX_STREAMS_TOTAL: usize = 32;
 pub const MAX_STREAMS_PER_EXTENSION: usize = 4;
+pub const MAX_SOCKETS_PER_EXTENSION: usize = 4;
+pub const MAX_SOCKETS_TOTAL: usize = 32;
+pub const MAX_SOCKET_MESSAGE_BYTES: usize = 4 * 1024 * 1024;
+pub const SOCKET_HANDSHAKE_TIMEOUT_SECS: u64 = 15;
 
 static CONNECTION_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
@@ -73,6 +83,8 @@ pub struct ServiceCallResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<ServiceError>,
 }
 
@@ -83,6 +95,7 @@ impl ServiceCallResponse {
             status: Some(response.status),
             headers: Some(response.headers),
             body: Some(response.body),
+            encoding: Some(response.encoding),
             error: None,
         }
     }
@@ -93,6 +106,7 @@ impl ServiceCallResponse {
             status: None,
             headers: None,
             body: None,
+            encoding: None,
             error: None,
         }
     }
@@ -103,6 +117,7 @@ impl ServiceCallResponse {
             status: None,
             headers: None,
             body: None,
+            encoding: None,
             error: Some(error),
         }
     }
@@ -127,6 +142,7 @@ pub struct LocalHttpResponse {
     pub status: u16,
     pub headers: BTreeMap<String, String>,
     pub body: String,
+    pub encoding: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -145,21 +161,56 @@ pub struct StreamEvent {
     pub error: Option<ServiceError>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SocketEvent {
+    pub socket_id: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<ServiceError>,
+}
+
 struct ActiveStream {
     extension_id: String,
     connection_id: String,
     cancel: tokio::sync::watch::Sender<bool>,
 }
 
+enum SocketCommand {
+    Text(String),
+    Binary(Vec<u8>),
+}
+
+struct ActiveSocket {
+    extension_id: String,
+    connection_id: String,
+    cancel: tokio::sync::watch::Sender<bool>,
+    outbound: tokio::sync::mpsc::UnboundedSender<SocketCommand>,
+}
+
 #[derive(Clone, Default)]
 pub struct LocalServiceState {
     streams: Arc<Mutex<HashMap<String, ActiveStream>>>,
+    sockets: Arc<Mutex<HashMap<String, ActiveSocket>>>,
     managed_connections: Arc<Mutex<HashMap<String, LocalServiceConnection>>>,
 }
 
 impl LocalServiceState {
     fn guard(&self) -> std::sync::MutexGuard<'_, HashMap<String, ActiveStream>> {
         self.streams
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    fn socket_guard(&self) -> std::sync::MutexGuard<'_, HashMap<String, ActiveSocket>> {
+        self.sockets
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
     }
@@ -247,20 +298,122 @@ impl LocalServiceState {
         Ok(())
     }
 
+    fn register_socket(
+        &self,
+        socket_id: &str,
+        extension_id: &str,
+        connection_id: &str,
+    ) -> Result<
+        (
+            tokio::sync::watch::Receiver<bool>,
+            tokio::sync::mpsc::UnboundedReceiver<SocketCommand>,
+        ),
+        ServiceError,
+    > {
+        let mut sockets = self.socket_guard();
+        if sockets.contains_key(socket_id) {
+            return Err(ServiceError::new(
+                "socket_limit",
+                "A socket with that id is already open.",
+            ));
+        }
+        if sockets.len() >= MAX_SOCKETS_TOTAL {
+            return Err(ServiceError::new(
+                "socket_limit",
+                "Too many local service sockets are open.",
+            ));
+        }
+        let own_count = sockets
+            .values()
+            .filter(|socket| socket.extension_id == extension_id)
+            .count();
+        if own_count >= MAX_SOCKETS_PER_EXTENSION {
+            return Err(ServiceError::new(
+                "socket_limit",
+                "This extension has too many open local service sockets.",
+            ));
+        }
+        let (cancel, receiver) = tokio::sync::watch::channel(false);
+        let (outbound, outbound_receiver) = tokio::sync::mpsc::unbounded_channel();
+        sockets.insert(
+            socket_id.to_string(),
+            ActiveSocket {
+                extension_id: extension_id.to_string(),
+                connection_id: connection_id.to_string(),
+                cancel,
+                outbound,
+            },
+        );
+        Ok((receiver, outbound_receiver))
+    }
+
+    pub fn remove_socket(&self, socket_id: &str) {
+        self.socket_guard().remove(socket_id);
+    }
+
+    fn queue_socket(
+        &self,
+        extension_id: &str,
+        socket_id: &str,
+        command: SocketCommand,
+    ) -> Result<(), ServiceError> {
+        let sockets = self.socket_guard();
+        let Some(socket) = sockets.get(socket_id) else {
+            return Err(ServiceError::new("socket_not_found", "Socket not found."));
+        };
+        if socket.extension_id != extension_id {
+            return Err(ServiceError::new("socket_not_found", "Socket not found."));
+        }
+        socket.outbound.send(command).map_err(|_| {
+            ServiceError::new(
+                "socket_unavailable",
+                "The local service socket is not available.",
+            )
+        })
+    }
+
+    fn cancel_socket(&self, extension_id: &str, socket_id: &str) -> Result<(), ServiceError> {
+        let sockets = self.socket_guard();
+        let Some(socket) = sockets.get(socket_id) else {
+            return Err(ServiceError::new("socket_not_found", "Socket not found."));
+        };
+        if socket.extension_id != extension_id {
+            return Err(ServiceError::new("socket_not_found", "Socket not found."));
+        }
+        let _ = socket.cancel.send(true);
+        Ok(())
+    }
+
     pub fn cancel_connection(&self, extension_id: &str, connection_id: &str) {
-        let streams = self.guard();
-        for stream in streams.values() {
-            if stream.extension_id == extension_id && stream.connection_id == connection_id {
-                let _ = stream.cancel.send(true);
+        {
+            let streams = self.guard();
+            for stream in streams.values() {
+                if stream.extension_id == extension_id && stream.connection_id == connection_id {
+                    let _ = stream.cancel.send(true);
+                }
+            }
+        }
+        let sockets = self.socket_guard();
+        for socket in sockets.values() {
+            if socket.extension_id == extension_id && socket.connection_id == connection_id {
+                let _ = socket.cancel.send(true);
             }
         }
     }
 
     pub fn cancel_extension(&self, extension_id: &str) {
-        let streams = self.guard();
-        for stream in streams.values() {
-            if stream.extension_id == extension_id {
-                let _ = stream.cancel.send(true);
+        {
+            let streams = self.guard();
+            for stream in streams.values() {
+                if stream.extension_id == extension_id {
+                    let _ = stream.cancel.send(true);
+                }
+            }
+        }
+        let sockets = self.socket_guard();
+        for socket in sockets.values() {
+            if socket.extension_id == extension_id {
+                let _ = socket.cancel.send(true);
             }
         }
     }
@@ -647,7 +800,11 @@ fn build_auth_header(connection: &LocalServiceConnection) -> Result<Option<Strin
     }))
 }
 
-fn build_client(url: &Url, streaming: bool) -> Result<reqwest::Client, ServiceError> {
+fn build_client(
+    url: &Url,
+    streaming: bool,
+    timeout_ms: u64,
+) -> Result<reqwest::Client, ServiceError> {
     let mut builder = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -656,7 +813,7 @@ fn build_client(url: &Url, streaming: bool) -> Result<reqwest::Client, ServiceEr
     if streaming {
         builder = builder.read_timeout(Duration::from_secs(STREAM_READ_TIMEOUT_SECS));
     } else {
-        builder = builder.timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS));
+        builder = builder.timeout(Duration::from_millis(timeout_ms));
     }
     if url
         .host_str()
@@ -732,12 +889,44 @@ async fn read_limited_body(
     Ok(body)
 }
 
+fn validate_response_type(raw: Option<&str>) -> Result<&'static str, ServiceError> {
+    match raw.unwrap_or("text") {
+        "text" => Ok("text"),
+        "base64" => Ok("base64"),
+        _ => Err(ServiceError::new(
+            "invalid_params",
+            "responseType must be text or base64.",
+        )),
+    }
+}
+
+fn validate_request_timeout(raw: Option<u64>) -> Result<u64, ServiceError> {
+    let value = raw.unwrap_or(DEFAULT_REQUEST_TIMEOUT_MS);
+    if !(MIN_REQUEST_TIMEOUT_MS..=MAX_REQUEST_TIMEOUT_MS).contains(&value) {
+        return Err(ServiceError::new(
+            "invalid_params",
+            "timeoutMs must be between 1000 and 600000.",
+        ));
+    }
+    Ok(value)
+}
+
+fn encode_response_body(bytes: &[u8], response_type: &str) -> String {
+    if response_type == "base64" {
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+}
+
 async fn execute_request(
     connection: &LocalServiceConnection,
     method: &str,
     path: &str,
     headers: Option<HashMap<String, String>>,
     body: Option<String>,
+    response_type: &str,
+    timeout_ms: u64,
 ) -> Result<LocalHttpResponse, ServiceError> {
     if let Some(body) = &body {
         if body.len() > MAX_REQUEST_BODY_BYTES {
@@ -760,7 +949,7 @@ async fn execute_request(
         })?;
         request_headers.insert(AUTHORIZATION, value);
     }
-    let client = build_client(&url, false)?;
+    let client = build_client(&url, false, timeout_ms)?;
     let mut request = client.request(method, url).headers(request_headers);
     if let Some(body) = body {
         request = request.body(body);
@@ -793,7 +982,8 @@ async fn execute_request(
     Ok(LocalHttpResponse {
         status: status.as_u16(),
         headers,
-        body: String::from_utf8_lossy(&bytes).into_owned(),
+        body: encode_response_body(&bytes, response_type),
+        encoding: response_type.to_string(),
     })
 }
 
@@ -806,11 +996,24 @@ pub async fn request_local_service(
     path: &str,
     headers: Option<HashMap<String, String>>,
     body: Option<String>,
+    response_type: Option<&str>,
+    timeout_ms: Option<u64>,
 ) -> Result<LocalHttpResponse, ServiceError> {
     ensure_service_extension(extension_id)?;
     let connection = find_active_connection(config, state, extension_id, connection_id)
         .ok_or_else(|| ServiceError::new("connection_not_found", "Connection not found."))?;
-    execute_request(&connection, method, path, headers, body).await
+    let response_type = validate_response_type(response_type)?;
+    let timeout_ms = validate_request_timeout(timeout_ms)?;
+    execute_request(
+        &connection,
+        method,
+        path,
+        headers,
+        body,
+        response_type,
+        timeout_ms,
+    )
+    .await
 }
 
 pub fn approve_connection(
@@ -1259,7 +1462,7 @@ pub async fn open_stream(
         .map_err(|message| ServiceError::new("invalid_path", message))?;
     let request_headers = build_request_headers(headers.as_ref())?;
     let auth = build_auth_header(&connection)?;
-    let client = build_client(&url, true)?;
+    let client = build_client(&url, true, DEFAULT_REQUEST_TIMEOUT_MS)?;
     let cancel_rx = state.register_stream(stream_id, extension_id, connection_id)?;
 
     let mut request = client.get(url).headers(request_headers);
@@ -1337,6 +1540,376 @@ pub async fn open_stream(
         .await;
     });
     Ok(())
+}
+
+fn ensure_socket_extension(extension_id: &str) -> Result<(), ServiceError> {
+    extensions::installed_surface(
+        extension_id,
+        "local-websocket",
+        "Extension does not have permission to use local WebSockets.",
+    )
+    .map(|_| ())
+    .map_err(|_| {
+        ServiceError::new(
+            "permission_denied",
+            "This extension cannot use local WebSockets.",
+        )
+    })
+}
+
+pub fn build_socket_url(base_url: &str, path: &str) -> Result<Url, String> {
+    let joined = build_request_url(base_url, path)?;
+    let base = Url::parse(base_url).map_err(|_| "Connection URL is invalid.".to_string())?;
+    let target = match base.scheme() {
+        "http" => format!("ws{}", &joined.as_str()["http".len()..]),
+        "https" => format!("wss{}", &joined.as_str()["https".len()..]),
+        _ => return Err("Connection URL is invalid.".to_string()),
+    };
+    Url::parse(&target).map_err(|_| "Request path is not valid.".to_string())
+}
+
+fn validate_socket_id(socket_id: &str) -> Result<(), ServiceError> {
+    if socket_id.is_empty()
+        || socket_id.len() > 64
+        || !socket_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+    {
+        return Err(ServiceError::new(
+            "invalid_params",
+            "Socket id is not valid.",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_socket_payload(data: &str, encoding: Option<&str>) -> Result<SocketCommand, ServiceError> {
+    match encoding.unwrap_or("text") {
+        "text" => {
+            if data.len() > MAX_SOCKET_MESSAGE_BYTES {
+                return Err(ServiceError::new(
+                    "socket_message_too_large",
+                    "A WebSocket message exceeded the size limit.",
+                ));
+            }
+            Ok(SocketCommand::Text(data.to_string()))
+        }
+        "base64" => {
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(data)
+                .map_err(|_| {
+                    ServiceError::new("invalid_params", "Socket data is not valid base64.")
+                })?;
+            if bytes.len() > MAX_SOCKET_MESSAGE_BYTES {
+                return Err(ServiceError::new(
+                    "socket_message_too_large",
+                    "A WebSocket message exceeded the size limit.",
+                ));
+            }
+            Ok(SocketCommand::Binary(bytes))
+        }
+        _ => Err(ServiceError::new(
+            "invalid_params",
+            "Socket encoding must be text or base64.",
+        )),
+    }
+}
+
+fn socket_event(
+    socket_id: &str,
+    kind: &str,
+    data: Option<String>,
+    code: Option<u16>,
+    reason: Option<String>,
+    error: Option<ServiceError>,
+) -> SocketEvent {
+    SocketEvent {
+        socket_id: socket_id.to_string(),
+        kind: kind.to_string(),
+        data,
+        code,
+        reason,
+        error,
+    }
+}
+
+fn map_socket_connect_error(error: tokio_tungstenite::tungstenite::Error) -> ServiceError {
+    use tokio_tungstenite::tungstenite::Error as WsError;
+    match error {
+        WsError::Http(response) => {
+            let status = response.status();
+            if status.is_redirection() {
+                ServiceError::new(
+                    "redirect_rejected",
+                    "Redirects are not allowed through local connections.",
+                )
+            } else if status.as_u16() == 401 || status.as_u16() == 403 {
+                ServiceError::new(
+                    "upstream_unauthorized",
+                    format!(
+                        "The local service rejected the credentials (HTTP {}).",
+                        status.as_u16()
+                    ),
+                )
+            } else {
+                ServiceError::new(
+                    "upstream_error",
+                    format!(
+                        "The local service rejected the WebSocket (HTTP {}).",
+                        status.as_u16()
+                    ),
+                )
+            }
+        }
+        WsError::Io(_) => ServiceError::new(
+            "upstream_unreachable",
+            "Could not connect to the local service.",
+        ),
+        _ => ServiceError::new("upstream_error", "The local WebSocket connection failed."),
+    }
+}
+
+pub async fn open_socket(
+    config: &AppConfig,
+    state: LocalServiceState,
+    extension_id: &str,
+    connection_id: &str,
+    socket_id: &str,
+    path: &str,
+    headers: Option<HashMap<String, String>>,
+    on_event: Channel<SocketEvent>,
+) -> Result<(), ServiceError> {
+    ensure_socket_extension(extension_id)?;
+    validate_socket_id(socket_id)?;
+    let connection = find_active_connection(config, &state, extension_id, connection_id)
+        .ok_or_else(|| ServiceError::new("connection_not_found", "Connection not found."))?;
+    let url = build_socket_url(&connection.base_url, path)
+        .map_err(|message| ServiceError::new("invalid_path", message))?;
+    let request_headers = build_request_headers(headers.as_ref())?;
+    let auth = build_auth_header(&connection)?;
+    let mut request = url.as_str().into_client_request().map_err(|_| {
+        ServiceError::new("invalid_path", "Request path is not valid.")
+    })?;
+    for (name, value) in request_headers.iter() {
+        request.headers_mut().insert(name.clone(), value.clone());
+    }
+    if let Some(auth) = auth {
+        let value = HeaderValue::from_str(&auth).map_err(|_| {
+            ServiceError::new(
+                "credentials_required",
+                "Credentials cannot be sent as HTTP headers.",
+            )
+        })?;
+        request.headers_mut().insert(AUTHORIZATION, value);
+    }
+    let (cancel_rx, outbound_rx) = state.register_socket(socket_id, extension_id, connection_id)?;
+    let socket_config = WebSocketConfig::default()
+        .max_message_size(Some(MAX_SOCKET_MESSAGE_BYTES))
+        .max_frame_size(Some(MAX_SOCKET_MESSAGE_BYTES));
+    let connected = tokio::time::timeout(
+        Duration::from_secs(SOCKET_HANDSHAKE_TIMEOUT_SECS),
+        connect_async_with_config(request, Some(socket_config), false),
+    )
+    .await;
+    let ws = match connected {
+        Ok(Ok((ws, _response))) => ws,
+        Ok(Err(error)) => {
+            state.remove_socket(socket_id);
+            return Err(map_socket_connect_error(error));
+        }
+        Err(_) => {
+            state.remove_socket(socket_id);
+            return Err(ServiceError::new(
+                "upstream_timeout",
+                "The local service did not respond in time.",
+            ));
+        }
+    };
+    let socket_id_owned = socket_id.to_string();
+    tauri::async_runtime::spawn(async move {
+        run_socket(
+            ws,
+            socket_id_owned,
+            state,
+            cancel_rx,
+            outbound_rx,
+            on_event,
+        )
+        .await;
+    });
+    Ok(())
+}
+
+async fn run_socket(
+    ws: tokio_tungstenite::WebSocketStream<
+        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+    >,
+    socket_id: String,
+    state: LocalServiceState,
+    mut cancel_rx: tokio::sync::watch::Receiver<bool>,
+    mut outbound_rx: tokio::sync::mpsc::UnboundedReceiver<SocketCommand>,
+    on_event: Channel<SocketEvent>,
+) {
+    let (mut sink, mut source) = ws.split();
+    let mut terminal_sent = false;
+    loop {
+        if *cancel_rx.borrow() {
+            let _ = sink.close().await;
+            break;
+        }
+        tokio::select! {
+            changed = cancel_rx.changed() => {
+                if changed.is_err() || *cancel_rx.borrow() {
+                    let _ = sink.close().await;
+                    break;
+                }
+            }
+            outbound = outbound_rx.recv() => {
+                match outbound {
+                    Some(SocketCommand::Text(text)) => {
+                        if sink.send(Message::text(text)).await.is_err() {
+                            let _ = on_event.send(socket_event(
+                                &socket_id,
+                                "error",
+                                None,
+                                None,
+                                None,
+                                Some(ServiceError::new("upstream_error", "The local service socket failed.")),
+                            ));
+                            terminal_sent = true;
+                            break;
+                        }
+                    }
+                    Some(SocketCommand::Binary(bytes)) => {
+                        if sink.send(Message::binary(bytes)).await.is_err() {
+                            let _ = on_event.send(socket_event(
+                                &socket_id,
+                                "error",
+                                None,
+                                None,
+                                None,
+                                Some(ServiceError::new("upstream_error", "The local service socket failed.")),
+                            ));
+                            terminal_sent = true;
+                            break;
+                        }
+                    }
+                    None => break,
+                }
+            }
+            incoming = source.next() => {
+                match incoming {
+                    Some(Ok(Message::Text(text))) => {
+                        if on_event
+                            .send(socket_event(&socket_id, "text", Some(text.to_string()), None, None, None))
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                    Some(Ok(Message::Binary(bytes))) => {
+                        if on_event
+                            .send(socket_event(
+                                &socket_id,
+                                "binary",
+                                Some(base64::engine::general_purpose::STANDARD.encode(bytes)),
+                                None,
+                                None,
+                                None,
+                            ))
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                    Some(Ok(Message::Ping(payload))) => {
+                        let _ = sink.send(Message::Pong(payload)).await;
+                    }
+                    Some(Ok(Message::Pong(_))) => {}
+                    Some(Ok(Message::Close(frame))) => {
+                        let (code, reason) = match frame {
+                            Some(frame) => (Some(u16::from(frame.code)), Some(frame.reason.to_string())),
+                            None => (None, None),
+                        };
+                        let _ = on_event.send(socket_event(
+                            &socket_id,
+                            "close",
+                            None,
+                            code,
+                            reason,
+                            None,
+                        ));
+                        terminal_sent = true;
+                        let _ = sink.close().await;
+                        break;
+                    }
+                    Some(Ok(Message::Frame(_))) => {}
+                    Some(Err(error)) => {
+                        let lower = error.to_string().to_ascii_lowercase();
+                        let (code, message) = if lower.contains("too large")
+                            || lower.contains("space limit")
+                        {
+                            (
+                                "socket_message_too_large",
+                                "A WebSocket message exceeded the size limit.",
+                            )
+                        } else {
+                            ("upstream_error", "The local service socket was interrupted.")
+                        };
+                        let _ = on_event.send(socket_event(
+                            &socket_id,
+                            "error",
+                            None,
+                            None,
+                            None,
+                            Some(ServiceError::new(code, message)),
+                        ));
+                        terminal_sent = true;
+                        break;
+                    }
+                    None => {
+                        let _ = on_event.send(socket_event(
+                            &socket_id,
+                            "close",
+                            None,
+                            None,
+                            None,
+                            None,
+                        ));
+                        terminal_sent = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if !terminal_sent {
+        let _ = on_event.send(socket_event(&socket_id, "close", None, None, None, None));
+    }
+    state.remove_socket(&socket_id);
+}
+
+pub fn send_socket(
+    state: &LocalServiceState,
+    extension_id: &str,
+    socket_id: &str,
+    data: &str,
+    encoding: Option<&str>,
+) -> Result<(), ServiceError> {
+    ensure_socket_extension(extension_id)?;
+    validate_socket_id(socket_id)?;
+    let command = validate_socket_payload(data, encoding)?;
+    state.queue_socket(extension_id, socket_id, command)
+}
+
+pub fn close_socket(
+    state: &LocalServiceState,
+    extension_id: &str,
+    socket_id: &str,
+) -> Result<(), ServiceError> {
+    ensure_socket_extension(extension_id)?;
+    validate_socket_id(socket_id)?;
+    state.cancel_socket(extension_id, socket_id)
 }
 
 #[cfg(test)]
@@ -1465,5 +2038,111 @@ mod tests {
         for method in ["TRACE", "CONNECT", "", "GET /x HTTP/1.1"] {
             assert!(parse_method(method).is_err());
         }
+    }
+
+    #[test]
+    fn validates_request_timeouts() {
+        assert_eq!(validate_request_timeout(None).unwrap(), DEFAULT_REQUEST_TIMEOUT_MS);
+        assert_eq!(validate_request_timeout(Some(1000)).unwrap(), 1000);
+        assert_eq!(validate_request_timeout(Some(600000)).unwrap(), 600000);
+        for bad in [0, 999, 600001] {
+            let error = validate_request_timeout(Some(bad)).unwrap_err();
+            assert_eq!(error.code, "invalid_params");
+        }
+    }
+
+    #[test]
+    fn request_option_defaults_and_validation() {
+        assert_eq!(validate_response_type(None).unwrap(), "text");
+        assert_eq!(validate_response_type(Some("text")).unwrap(), "text");
+        assert_eq!(validate_response_type(Some("base64")).unwrap(), "base64");
+        let error = validate_response_type(Some("blob")).unwrap_err();
+        assert_eq!(error.code, "invalid_params");
+    }
+
+    #[test]
+    fn encodes_binary_responses_as_base64_and_text_as_lossy_utf8() {
+        let bytes = [0xff, 0xfe, 0x41, 0x00];
+        let encoded = encode_response_body(&bytes, "base64");
+        let decoded = base64::engine::general_purpose::STANDARD.decode(encoded).unwrap();
+        assert_eq!(decoded, bytes);
+        let text = encode_response_body(b"hello", "text");
+        assert_eq!(text, "hello");
+        assert!(encode_response_body(&bytes, "text").contains('A'));
+    }
+
+    #[test]
+    fn builds_socket_urls_from_http_connections() {
+        let url = build_socket_url("http://127.0.0.1:4096", "/api/pty/p1/connect?cursor=-1").unwrap();
+        assert_eq!(url.as_str(), "ws://127.0.0.1:4096/api/pty/p1/connect?cursor=-1");
+        let secure = build_socket_url("https://localhost:8443/api", "/pty/p1").unwrap();
+        assert_eq!(secure.as_str(), "wss://localhost:8443/api/pty/p1");
+        assert!(build_socket_url("http://127.0.0.1:4096", "/api/../secret").is_err());
+        assert!(build_socket_url("http://127.0.0.1:4096/api", "/other").is_err());
+        assert!(build_socket_url("http://127.0.0.1:4096", "//evil.test/api").is_err());
+        assert!(build_socket_url("http://example.com:4096", "/api").is_err());
+    }
+
+    #[test]
+    fn enforces_socket_limits_and_ownership() {
+        let state = LocalServiceState::default();
+        let (mut receiver, _) = state.register_socket("s1", "demo.pack", "c1").unwrap();
+        for id in ["s2", "s3", "s4"] {
+            state.register_socket(id, "demo.pack", "c1").unwrap();
+        }
+        assert_eq!(
+            state.register_socket("s5", "demo.pack", "c1").err().unwrap().code,
+            "socket_limit"
+        );
+        assert_eq!(
+            state.register_socket("s1", "other.pack", "c2").err().unwrap().code,
+            "socket_limit"
+        );
+        assert_eq!(
+            state.cancel_socket("other.pack", "s1").unwrap_err().code,
+            "socket_not_found"
+        );
+        assert_eq!(
+            state
+                .queue_socket("other.pack", "s1", SocketCommand::Text("x".to_string()))
+                .unwrap_err()
+                .code,
+            "socket_not_found"
+        );
+        state.cancel_connection("demo.pack", "c1");
+        assert!(*receiver.borrow_and_update());
+        state.remove_socket("s1");
+        state.register_socket("s5", "demo.pack", "c1").unwrap();
+    }
+
+    #[test]
+    fn validates_socket_payload_sizes_and_encoding() {
+        let text = "x".repeat(MAX_SOCKET_MESSAGE_BYTES + 1);
+        assert_eq!(
+            validate_socket_payload(&text, None).err().unwrap().code,
+            "socket_message_too_large"
+        );
+        let binary =
+            base64::engine::general_purpose::STANDARD.encode(vec![0u8; MAX_SOCKET_MESSAGE_BYTES + 1]);
+        assert_eq!(
+            validate_socket_payload(&binary, Some("base64")).err().unwrap().code,
+            "socket_message_too_large"
+        );
+        assert_eq!(
+            validate_socket_payload("not base64!", Some("base64")).err().unwrap().code,
+            "invalid_params"
+        );
+        assert_eq!(
+            validate_socket_payload("hi", Some("hex")).err().unwrap().code,
+            "invalid_params"
+        );
+        assert!(matches!(
+            validate_socket_payload("hi", None).unwrap(),
+            SocketCommand::Text(_)
+        ));
+        assert!(matches!(
+            validate_socket_payload("aGk=", Some("base64")).unwrap(),
+            SocketCommand::Binary(bytes) if bytes == b"hi"
+        ));
     }
 }

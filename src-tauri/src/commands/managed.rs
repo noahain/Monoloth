@@ -64,4 +64,21 @@ pub fn stop_managed_service(
     managed::stop_managed(&managed_state, &service_state, &id)
 }
 
+#[tauri::command]
+pub fn stop_managed_service_for(
+    managed_state: State<ManagedState>,
+    service_state: State<LocalServiceState>,
+    extension_id: String,
+    service: String,
+    workspace_root: Option<String>,
+) -> Result<bool, String> {
+    managed::stop_managed_for(
+        &managed_state,
+        &service_state,
+        &extension_id,
+        &service,
+        workspace_root.as_deref(),
+    )
+}
+
 

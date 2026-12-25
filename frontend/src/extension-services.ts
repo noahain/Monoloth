@@ -8,6 +8,7 @@ import type {
   LocalServiceCallResponse,
   LocalServiceConnection,
   LocalServiceError,
+  LocalServiceSocketEvent,
   LocalServiceStreamEvent,
   ManagedLauncher,
   ManagedService
@@ -21,8 +22,35 @@ export interface ConnectionPrefill {
 }
 
 export type ServiceRequestOutcome =
-  | { ok: true; status: number; headers: Record<string, string>; body: string }
+  | { ok: true; status: number; headers: Record<string, string>; body: string; encoding: 'text' | 'base64' }
   | { ok: false; error: LocalServiceError };
+
+export interface ServiceRequestOptions {
+  responseType: 'text' | 'base64';
+  timeoutMs?: number;
+}
+
+export function parseServiceRequestOptions(raw: {
+  responseType?: unknown;
+  timeoutMs?: unknown;
+}): { ok: true; options: ServiceRequestOptions } | { ok: false; message: string } {
+  const responseType = raw.responseType === undefined ? 'text' : raw.responseType;
+  if (responseType !== 'text' && responseType !== 'base64') {
+    return { ok: false, message: 'responseType must be "text" or "base64".' };
+  }
+  if (raw.timeoutMs === undefined) {
+    return { ok: true, options: { responseType } };
+  }
+  if (
+    typeof raw.timeoutMs !== 'number'
+    || !Number.isInteger(raw.timeoutMs)
+    || raw.timeoutMs < 1000
+    || raw.timeoutMs > 600000
+  ) {
+    return { ok: false, message: 'timeoutMs must be an integer from 1000 to 600000.' };
+  }
+  return { ok: true, options: { responseType, timeoutMs: raw.timeoutMs } };
+}
 
 const connectionErrors = new Map<string, string>();
 let dialogCounter = 0;
@@ -426,6 +454,27 @@ export async function startManagedForExtension(
   return { ok: true, connection: result.connection };
 }
 
+export async function stopManagedForExtension(
+  extensionId: string,
+  service: string,
+  workspaceRoot: string
+): Promise<{ ok: true; stopped: boolean } | { ok: false; error: LocalServiceError }> {
+  const result = await window.monolithApi.stop_managed_service_for(
+    extensionId,
+    service,
+    workspaceRoot || undefined
+  );
+  if (!result.success) {
+    const message = result.error || 'Could not stop the managed service.';
+    const code = message.toLowerCase().includes('declare')
+      ? 'launch_service_unsupported'
+      : 'service_unavailable';
+    return { ok: false, error: { code, message } };
+  }
+  window.dispatchEvent(new CustomEvent('monolith:managedchange'));
+  return { ok: true, stopped: result.stopped };
+}
+
 export async function listManagedRecords(extensionId?: string): Promise<ManagedService[]> {
   const result = await window.monolithApi.list_managed_services(extensionId);
   return result.success ? result.services : [];
@@ -466,7 +515,14 @@ export async function removeConnection(extensionId: string, connectionId: string
 export async function serviceRequest(
   extensionId: string,
   connectionId: string,
-  request: { method: string; path: string; headers?: Record<string, string>; body?: unknown }
+  request: {
+    method: string;
+    path: string;
+    headers?: Record<string, string>;
+    body?: unknown;
+    responseType?: 'text' | 'base64';
+    timeoutMs?: number;
+  }
 ): Promise<ServiceRequestOutcome> {
   let body: string | undefined;
   const headers: Record<string, string> = { ...(request.headers ?? {}) };
@@ -490,7 +546,9 @@ export async function serviceRequest(
     method: request.method,
     path: request.path,
     headers: Object.keys(headers).length > 0 ? headers : undefined,
-    body
+    body,
+    responseType: request.responseType ?? 'text',
+    timeoutMs: request.timeoutMs
   });
   if (!response.ok) {
     const error = response.error ?? { code: 'upstream_error', message: 'The local service request failed.' };
@@ -505,7 +563,8 @@ export async function serviceRequest(
     ok: true,
     status: response.status ?? 0,
     headers: response.headers ?? {},
-    body: response.body ?? ''
+    body: response.body ?? '',
+    encoding: response.encoding === 'base64' ? 'base64' : 'text'
   };
 }
 
@@ -539,4 +598,67 @@ export async function openServiceStream(
 
 export async function closeServiceStream(extensionId: string, streamId: string): Promise<void> {
   await window.monolithApi.close_local_service_stream(extensionId, streamId);
+}
+
+export async function openServiceSocket(
+  extensionId: string,
+  connectionId: string,
+  socketId: string,
+  path: string,
+  headers: Record<string, string>,
+  onEvent: (event: LocalServiceSocketEvent) => void
+): Promise<{ ok: true } | { ok: false; error: LocalServiceError }> {
+  const response = await window.monolithApi.open_local_service_socket({
+    extensionId,
+    connectionId,
+    socketId,
+    path,
+    headers: Object.keys(headers).length > 0 ? headers : undefined,
+    onEvent
+  });
+  if (!response.ok) {
+    const error = response.error ?? { code: 'upstream_error', message: 'The local service socket could not be opened.' };
+    if (error.code === 'upstream_unauthorized' || error.code === 'credentials_required') {
+      connectionErrors.set(connectionId, error.message);
+      notifyConnectionsChanged();
+    }
+    return { ok: false, error };
+  }
+  if (connectionErrors.delete(connectionId)) notifyConnectionsChanged();
+  return { ok: true };
+}
+
+export async function sendServiceSocket(
+  extensionId: string,
+  socketId: string,
+  data: string,
+  encoding: 'text' | 'base64'
+): Promise<{ ok: true } | { ok: false; error: LocalServiceError }> {
+  const response = await window.monolithApi.send_local_service_socket({
+    extensionId,
+    socketId,
+    data,
+    encoding
+  });
+  if (!response.ok) {
+    return {
+      ok: false,
+      error: response.error ?? { code: 'upstream_error', message: 'The local service socket message could not be sent.' }
+    };
+  }
+  return { ok: true };
+}
+
+export async function closeServiceSocket(
+  extensionId: string,
+  socketId: string
+): Promise<{ ok: true } | { ok: false; error: LocalServiceError }> {
+  const response = await window.monolithApi.close_local_service_socket(extensionId, socketId);
+  if (!response.ok) {
+    return {
+      ok: false,
+      error: response.error ?? { code: 'socket_unavailable', message: 'The local service socket could not be closed.' }
+    };
+  }
+  return { ok: true };
 }

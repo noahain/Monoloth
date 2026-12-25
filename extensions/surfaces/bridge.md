@@ -76,7 +76,7 @@ The host processes each message from the active iframe:
 2. Parses the envelope:
    - malformed messages (not an object, missing or invalid `id`, `ok` or `event` present) are ignored;
    - `v` other than `1` returns `unsupported_version` when the `id` is valid;
-   - JSON encoding longer than 3,000,000 characters returns `payload_too_large`;
+   - JSON encoding longer than 32,000,000 characters returns `payload_too_large`;
    - missing or empty `method` returns `invalid_request`;
    - unknown methods return `unknown_method`;
    - a non-object `params` value returns `invalid_params`.
@@ -99,11 +99,17 @@ Because the iframe has an opaque origin, the host posts back with `'*'` target o
 | `services.listConnections` | `local-service` | none | `[{ id, label }]` for this extension |
 | `services.requestConnection` | `local-service` | optional prefill fields | Connection id string |
 | `services.removeConnection` | `local-service` | `{ connectionId }` | `null` |
-| `services.request` | `local-service` | `{ connectionId, request }` | `{ status, headers, body }` |
+| `services.request` | `local-service` | `{ connectionId, request }` | `{ status, headers, body, encoding }` |
 | `services.openStream` | `local-service` | `{ connectionId, request }` | Stream id string |
 | `services.closeStream` | `local-service` | `{ streamId }` | `null` |
+| `services.openSocket` | `local-websocket` | `{ connectionId, request }` | Socket id string after the handshake completes |
+| `services.sendSocket` | `local-websocket` | `{ socketId, data, encoding? }` | `null` once queued for sending |
+| `services.closeSocket` | `local-websocket` | `{ socketId }` | `null` |
 | `services.listManagedLaunchers` | `launch-service` | none | `[{ id, name }]` declared by this extension |
 | `services.requestManaged` | `launch-service` | `{ service }` | Connection id string |
+| `services.stopManaged` | `launch-service` | `{ service }` | `{ stopped: boolean }` |
+| `host.openExternal` | `open-external` | `{ url }` | `null` |
+| `clipboard.writeText` | `clipboard` | `{ text }` | `null` |
 
 ### `storage.get`, `storage.set`, `storage.remove`
 
@@ -114,7 +120,7 @@ Requires `storage` permission. Storage is namespaced by extension id, shared by 
 - `storage.set` and `storage.remove` return `null` as their result.
 - `storage.get` returns the saved JSON value or `null` if the key is absent.
 - Total storage for the extension is capped at 256 MB across all keys. Exceeding the quota returns `quota_exceeded`.
-- The bridge request cap of 3,000,000 characters still limits one `storage.set` value to roughly 3 MB.
+- The bridge request cap of 32,000,000 characters still limits one `storage.set` value to roughly 24 MB of base64 or 32 MB of ASCII text.
 - Backend storage errors are mapped to `storage_unavailable`, `quota_exceeded` (when the error mentions quota), or `permission_denied` (when the error mentions permission).
 
 Example:
@@ -216,7 +222,9 @@ Requires `local-service` permission. Params:
     "method": "GET",
     "path": "/api/session?limit=5",
     "headers": { "accept": "application/json" },
-    "body": null
+    "body": null,
+    "responseType": "text",
+    "timeoutMs": 30000
   }
 }
 ```
@@ -225,7 +233,9 @@ Requires `local-service` permission. Params:
 - `request.method`: required non-empty string. Case-insensitive; allowed methods are `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, and `OPTIONS`.
 - `request.path`: required string starting with `/`.
 - `request.headers`: optional object mapping header names to string values. Non-object maps or non-string values return `invalid_headers`.
-- `request.body`: optional. A string is sent as the raw body. A non-null, non-string value is JSON-stringified; if no `content-type` header was supplied, `content-type: application/json` is added. A body over 2 MB returns `request_too_large`.
+- `request.body`: optional. A string is sent as the raw body. A non-null, non-string value is JSON-stringified; if no `content-type` header was supplied, `content-type: application/json` is added. A body over 32 MiB returns `request_too_large`.
+- `request.responseType`: optional `"text"` or `"base64"`, default `"text"`. With `"base64"` the response bytes are standard-base64 encoded instead of decoded as lossy UTF-8, which preserves binary files and images. Any other value returns `invalid_params`.
+- `request.timeoutMs`: optional integer from 1000 to 600000, default 30000. Applies to the whole request including reading the response body. Out-of-range or non-integer values return `invalid_params`.
 
 The result on success is a `ServiceCallResponse` object:
 
@@ -233,13 +243,15 @@ The result on success is a `ServiceCallResponse` object:
 {
   "status": 200,
   "headers": { "content-type": "application/json" },
-  "body": "{\"ok\":true}"
+  "body": "{\"ok\":true}",
+  "encoding": "text"
 }
 ```
 
 - `status` is the upstream HTTP status code.
 - `headers` contains filtered response headers with lowercase names. `set-cookie`, `set-cookie2`, `connection`, `keep-alive`, `transfer-encoding`, `content-encoding`, `content-length`, `proxy-authenticate`, `te`, `trailer`, `upgrade`, and `alt-svc` are skipped, and the host keeps at most 64 headers with values up to 2048 bytes.
-- `body` is the response body decoded as UTF-8 with lossy replacement, limited to 4 MB.
+- `body` is the response body decoded as UTF-8 with lossy replacement in text mode, or standard base64 in base64 mode, limited to 32 MiB of raw bytes in either mode.
+- `encoding` is `"text"` or `"base64"` and matches the requested `responseType`.
 - 3xx responses are rejected with `redirect_rejected`.
 - 401 and 403 responses are rejected with `upstream_unauthorized` and their bodies are not returned.
 
@@ -298,7 +310,7 @@ Stream event shape:
 | `error` | The stream failed. Includes `error: { code, message }`. |
 | `close` | The stream ended or was closed. |
 
-SSE parsing details: comments (`:` lines) are ignored, CRLF and LF lines are accepted, multiline `data:` lines are joined with `\n`, `event:` and `id:` fields are preserved, and a trailing event without a blank line is emitted at EOF. A single SSE event is capped at 1 MiB (`stream_event_too_large`). Total streamed bytes are capped at 64 MiB (`response_too_large`). The host ends the stream if the event channel fails or the stream is cancelled. Non-SSE responses are treated as text chunks, not JSON or binary.
+SSE parsing details: comments (`:` lines) are ignored, CRLF and LF lines are accepted, multiline `data:` lines are joined with `\n`, `event:` and `id:` fields are preserved, and a trailing event without a blank line is emitted at EOF. A single SSE event is capped at 32 MiB (`stream_event_too_large`). Total streamed bytes are capped at 512 MiB (`response_too_large`). The host ends the stream if the event channel fails or the stream is cancelled. Non-SSE responses are treated as text chunks, not JSON or binary.
 
 Example:
 
@@ -339,7 +351,46 @@ Requires `launch-service` permission. Params must include a non-empty `service` 
 
 The host asks for confirmation unless the user suppressed the `Start managed service` prompt in Settings → Dialogs or checked **Don't ask again** in an earlier prompt. The dialog title and button use the declared service name, for example `Start OpenCode?`. Cancelling returns `launch_cancelled`. On success the result is a managed connection id string. Starting failures return `launch_failed` with the host error message.
 
-The surface must also have `local-service` permission to call `services.request`, `services.openStream`, `services.listConnections`, `services.removeConnection`, or `services.closeStream` with the returned connection id. Read [Managed services](managed-services.md) for the manifest schema, placeholders, lifecycle, executable settings, workspace rules, and limits.
+The surface must also have `local-service` permission to call `services.request`, `services.openStream`, `services.listConnections`, `services.removeConnection`, or `services.closeStream` with the returned connection id. With `local-websocket` it can also call `services.openSocket` and the socket send and close methods with that connection id. Read [Managed services](managed-services.md) for the manifest schema, placeholders, lifecycle, executable settings, workspace rules, and limits.
+
+### `services.stopManaged`
+
+Requires `launch-service` permission. Params: `{ service }`, matching an id in this extension's manifest `services` array. Result: `{ stopped: boolean }`.
+
+The host validates the installed manifest and permission, then stops only running managed records for this extension, this service id, and the tab's workspace root. Workspace keys trim surrounding whitespace, strip trailing slashes, and lowercase on Windows; an empty workspace matches services started without a workspace. Stopping uses the same cleanup as the Settings Stop action: the process tree is killed and waited for, the session secret is forgotten, the managed connection is removed, and its streams and sockets are cancelled. No matching service returns `{ stopped: false }`. Unknown service ids return `launch_service_unsupported`. Call `services.requestManaged` again to start a fresh instance.
+
+### `services.openSocket`, `services.sendSocket`, `services.closeSocket`
+
+These methods require `local-websocket` permission. The connection must belong to the calling extension (an approved connection or a running managed connection). Base URL `http://` becomes `ws://` and `https://` becomes `wss://`; the path follows the same loopback, containment, and traversal rules as HTTP requests. Request headers use the same allowlist, count, and length rules; sensitive headers such as `authorization`, `cookie`, and `sec-*` stay rejected, and the host injects Basic or Bearer auth on the handshake. Redirects are rejected. No subprotocol negotiation is supported.
+
+`services.openSocket` params are `{ connectionId, request: { path, headers? } }`; it accepts no `method` field. The handshake timeout is 15 seconds. On success the result is a generated socket id string. A 401 or 403 handshake response returns `upstream_unauthorized`, a redirect returns `redirect_rejected`, other non-success handshake responses return `upstream_error` with the HTTP status, and connection failures return `upstream_unreachable`.
+
+`services.sendSocket` params are `{ socketId, data, encoding? }`. `encoding` defaults to `"text"` and sends a text frame; `"base64"` decodes strict standard base64 and sends a binary frame. Invalid base64 or an unknown encoding returns `invalid_params`. Text and decoded binary messages are limited to 4 MiB; larger sends return `socket_message_too_large`. The result is `null` once queued; it is not a delivery receipt. Message order is preserved per socket.
+
+`services.closeSocket` params are `{ socketId }`; it cancels and closes a socket owned by this extension and returns `null`. Unknown or already closed ids return `socket_not_found`.
+
+Socket events are pushed as host events:
+
+```json
+{ "v": 1, "event": "services.socket", "data": { "socketId": "w-...", "type": "text", "data": "output" } }
+```
+
+| Type | Extra fields | Meaning |
+| --- | --- | --- |
+| `text` | `data` | Server text message as UTF-8 |
+| `binary` | `data` | Server binary message as standard base64 |
+| `close` | `code?`, `reason?` | Socket closed, with the close frame values when supplied |
+| `error` | `error: { code, message }` | Terminal socket failure |
+
+Ping and Pong frames are handled by the host and are not forwarded. A server message over 4 MiB emits `socket_message_too_large` and closes the socket. Events emitted before the `openSocket` response reaches the iframe are queued and released after the response is posted. After an `error` or `close` event the socket is removed. Limits are 4 open sockets per extension and 32 total, counted separately from streams. Disposing or reloading a tab closes its sockets; removing a connection, stopping a managed service, or removing an extension cancels the affected sockets.
+
+### `host.openExternal`
+
+Requires `open-external` permission. Params are `{ url }`, a string from 1 to 2048 characters using the `http`, `https`, or `mailto` scheme. Other schemes, invalid URLs, and non-string values return `invalid_params`. The host opens the URL with the OS default handler and returns `null`; OS failure returns `host_error`.
+
+### `clipboard.writeText`
+
+Requires `clipboard` permission. Params are `{ text }`, a string whose `length` is at most 2,000,000. Non-string or oversized values return `invalid_params`. The host writes the text to the clipboard and returns `null`; failure returns `host_error`.
 
 ## Theme payload
 
@@ -423,6 +474,7 @@ See the [Theme CSS reference](../themes/css-reference.md) for the full token lis
 | --- | --- | --- |
 | `theme.changed` | `{ palette, variables, skin, motion }` | Active theme, color set, motion, app font, or extension theme stylesheet changes. |
 | `services.stream` | `{ streamId, type, event?, id?, data?, error? }` | A stream opened with `services.openStream` emits an event, error, or close notice. |
+| `services.socket` | `{ socketId, type, data?, code?, reason?, error? }` | A socket opened with `services.openSocket` emits text, binary, close, or error. |
 
 Event envelope:
 
@@ -444,12 +496,13 @@ Errors use `{ "code": string, "message": string }` inside an error response or s
 | `invalid_request` | Envelope method is missing or not a string. |
 | `invalid_params` | Params are not an object, or method params fail validation. |
 | `unknown_method` | Method is not in the bridge allowlist. |
-| `payload_too_large` | Serialized request exceeds 3,000,000 characters. |
+| `payload_too_large` | Serialized request exceeds 32,000,000 characters. |
 | `permission_denied` | Extension lacks the method's required permission, or the backend rejects the extension's permission. |
 | `extension_unavailable` | Extension is missing, disabled, invalid, or not a usable surface. |
 | `storage_unavailable` | Backend storage could not be read or written. |
 | `quota_exceeded` | Storage would exceed the 256 MB quota. |
 | `invalid_headers` | Headers param is not a string map or contains a header the backend rejects. |
+| `host_error` | A host action could not open the external target or write to the clipboard. |
 
 ### Service errors
 
@@ -462,17 +515,21 @@ Errors use `{ "code": string, "message": string }` inside an error response or s
 | `invalid_method` | HTTP method is not one of the allowed methods. |
 | `invalid_path` | Request path fails validation or leaves the approved base URL. |
 | `invalid_headers` | Header count, name, value, or allowlist check failed. |
-| `request_too_large` | Request body exceeds 2 MB. |
+| `request_too_large` | Request body exceeds 32 MiB. |
 | `upstream_unreachable` | Could not connect to the local service. |
 | `upstream_timeout` | Local service did not respond in time. |
 | `upstream_unauthorized` | Local service returned HTTP 401 or 403. |
 | `upstream_error` | Other local service or bridge failure. |
 | `redirect_rejected` | Local service returned a 3xx redirect. |
-| `response_too_large` | Response body exceeds 4 MB, or stream exceeds 64 MiB. |
+| `response_too_large` | Response body exceeds 32 MiB, or stream exceeds 512 MiB. |
 | `stream_limit` | Duplicate stream id or stream count limit exceeded. |
 | `stream_not_found` | No matching stream for this extension. |
 | `stream_unavailable` | Frame not available, streaming unavailable, or bridge returned invalid stream response. |
-| `stream_event_too_large` | SSE event or parser buffer exceeds 1 MiB. |
+| `stream_event_too_large` | SSE event or parser buffer exceeds 32 MiB. |
+| `socket_limit` | Per-extension or total socket cap reached, or duplicate socket id. |
+| `socket_not_found` | No socket with that id belongs to this extension. |
+| `socket_unavailable` | Frame or host socket bridge unavailable, or the socket cannot queue the message. |
+| `socket_message_too_large` | Outgoing or incoming WebSocket message exceeds 4 MiB. |
 | `service_unavailable` | Listing or removing connections or launchers failed for a non-not-found reason. |
 | `launch_service_unsupported` | Service id is not declared by this extension's manifest. |
 | `launch_cancelled` | User cancelled the managed service confirmation. |
@@ -526,8 +583,12 @@ Here `applyTheme` and `handleStreamEvent` stand in for your own handlers. The su
 
 ## Limits and security checks
 
-- Maximum request envelope size: 3,000,000 characters after `JSON.stringify`.
-- Storage: 256 MB per extension across per-key files; keys 1 to 128 characters; no control characters; single bridge messages stay capped at 3,000,000 characters.
+- Maximum request envelope size: 32,000,000 characters after `JSON.stringify`.
+- Storage: 256 MB per extension across per-key files; keys 1 to 128 characters; no control characters; single bridge messages stay capped at 32,000,000 characters.
+- Service requests: request body 32 MiB, response body 32 MiB, default timeout 30 seconds with `timeoutMs` from 1 second to 10 minutes, request headers 32.
+- Streams: single SSE event 32 MiB, total stream 512 MiB, 4 open streams per extension and 32 total.
+- Sockets: 4 MiB maximum message size, 4 open sockets per extension and 32 total.
+- Host actions: external URLs 2048 characters with `http`, `https`, or `mailto` only; clipboard text 2,000,000 characters.
 - Bridge checks the exact iframe source window on every request.
 - Bridge rechecks the extension manifest and permission on every request.
 - The host never evaluates surface code in the parent document.

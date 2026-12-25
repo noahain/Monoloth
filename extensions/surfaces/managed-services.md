@@ -44,8 +44,8 @@ A surface that declares services needs:
 }
 ```
 
-- `launch-service` is required to declare services, call `services.listManagedLaunchers`, and call `services.requestManaged`.
-- `local-service` is required to call `services.request`, `services.openStream`, `services.listConnections`, `services.removeConnection`, or `services.closeStream` with the returned connection id.
+- `launch-service` is required to declare services, call `services.listManagedLaunchers`, call `services.requestManaged`, and call `services.stopManaged`.
+- `local-service` is required to call `services.request`, `services.openStream`, `services.listConnections`, `services.removeConnection`, or `services.closeStream` with the returned connection id. Add `local-websocket` to call `services.openSocket`, `services.sendSocket`, and `services.closeSocket` against the managed connection.
 - Services are only allowed on `type: "surface"` packs. Theme extensions cannot declare them.
 - A surface can declare at most 8 services.
 
@@ -120,15 +120,16 @@ The sample uses `GET /api/session` with Basic auth for readiness and `GET /api/e
 
 ## Placeholders
 
-The host generates a fresh loopback port and credentials for each launch attempt and substitutes these placeholders in every `args` item and `env` value:
+The host generates a fresh loopback port and credentials for each launch attempt and substitutes these placeholders in `command`, every `args` item, and every `env` value:
 
 | Placeholder | Value |
 | --- | --- |
+| `{extensionDir}` | Absolute path of the installed pack folder. |
 | `{port}` | Selected loopback port as a decimal string. |
 | `{username}` | Effective service username (`username` or `monoloth`). |
 | `{password}` | 48 random lowercase hex characters generated for this launch. |
 
-Placeholders are replaced in order: `{port}`, then `{username}`, then `{password}`. Generated values contain no braces and usernames cannot contain braces, so substituted values cannot introduce new placeholders. Unknown brace sequences are left literal.
+Placeholders are replaced in order: `{extensionDir}`, then `{port}`, then `{username}`, then `{password}`. Generated port, username, and password values contain no braces, so they cannot introduce new placeholders. Unknown brace sequences are left literal. After substitution the command must still pass the executable rules: non-empty, at most 512 characters, no control characters, and no single or double quotes. `{extensionDir}` lets a pack launch its own bundled helper, for example `"{extensionDir}/server/run.cmd"`.
 
 The password is always generated and remembered only in Monoloth's session credential cache. It is never written to `config.json` or the OS credential store.
 
@@ -169,6 +170,17 @@ const connectionId = await rpc('services.requestManaged', { service: 'opencode' 
 6. On confirmation, Monoloth calls the backend `start_managed_service` command with the extension id, service id, and surface tab workspace root (or `null` when empty).
 7. On success the result is a managed connection id string and the host dispatches internal connection and managed changes so Settings refreshes. On failure the result is `launch_failed` with the backend error message.
 
+### `services.stopManaged`
+
+A surface with `launch-service` can stop its own running service for the tab workspace:
+
+```js
+const result = await rpc('services.stopManaged', { service: 'opencode' });
+// { stopped: true } when a matching running service was stopped, otherwise false
+```
+
+The host validates that the extension is an installed surface with `launch-service` and that its manifest declares the requested service id. It then stops only records matching this extension id, service id, and normalized workspace root. The workspace key trims whitespace, strips trailing slashes, and lowercases on Windows; empty workspaces match services started without a workspace. Stopping kills the process tree, forgets the session secret, removes the managed connection, and cancels its streams and sockets. No match returns `{ stopped: false }`. Unknown service ids return `launch_service_unsupported`. Call `services.requestManaged` again to start a fresh instance after stopping.
+
 ## What Monoloth runs
 
 For the requested extension and service id, the backend:
@@ -179,11 +191,11 @@ For the requested extension and service id, the backend:
    - settings override for `(extensionId, serviceId)` in `extensions.launcher.services.<extensionId>.<serviceId>`;
    - for service id `opencode` only, falls back to the legacy `extensions.launcher.opencode.executable` value when no new override exists;
    - otherwise the manifest `command`.
-   The resolved executable is trimmed, must be non-empty, at most 512 characters, contain no control characters, and contain no single or double quotes.
+   The resolved command has `{extensionDir}` substituted, is trimmed, must be non-empty, at most 512 characters, contain no control characters, and contain no single or double quotes.
 4. Acquires a single global async start lock and reaps stale managed records.
 5. Reuses a running managed record when extension id, service id, and normalized workspace key all match.
-6. Picks a free loopback port by binding `127.0.0.1:0`, generates a managed id and password, resolves usernames/args/env placeholders, and remembers the session secret.
-7. Spawns the executable directly with resolved args and env, working directory set to the workspace when present, stdin/stdout/stderr set to null, and `CREATE_NO_WINDOW` on Windows.
+6. Picks a free loopback port by binding `127.0.0.1:0`, generates a managed id and password, resolves placeholders in the command, args, and env, and remembers the session secret.
+7. Resolves the program to run. On Windows, bare names are searched through `PATH` using `PATHEXT`, and explicit paths without an extension try `PATHEXT` in their own directory. `.exe` and `.com` programs spawn directly. `.cmd` and `.bat` shims run through `cmd.exe /D /S /C` with each argument quoted for Windows command-line parsing, so npm-installed commands such as `opencode` work. The child runs with resolved args and env, working directory set to the workspace when present, stdin/stdout/stderr set to null, and `CREATE_NO_WINDOW` on Windows. Each child is assigned to a Windows Job Object with kill-on-close when possible.
 8. Polls readiness until the configured timeout.
 
 ### Auth modes
@@ -273,9 +285,10 @@ The Settings **Managed services** list displays the label, a static `Running` ba
 
 ## Stopping and cleanup
 
-- **Settings → Extensions -> Managed services -> Stop** kills and waits for the child, forgets the session secret, removes the managed connection, and cancels any streams for the connection.
-- **Removing the extension** stops all managed services owned by that extension, cleans its connections and streams, and clears its launcher executable overrides.
-- **Exiting Monoloth** drops the managed state; its `Drop` implementation kills and waits for every managed child.
+- **Settings → Extensions -> Managed services -> Stop** kills and waits for the child process tree, forgets the session secret, removes the managed connection, and cancels any streams and sockets for the connection. On Windows, terminating the Job Object also kills child processes started by a `cmd.exe` shim, so the underlying executable is not left running.
+- **`services.stopManaged`** performs the same cleanup for a surface's own service in the current workspace.
+- **Removing the extension** stops all managed services owned by that extension, cleans its connections, streams, and sockets, and clears its launcher executable overrides.
+- **Exiting Monoloth** drops the managed state; its `Drop` implementation kills and waits for every managed child. Closing a Job Object handle with kill-on-close also terminates any remaining child processes.
 - **Closing a surface tab** does not stop the managed service. It stays available for another tab or a later reopen while Monoloth is running.
 - **Disabling the extension** prevents its surfaces from running, but does not automatically stop an already running managed service. Stop it in Settings or exit Monoloth.
 - A crashed or externally stopped server is reaped on the next list or start operation and its connection and streams are removed.
@@ -310,7 +323,7 @@ The confirmation prompt `Start managed service` can be disabled in Settings → 
 | `permission_denied` | Extension is not a valid installed surface or lacks `launch-service`/`local-service`. |
 | `invalid_params` | `service` param is missing or empty, or bridge params are malformed. |
 | `service_unavailable` | Listing managed launchers failed (installed manifest invalid or unavailable). |
-| `launch_service_unsupported` | Service id is not declared in this extension's `services` array. |
+| `launch_service_unsupported` | Service id is not declared in this extension's `services` array, including for `services.stopManaged`. |
 | `launch_cancelled` | User cancelled the confirmation dialog. |
 | `launch_failed` | Declared service could not start, workspace is unavailable, process exited before ready, readiness timed out, permission/spec recheck failed, or backend rejected the request. |
 
@@ -379,4 +392,5 @@ if (launchers.some((entry) => entry.id === 'opencode')) {
 - Commands run directly without a shell. Stdio is null. On Windows the child runs without a console window.
 - Managed secrets are remembered only in session memory and never written to config or the credential store. No automatic restarts occur.
 - Users can override each declared service's executable in Settings → Extensions, which is useful when an executable is not on PATH or needs a custom path.
-- Managed servers bind to `127.0.0.1` and surfaces reach them only through Monoloth's loopback service bridge.
+- Managed servers bind to `127.0.0.1` and surfaces reach them only through Monoloth's loopback service bridge. WebSocket access additionally requires `local-websocket` and uses the same host-injected authentication.
+- On Windows, `.cmd` and `.bat` shims run through `cmd.exe /D /S /C` with each argument quoted, and the child is placed in a Job Object so stopping the service kills the whole process tree.

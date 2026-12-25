@@ -197,6 +197,7 @@ export interface LocalServiceCallResponse {
   status?: number;
   headers?: Record<string, string>;
   body?: string;
+  encoding?: 'text' | 'base64';
   error?: LocalServiceError;
 }
 
@@ -206,6 +207,15 @@ export interface LocalServiceStreamEvent {
   event?: string;
   id?: string;
   data?: string;
+  error?: LocalServiceError;
+}
+
+export interface LocalServiceSocketEvent {
+  socketId: string;
+  type: 'text' | 'binary' | 'close' | 'error';
+  data?: string;
+  code?: number;
+  reason?: string;
   error?: LocalServiceError;
 }
 
@@ -395,6 +405,8 @@ export interface MonolithApi {
     path: string;
     headers?: Record<string, string>;
     body?: string;
+    responseType?: 'text' | 'base64';
+    timeoutMs?: number;
   }): Promise<LocalServiceCallResponse>;
   open_local_service_stream(args: {
     extensionId: string;
@@ -405,6 +417,21 @@ export interface MonolithApi {
     onEvent: (event: LocalServiceStreamEvent) => void;
   }): Promise<LocalServiceCallResponse>;
   close_local_service_stream(extensionId: string, streamId: string): Promise<ApiResult>;
+  open_local_service_socket(args: {
+    extensionId: string;
+    connectionId: string;
+    socketId: string;
+    path: string;
+    headers?: Record<string, string>;
+    onEvent: (event: LocalServiceSocketEvent) => void;
+  }): Promise<LocalServiceCallResponse>;
+  send_local_service_socket(args: {
+    extensionId: string;
+    socketId: string;
+    data: string;
+    encoding?: 'text' | 'base64';
+  }): Promise<LocalServiceCallResponse>;
+  close_local_service_socket(extensionId: string, socketId: string): Promise<LocalServiceCallResponse>;
   list_managed_services(extensionId?: string): Promise<ApiResult<{ services: ManagedService[] }>>;
   start_managed_service(input: {
     extensionId: string;
@@ -412,6 +439,11 @@ export interface MonolithApi {
     workspaceRoot?: string | null;
   }): Promise<ApiResult<{ connection: LocalServiceConnection }>>;
   stop_managed_service(id: string): Promise<ApiResult>;
+  stop_managed_service_for(
+    extensionId: string,
+    service: string,
+    workspaceRoot?: string
+  ): Promise<ApiResult<{ stopped: boolean }>>;
   list_managed_launchers(extensionId?: string): Promise<ApiResult<{ launchers: ManagedLauncher[] }>>;
   set_managed_launcher_executable(
     extensionId: string,
@@ -491,6 +523,7 @@ function getCore(): TauriCore | null {
 }
 
 const serviceStreamChannels = new Map<string, TauriChannel<LocalServiceStreamEvent>>();
+const serviceSocketChannels = new Map<string, TauriChannel<LocalServiceSocketEvent>>();
 
 function invoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const core = getCore();
@@ -877,7 +910,9 @@ const api: MonolithApi = {
         method: args.method,
         path: args.path,
         headers: args.headers ?? null,
-        body: args.body ?? null
+        body: args.body ?? null,
+        responseType: args.responseType ?? null,
+        timeoutMs: args.timeoutMs ?? null
       });
       if (!result || typeof result.ok !== 'boolean') {
         return { ok: false, error: { code: 'upstream_error', message: 'The local service bridge returned an invalid response.' } };
@@ -928,6 +963,88 @@ const api: MonolithApi = {
     return result;
   },
 
+  async open_local_service_socket(args) {
+    const core = getCore();
+    if (!core?.Channel) {
+      return { ok: false, error: { code: 'socket_unavailable', message: 'Local service sockets are not available.' } };
+    }
+    const channel = new core.Channel() as TauriChannel<LocalServiceSocketEvent>;
+    channel.onmessage = (event: LocalServiceSocketEvent) => {
+      if (!event || typeof event !== 'object') return;
+      if (event.type === 'close' || event.type === 'error') serviceSocketChannels.delete(args.socketId);
+      args.onEvent(event);
+    };
+    serviceSocketChannels.set(args.socketId, channel);
+    let keep = false;
+    try {
+      const result = await invoke<LocalServiceCallResponse>('open_local_service_socket', {
+        extensionId: args.extensionId,
+        connectionId: args.connectionId,
+        socketId: args.socketId,
+        path: args.path,
+        headers: args.headers ?? null,
+        onEvent: channel
+      });
+      if (!result || typeof result.ok !== 'boolean') {
+        return {
+          ok: false,
+          error: { code: 'socket_unavailable', message: 'The local service socket bridge returned an invalid response.' }
+        };
+      }
+      keep = result.ok;
+      return result;
+    } catch {
+      return {
+        ok: false,
+        error: { code: 'socket_unavailable', message: 'The local service socket bridge is unavailable.' }
+      };
+    } finally {
+      if (!keep) serviceSocketChannels.delete(args.socketId);
+    }
+  },
+
+  async send_local_service_socket(args) {
+    try {
+      const result = await invoke<LocalServiceCallResponse>('send_local_service_socket', {
+        extensionId: args.extensionId,
+        socketId: args.socketId,
+        data: args.data,
+        encoding: args.encoding ?? null
+      });
+      if (!result || typeof result.ok !== 'boolean') {
+        return {
+          ok: false,
+          error: { code: 'socket_unavailable', message: 'The local service socket bridge returned an invalid response.' }
+        };
+      }
+      return result;
+    } catch {
+      return {
+        ok: false,
+        error: { code: 'socket_unavailable', message: 'The local service socket bridge is unavailable.' }
+      };
+    }
+  },
+
+  async close_local_service_socket(extensionId, socketId) {
+    try {
+      const result = await invoke<LocalServiceCallResponse>('close_local_service_socket', { extensionId, socketId });
+      if (!result || typeof result.ok !== 'boolean') {
+        return {
+          ok: false,
+          error: { code: 'socket_unavailable', message: 'The local service socket bridge returned an invalid response.' }
+        };
+      }
+      if (result.ok || result.error?.code === 'socket_not_found') serviceSocketChannels.delete(socketId);
+      return result;
+    } catch {
+      return {
+        ok: false,
+        error: { code: 'socket_unavailable', message: 'The local service socket bridge is unavailable.' }
+      };
+    }
+  },
+
   list_managed_services(extensionId) {
     return callApi('list_managed_services', { extensionId: extensionId ?? null }, (value) => ({
       services: Array.isArray(value) ? value as ManagedService[] : []
@@ -946,6 +1063,14 @@ const api: MonolithApi = {
 
   stop_managed_service(id) {
     return callApi('stop_managed_service', { id });
+  },
+
+  stop_managed_service_for(extensionId, service, workspaceRoot) {
+    return callApi(
+      'stop_managed_service_for',
+      { extensionId, service, workspaceRoot: workspaceRoot ?? null },
+      (value) => ({ stopped: Boolean(value) })
+    );
   },
 
   list_managed_launchers(extensionId) {

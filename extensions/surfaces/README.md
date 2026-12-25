@@ -31,7 +31,7 @@ my-surface/
 | `author` | no | Max 120 characters. |
 | `description` | no | Max 240 characters. |
 | `icon` | no | Relative path to a PNG, JPEG, WebP, or SVG image that exists in the pack. |
-| `permissions` | no | Array of allowed permissions: `storage`, `workspace:read`, `local-service`, `launch-service`. |
+| `permissions` | no | Array of allowed permissions: `storage`, `workspace:read`, `local-service`, `launch-service`, `local-websocket`, `open-external`, `clipboard`. |
 | `services` | no | Array of managed service definitions. Requires `launch-service` when non-empty. See [Managed services](managed-services.md). |
 | `extends` | no | Not allowed on surfaces. |
 
@@ -83,7 +83,7 @@ form-action 'none'
 What this means in practice:
 
 - Use relative local files for scripts, styles, images, fonts, and media. Inline scripts and inline styles are allowed.
-- `fetch()`, `XMLHttpRequest()`, WebSockets, and EventSource to external or local hosts are blocked by `connect-src 'none'`. Use the bridge for HTTP and streaming through Monoloth.
+- `fetch()`, `XMLHttpRequest()`, WebSockets, and EventSource to external or local hosts are blocked by `connect-src 'none'`. Use the bridge for HTTP, streaming, and WebSockets through Monoloth.
 - Do not rely on `localStorage`, `IndexedDB`, or cookies for persistence; use `storage.*` bridge methods with the `storage` permission.
 - No remote CDN scripts or styles load inside the surface.
 
@@ -225,7 +225,7 @@ Every surface receives the host context menu and can use the theme bridge withou
 
 ## Declared managed services
 
-A surface can declare local services it needs in the manifest `services` array and request a launch through `services.requestManaged`. Each entry defines a loopback HTTP process: command, args, environment placeholders, auth mode, and readiness path. Monoloth validates the declaration, owns the generated port and credentials, requires user confirmation, and returns a normal local connection id that works with `services.request` and `services.openStream`.
+A surface can declare local services it needs in the manifest `services` array and request a launch through `services.requestManaged`. Each entry defines a loopback HTTP process: command, args, environment placeholders, auth mode, and readiness path. Monoloth validates the declaration, owns the generated port and credentials, requires user confirmation, and returns a normal local connection id that works with `services.request`, `services.openStream`, and `services.openSocket` when the surface also has `local-websocket`. A surface can stop its own running service for the tab workspace with `services.stopManaged`.
 
 See [Managed services](managed-services.md) for the full schema, placeholders, lifecycle, settings, and errors.
 
@@ -352,7 +352,7 @@ Do not add your own `contextmenu` handler unless you have a specific in-app reas
 
 ## Storage, workspace, and title details
 
-- **Storage**: requires `storage`. Values are JSON. Keys are 1 to 128 characters without control characters. Each key is stored in its own JSON file under `extension-data/<id>/storage/`; legacy `storage.json` data migrates automatically. Total data is limited to 256 MB per extension and shared across tabs. The bridge's 3,000,000 character message cap still limits one `storage.set` value to roughly 3 MB. Storage survives updates and is deleted only when removal chooses to delete saved data.
+- **Storage**: requires `storage`. Values are JSON. Keys are 1 to 128 characters without control characters. Each key is stored in its own JSON file under `extension-data/<id>/storage/`; legacy `storage.json` data migrates automatically. Total data is limited to 256 MB per extension and shared across tabs. The bridge's 32,000,000 character message cap still limits one `storage.set` value to roughly 24 MB of base64 or 32 MB of ASCII text. Storage survives updates and is deleted only when removal chooses to delete saved data.
 - **Workspace**: requires `workspace:read`. Returns `{ name, root }` for the workspace that owns the surface tab, or `null` when no workspace root is attached. `name` is the last non-empty path segment. No file listing or file contents are exposed.
 - **Title**: `surface.setTitle(title)` requires no permission. It accepts a string, replaces control characters with spaces, collapses whitespace, trims, and limits the title to 80 characters. An empty or invalid title falls back to the extension name, extension id, or `Extension`. The tab title is saved when the tab is serialized.
 
@@ -373,6 +373,8 @@ Do not add your own `contextmenu` handler unless you have a specific in-app reas
 | Tab shows "disabled" | Enable the pack in Settings → Extensions. |
 | Requests fail with `connect-src` errors | Use the bridge instead of direct `fetch`, `WebSocket`, or `EventSource`. |
 | Bridge calls return `permission_denied` | Add the required permission to the manifest and update/reinstall the pack. |
+| Socket calls return `socket_limit` or `socket_not_found` | Close unused sockets; only 4 open sockets per extension and 32 total are allowed, and closed socket ids cannot be reused. |
+| Socket sends fail with `socket_message_too_large` | Text or decoded binary messages are limited to 4 MiB. |
 | Theme colors do not apply | Call `theme.get()` on boot, apply `variables` to your document root, and listen for `theme.changed`. |
 | Paste is disabled in the context menu | Right-click must start on an editable input, textarea, or contenteditable element. |
 | Icon falls back to the generic glyph | The SVG fetch/parse/sanitize failed, or the icon path is missing. |

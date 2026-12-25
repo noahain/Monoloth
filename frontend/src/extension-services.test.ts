@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   authModeLabel,
   credentialStorageLabel,
+  parseServiceRequestOptions,
   sanitizeConnectionPrefill
 } from './extension-services';
 
@@ -40,6 +41,22 @@ describe('extension connection helpers', () => {
     expect(prefill.label).toHaveLength(80);
     expect(prefill.baseUrl).toHaveLength(512);
     expect(prefill.username).toHaveLength(128);
+  });
+
+  it('parses service request response types and timeout bounds', () => {
+    expect(parseServiceRequestOptions({})).toEqual({ ok: true, options: { responseType: 'text' } });
+    expect(parseServiceRequestOptions({ responseType: 'base64' }))
+      .toEqual({ ok: true, options: { responseType: 'base64' } });
+    expect(parseServiceRequestOptions({ responseType: 'text', timeoutMs: 1000 }))
+      .toEqual({ ok: true, options: { responseType: 'text', timeoutMs: 1000 } });
+    expect(parseServiceRequestOptions({ timeoutMs: 600000 }))
+      .toEqual({ ok: true, options: { responseType: 'text', timeoutMs: 600000 } });
+    for (const responseType of ['blob', 42, null]) {
+      expect(parseServiceRequestOptions({ responseType })).toMatchObject({ ok: false });
+    }
+    for (const timeoutMs of [999, 600001, 1500.5, '30000', Number.NaN]) {
+      expect(parseServiceRequestOptions({ timeoutMs })).toMatchObject({ ok: false });
+    }
   });
 
   it('labels auth modes and credential storage in plain language', () => {

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-25
+
+### Added
+- Surface extensions: loopback WebSocket bridge methods (`services.openSocket`, `services.sendSocket`, `services.closeSocket`) with the new `local-websocket` permission for live bidirectional services such as OpenCode's PTY terminal.
+- Surface extensions: `host.openExternal` (`open-external` permission) and `clipboard.writeText` (`clipboard` permission) so sandboxed surfaces can open links and copy text.
+- Surface extensions: `services.stopManaged` lets a surface stop its own managed service for the current workspace, and the `{extensionDir}` placeholder resolves to the installed pack folder in commands, args, and env values.
+- Surface extensions: larger payload limits (32 MiB request and response bodies, 32M character bridge messages, 32 MiB SSE events, 512 MiB per stream), base64 binary responses with `responseType: "base64"`, and per-request `timeoutMs`.
+
+### Fixed
+- Managed services: Windows npm `.cmd` and `.bat` shims now launch correctly, and stopping or reaping a service terminates the process tree instead of leaving the underlying executable running.
+
 ## [3.4.0] - 2026-12-25
 
 ### Added
@@ -687,7 +698,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Initial release.
 
-[Unreleased]: https://github.com/noahain/Monoloth/compare/v3.4.0...beta
+[Unreleased]: https://github.com/noahain/Monoloth/compare/v3.5.0...beta
+[3.5.0]: https://github.com/noahain/Monoloth/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/noahain/Monoloth/compare/v3.3.0...v3.4.0
 [3.3.0]: https://github.com/noahain/Monoloth/compare/v3.2.0...v3.3.0
 [3.2.0]: https://github.com/noahain/Monoloth/compare/v3.1.1...v3.2.0

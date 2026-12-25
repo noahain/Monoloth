@@ -47,6 +47,24 @@ describe('whats new releases', () => {
     }
   });
 
+  it('has curated highlights for 3.5.0', () => {
+    const release = releaseForVersion('3.5.0');
+    expect(release?.version).toBe('3.5.0');
+    expect(release?.items.length).toBe(4);
+    const copy = (release?.items ?? []).map((item) => `${item.title} ${item.body}`).join(' ');
+    for (const item of release?.items ?? []) {
+      expect(item.icon).toMatch(/^i-/);
+      expect(item.title.length).toBeGreaterThan(0);
+      expect(item.body.length).toBeGreaterThan(0);
+      expect(item.title).not.toMatch(/[—–]/);
+      expect(item.body).not.toMatch(/[—–]/);
+    }
+    expect(copy).toMatch(/WebSocket/i);
+    expect(copy).toMatch(/32 MiB/i);
+    expect(copy).toMatch(/stop their own/i);
+    expect(copy).toMatch(/clipboard/i);
+  });
+
   it('keeps the previous release notes', () => {
     expect(releaseForVersion('3.1.1')?.version).toBe('3.1.1');
     expect(releaseForVersion('3.1.0')?.version).toBe('3.1.0');

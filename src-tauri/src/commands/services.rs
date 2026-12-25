@@ -5,7 +5,7 @@ use tauri::State;
 
 use crate::config::AppConfig;
 pub use crate::services::LocalServiceState;
-use crate::services::{self, LocalServiceConnection, ServiceCallResponse, StreamEvent};
+use crate::services::{self, LocalServiceConnection, ServiceCallResponse, SocketEvent, StreamEvent};
 
 #[tauri::command]
 pub fn list_local_services(
@@ -62,6 +62,8 @@ pub async fn local_service_request(
     path: String,
     headers: Option<HashMap<String, String>>,
     body: Option<String>,
+    response_type: Option<String>,
+    timeout_ms: Option<u64>,
 ) -> Result<ServiceCallResponse, String> {
     let cfg = config.inner().clone();
     let local_state = state.inner().clone();
@@ -74,6 +76,8 @@ pub async fn local_service_request(
         &path,
         headers,
         body,
+        response_type.as_deref(),
+        timeout_ms,
     )
     .await;
     Ok(ServiceCallResponse::from_result(result))
@@ -115,6 +119,55 @@ pub fn close_local_service_stream(
     state
         .cancel_stream(&extension_id, &stream_id)
         .map_err(|error| error.message)
+}
+
+#[tauri::command]
+pub async fn open_local_service_socket(
+    config: State<'_, AppConfig>,
+    state: State<'_, LocalServiceState>,
+    extension_id: String,
+    connection_id: String,
+    socket_id: String,
+    path: String,
+    headers: Option<HashMap<String, String>>,
+    on_event: Channel<SocketEvent>,
+) -> Result<ServiceCallResponse, String> {
+    let cfg = config.inner().clone();
+    let service_state = state.inner().clone();
+    let result = services::open_socket(
+        &cfg,
+        service_state,
+        &extension_id,
+        &connection_id,
+        &socket_id,
+        &path,
+        headers,
+        on_event,
+    )
+    .await;
+    Ok(ServiceCallResponse::from_unit(result))
+}
+
+#[tauri::command]
+pub fn send_local_service_socket(
+    state: State<LocalServiceState>,
+    extension_id: String,
+    socket_id: String,
+    data: String,
+    encoding: Option<String>,
+) -> ServiceCallResponse {
+    let result = services::send_socket(&state, &extension_id, &socket_id, &data, encoding.as_deref());
+    ServiceCallResponse::from_unit(result)
+}
+
+#[tauri::command]
+pub fn close_local_service_socket(
+    state: State<LocalServiceState>,
+    extension_id: String,
+    socket_id: String,
+) -> ServiceCallResponse {
+    let result = services::close_socket(&state, &extension_id, &socket_id);
+    ServiceCallResponse::from_unit(result)
 }
 
 pub(crate) fn cleanup_extension_services(

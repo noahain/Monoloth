@@ -93,7 +93,10 @@ Permissions are opt-in per surface pack. A call without its required permission 
 | `storage` | Per-extension saved JSON data through the surface bridge. |
 | `workspace:read` | Reading the owning tab's workspace name and folder through `workspace.get()`. No file listing or file contents. |
 | `local-service` | Requesting and using user-approved loopback HTTP connections through the local service bridge. |
-| `launch-service` | Asking Monoloth to confirm and start a managed service declared in the surface manifest. |
+| `launch-service` | Asking Monoloth to confirm and start, or stop, a managed service declared in the surface manifest. |
+| `local-websocket` | Opening loopback WebSocket connections through `services.openSocket`, `services.sendSocket`, and `services.closeSocket` on connections the extension owns. |
+| `open-external` | Opening `http`, `https`, and `mailto` links with `host.openExternal`. |
+| `clipboard` | Writing up to 2,000,000 characters to the clipboard with `clipboard.writeText`. |
 
 ## Pack limits and validation
 
@@ -129,7 +132,7 @@ Surfaces with the `storage` permission can store JSON values through the bridge.
 
 - Total storage is capped at 256 MB per extension.
 - Storage keys are 1 to 128 characters with no control characters.
-- The bridge still caps a single request message at 3,000,000 characters, so one `storage.set` value is limited to roughly 3 MB even though many keys can add up to 256 MB.
+- The bridge caps a single request message at 32,000,000 characters, so one `storage.set` value is limited to roughly 24 MB of base64 or 32 MB of ASCII text even though many keys can add up to 256 MB.
 - Removing a pack offers to keep or delete its saved data.
 - Storage is shared by every tab of that surface extension.
 
@@ -160,7 +163,9 @@ Disabling or removing a surface never deletes its open tabs. The tab shows a pla
 - Surface documents receive a restrictive CSP that allows scripts and styles only from that extension's asset path and `unsafe-inline`, images and media from local assets/data/blob, and blocks `connect-src`, frames, objects, forms, and base URL changes.
 - The only way a surface reaches host features is the bridge, which checks the exact iframe source, the installed extension manifest, and the required permission on every request.
 - Local connection secrets never enter the surface. Monoloth injects authentication in the backend, keeps secrets in the OS credential store when available, and only falls back to session memory when the store is unavailable.
-- Managed services are declared in the surface manifest with `launch-service`. Monoloth validates the declaration, asks the user to confirm each start (unless suppressed in Settings → Dialogs), supplies the loopback port and generated credentials, and runs the declared command directly without a shell. Users can override each declared service's executable in Settings → Extensions.
+- WebSocket methods require the `local-websocket` permission, reuse the same approved loopback connections and host-injected auth, reject redirects and sensitive headers, cap messages at 4 MiB, and limit open sockets to 4 per extension and 32 total.
+- `host.openExternal` only accepts `http`, `https`, and `mailto` URLs up to 2048 characters. `clipboard.writeText` is limited to 2,000,000 characters. Both are permission-gated.
+- Managed services are declared in the surface manifest with `launch-service`. Monoloth validates the declaration, asks the user to confirm each start (unless suppressed in Settings → Dialogs), supplies the loopback port and generated credentials, and runs the declared command directly without a shell. On Windows, `.cmd` and `.bat` shims run through `cmd.exe` inside a Job Object so stopping the service kills the whole process tree. Users can override each declared service's executable in Settings → Extensions.
 
 ## Where to go next
 

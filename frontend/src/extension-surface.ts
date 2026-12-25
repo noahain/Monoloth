@@ -5,26 +5,35 @@ import {
   bridgeError,
   bridgeEvent,
   bridgeSuccess,
+  MAX_CLIPBOARD_TEXT_CHARS,
   parseBridgeRequest,
   sanitizeSurfaceTitle,
+  validClipboardText,
+  validExternalUrl,
+  validateSocketSend,
   workspaceContextFromRoot,
   type BridgeErrorCode,
   type BridgeRequest
 } from './extension-bridge';
 import {
+  closeServiceSocket,
   closeServiceStream,
   listConnectionsForExtension,
   listManagedLaunchersForExtension,
+  openServiceSocket,
   openServiceStream,
+  parseServiceRequestOptions,
   removeConnection,
   requestConnectionForExtension,
+  sendServiceSocket,
   serviceRequest,
-  startManagedForExtension
+  startManagedForExtension,
+  stopManagedForExtension
 } from './extension-services';
 import { surfaceEntryUrl, surfaceExtensionState, type SurfaceResolution } from './extensions';
 import { svgIcon } from './icons';
 import { surfaces, type SurfaceInstance, type SurfaceTab } from './surfaces';
-import type { ExtensionInfo, LocalServiceStreamEvent } from './tauri-bridge';
+import type { ExtensionInfo, LocalServiceSocketEvent, LocalServiceStreamEvent } from './tauri-bridge';
 import { FALLBACK_SURFACE_THEME, type SurfaceTheme } from './theme';
 import { show as showToast } from './toast';
 import { workspace } from './workspace';
@@ -33,10 +42,16 @@ const LOAD_TIMEOUT_MS = 12000;
 
 let installed = false;
 let streamCounter = 0;
+let socketCounter = 0;
 
 function nextStreamId(): string {
   streamCounter += 1;
   return `s-${Date.now().toString(36)}-${streamCounter.toString(36)}`;
+}
+
+function nextSocketId(): string {
+  socketCounter += 1;
+  return `w-${Date.now().toString(36)}-${socketCounter.toString(36)}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -191,6 +206,7 @@ function createExtensionSurface(tab: SurfaceTab): SurfaceInstance {
   let failedSignature = '';
   let loadTimer = 0;
   const activeStreams = new Map<string, (event: LocalServiceStreamEvent) => void>();
+  const activeSockets = new Map<string, (event: LocalServiceSocketEvent) => void>();
 
   function closeAllStreams(): void {
     if (activeStreams.size === 0) return;
@@ -201,6 +217,15 @@ function createExtensionSurface(tab: SurfaceTab): SurfaceInstance {
     for (const streamId of ids) void closeServiceStream(extensionId, streamId);
   }
 
+  function closeAllSockets(): void {
+    if (activeSockets.size === 0) return;
+    const extensionId = tab.extensionId;
+    const ids = [...activeSockets.keys()];
+    activeSockets.clear();
+    if (!extensionId) return;
+    for (const socketId of ids) void closeServiceSocket(extensionId, socketId);
+  }
+
   function clearTimer(): void {
     if (!loadTimer) return;
     window.clearTimeout(loadTimer);
@@ -209,6 +234,7 @@ function createExtensionSurface(tab: SurfaceTab): SurfaceInstance {
 
   function clearFrame(): void {
     closeAllStreams();
+    closeAllSockets();
     clearTimer();
     if (messageHandler) {
       window.removeEventListener('message', messageHandler);
@@ -298,6 +324,33 @@ function createExtensionSurface(tab: SurfaceTab): SurfaceInstance {
       window.dispatchEvent(new CustomEvent('monolith:tabtitle', { detail: { tab } }));
       return bridgeSuccess(request.id, { title });
     }
+    if (request.method === 'host.openExternal') {
+      const url = validExternalUrl(params.url);
+      if (!url) {
+        return bridgeError(request.id, 'invalid_params', 'url must be an http, https, or mailto URL.');
+      }
+      const opened = await window.monolithApi.open_external(url);
+      if (!opened.success) {
+        return bridgeError(request.id, 'host_error', opened.error || 'Could not open the link.');
+      }
+      return bridgeSuccess(request.id, null);
+    }
+    if (request.method === 'clipboard.writeText') {
+      const text = validClipboardText(params.text);
+      if (text === null) {
+        return bridgeError(
+          request.id,
+          'invalid_params',
+          `text must be a string of at most ${MAX_CLIPBOARD_TEXT_CHARS} characters.`
+        );
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        return bridgeError(request.id, 'host_error', 'Could not write to the clipboard.');
+      }
+      return bridgeSuccess(request.id, null);
+    }
 
     if (request.method === 'storage.get' || request.method === 'storage.set' || request.method === 'storage.remove') {
       if (!storageKey(params.key)) {
@@ -354,6 +407,16 @@ function createExtensionSurface(tab: SurfaceTab): SurfaceInstance {
       }
       return bridgeSuccess(request.id, null);
     }
+    if (request.method === 'services.stopManaged') {
+      if (typeof params.service !== 'string' || !params.service) {
+        return bridgeError(request.id, 'invalid_params', 'service is required.');
+      }
+      const stopped = await stopManagedForExtension(info.id, params.service, tab.root ?? '');
+      if (!stopped.ok) {
+        return bridgeError(request.id, stopped.error.code, stopped.error.message);
+      }
+      return bridgeSuccess(request.id, { stopped: stopped.stopped });
+    }
     if (request.method === 'services.request') {
       if (typeof params.connectionId !== 'string' || !params.connectionId) {
         return bridgeError(request.id, 'invalid_params', 'connectionId is required.');
@@ -370,11 +433,20 @@ function createExtensionSurface(tab: SurfaceTab): SurfaceInstance {
       if (headers === null) {
         return bridgeError(request.id, 'invalid_headers', 'Headers must be a string map.');
       }
+      const options = parseServiceRequestOptions({
+        responseType: params.request.responseType,
+        timeoutMs: params.request.timeoutMs
+      });
+      if (!options.ok) {
+        return bridgeError(request.id, 'invalid_params', options.message);
+      }
       const result = await serviceRequest(info.id, params.connectionId, {
         method,
         path,
         headers,
-        body: params.request.body
+        body: params.request.body,
+        responseType: options.options.responseType,
+        timeoutMs: options.options.timeoutMs
       });
       if (!result.ok) {
         return bridgeError(request.id, result.error.code, result.error.message);
@@ -382,7 +454,8 @@ function createExtensionSurface(tab: SurfaceTab): SurfaceInstance {
       return bridgeSuccess(request.id, {
         status: result.status,
         headers: result.headers,
-        body: result.body
+        body: result.body,
+        encoding: result.encoding
       });
     }
     if (request.method === 'services.openStream') {
@@ -453,6 +526,103 @@ function createExtensionSurface(tab: SurfaceTab): SurfaceInstance {
       }
       activeStreams.delete(params.streamId);
       await closeServiceStream(info.id, params.streamId);
+      return bridgeSuccess(request.id, null);
+    }
+    if (request.method === 'services.openSocket') {
+      if (typeof params.connectionId !== 'string' || !params.connectionId) {
+        return bridgeError(request.id, 'invalid_params', 'connectionId is required.');
+      }
+      if (!isRecord(params.request) || typeof params.request.path !== 'string') {
+        return bridgeError(request.id, 'invalid_params', 'request.path is required.');
+      }
+      const headers = parseHeadersParam(params.request.headers);
+      if (headers === null) {
+        return bridgeError(request.id, 'invalid_headers', 'Headers must be a string map.');
+      }
+      const ownerFrame = iframe;
+      if (!ownerFrame) {
+        return bridgeError(request.id, 'socket_unavailable', 'The surface frame is not available.');
+      }
+      const extensionId = info.id;
+      const socketId = nextSocketId();
+      const queued: LocalServiceSocketEvent[] = [];
+      let ready = false;
+      const deliver = (event: LocalServiceSocketEvent): void => {
+        if (!activeSockets.has(socketId)) return;
+        if (disposed || iframe !== ownerFrame || !ownerFrame.isConnected) return;
+        const payload: Record<string, unknown> = { socketId: event.socketId, type: event.type };
+        if (event.data !== undefined) payload.data = event.data;
+        if (event.code !== undefined) payload.code = event.code;
+        if (event.reason !== undefined) payload.reason = event.reason;
+        if (event.error) payload.error = { code: event.error.code, message: event.error.message };
+        try {
+          ownerFrame.contentWindow?.postMessage(bridgeEvent('services.socket', payload), '*');
+        } catch {
+          return;
+        }
+        if (event.type === 'error' || event.type === 'close') activeSockets.delete(socketId);
+      };
+      const handler = (event: LocalServiceSocketEvent): void => {
+        if (!activeSockets.has(socketId)) return;
+        if (!ready) {
+          queued.push(event);
+          return;
+        }
+        deliver(event);
+      };
+      activeSockets.set(socketId, handler);
+      const opened = await openServiceSocket(
+        extensionId,
+        params.connectionId,
+        socketId,
+        params.request.path,
+        headers,
+        handler
+      );
+      if (!opened.ok) {
+        activeSockets.delete(socketId);
+        return bridgeError(request.id, opened.error.code, opened.error.message);
+      }
+      if (!activeSockets.has(socketId)) {
+        void closeServiceSocket(extensionId, socketId);
+        return bridgeError(request.id, 'socket_not_found', 'The socket was closed.');
+      }
+      window.setTimeout(() => {
+        if (!activeSockets.has(socketId)) return;
+        ready = true;
+        for (const event of queued.splice(0)) deliver(event);
+      }, 0);
+      return bridgeSuccess(request.id, socketId);
+    }
+    if (request.method === 'services.sendSocket') {
+      if (typeof params.socketId !== 'string' || !params.socketId) {
+        return bridgeError(request.id, 'invalid_params', 'socketId is required.');
+      }
+      const payload = validateSocketSend(params.data, params.encoding);
+      if (!payload.ok) {
+        return bridgeError(request.id, payload.code, payload.message);
+      }
+      if (!activeSockets.has(params.socketId)) {
+        return bridgeError(request.id, 'socket_not_found', 'Socket not found.');
+      }
+      const sent = await sendServiceSocket(info.id, params.socketId, payload.data, payload.encoding);
+      if (!sent.ok) {
+        return bridgeError(request.id, sent.error.code, sent.error.message);
+      }
+      return bridgeSuccess(request.id, null);
+    }
+    if (request.method === 'services.closeSocket') {
+      if (typeof params.socketId !== 'string' || !params.socketId) {
+        return bridgeError(request.id, 'invalid_params', 'socketId is required.');
+      }
+      if (!activeSockets.has(params.socketId)) {
+        return bridgeError(request.id, 'socket_not_found', 'Socket not found.');
+      }
+      activeSockets.delete(params.socketId);
+      const closed = await closeServiceSocket(info.id, params.socketId);
+      if (!closed.ok) {
+        return bridgeError(request.id, closed.error.code, closed.error.message);
+      }
       return bridgeSuccess(request.id, null);
     }
     if (request.method === 'services.listManagedLaunchers') {

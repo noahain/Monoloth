@@ -52,8 +52,8 @@ flowchart LR
         WATCH["watcher.rs<br/>filesystem watcher"]
         EXTB["extensions.rs<br/>packs, storage, asset CSP"]
         CRED["credentials.rs<br/>OS credential store"]
-        SVC["services.rs<br/>loopback proxy + streams"]
-        MGD["managed.rs<br/>managed launches"]
+        SVC["services.rs<br/>loopback proxy + streams + sockets"]
+        MGD["managed.rs<br/>managed launches + job objects"]
         CMD --> PTY
         CMD --> CFG
         CMD --> HIST
@@ -107,7 +107,7 @@ Monoloth/
 │   │   │   ├── whiteboards.rs  # Whiteboard commands and change events
 │   │   │   ├── mod.rs          # Shared path/shell utilities
 │   │   │   ├── profile.rs      # Profile storage for the v2 migration
-│   │   │   ├── services.rs     # Local service connections and streams
+│   │   │   ├── services.rs     # Local service connections, streams, and sockets
 │   │   │   ├── shell.rs        # Background and external terminal execution
 │   │   │   ├── terminal.rs     # PTY session management and command resolution
 │   │   │   ├── version.rs      # Version and Windows PTY info
@@ -131,7 +131,7 @@ Monoloth/
 │   │   ├── whiteboard_snapshot.rs # Rust PNG compositor for MCP board snapshots
 │   │   ├── terminal_output.rs  # Bounded terminal output buffers
 │   │   ├── pty.rs              # PtyManager, PTY lifecycle
-│   │   └── services.rs         # LocalServiceState, loopback proxy, streams
+│   │   └── services.rs         # LocalServiceState, loopback proxy, streams, sockets
 │   ├── Cargo.toml
 │   └── tauri.conf.json
 ├── frontend/
@@ -228,8 +228,8 @@ file per concern:
 | `fonts.rs` | Importing custom fonts, reading them as data URLs, and removing them |
 | `app_icons.rs` | Importing/removing custom app icons and applying the selected icon to the window |
 | `extensions.rs` | Listing, installing, enabling, removing, and validating extension packs; extension storage and asset protocol responses |
-| `services.rs` | Approving and removing local service connections; proxied HTTP requests and SSE/text streams |
-| `managed.rs` | Listing declared launchers, saving executable overrides, and starting/listing/stopping managed services |
+| `services.rs` | Approving and removing local service connections; proxied HTTP requests, SSE/text streams, and loopback WebSockets |
+| `managed.rs` | Listing declared launchers, saving executable overrides, starting/listing/stopping managed services, resolving Windows shims and job objects, and stopping a surface's own service |
 | `browser.rs` | Creating, sizing, navigating, closing, and clearing embedded browser child webviews; page state and tool evaluation |
 | `tasks.rs` | Workspace-scoped Tasks boards: todo lists, items, notes, atomic storage, corruption reset |
 | `whiteboards.rs` | Workspace-scoped Whiteboard library: board documents, element validation, image asset storage, duplicate and delete, clipboard image and export file commands |
@@ -261,11 +261,15 @@ The core subsystems sit one level up:
   them in the OS credential store (Windows Credential Manager, macOS Keychain,
   or Linux Secret Service via `secret-tool`).
 - **`services.rs`**: stores approved local connection metadata, validates
-  loopback URLs, request paths and headers, injects auth, proxies requests,
-  parses SSE streams, and tracks active streams and managed connections.
+  loopback URLs, request paths and headers, injects auth, proxies requests with
+  text or base64 responses and per-request timeouts, parses SSE streams, proxies
+  loopback WebSockets through `tokio-tungstenite`, and tracks active streams,
+  sockets, and managed connections.
 - **`managed.rs`**: owns `ManagedState`, starts manifest-declared services with
-  generated loopback ports and credentials, polls readiness, reuses or reaps
-  processes, and manages launcher executable overrides.
+  generated loopback ports and credentials, resolves `{extensionDir}` and
+  Windows `.cmd`/`.bat` shims, places children in Windows Job Objects, polls
+  readiness, reuses or reaps processes, supports surface-owned `stopManaged`,
+  and manages launcher executable overrides.
 - **`browser.rs`**: owns `BrowserState`, one session per Browser tab (history
 
   entries, current URL and title, loading/error state, focus order, creation
@@ -330,8 +334,9 @@ surface runtime:
   `sandbox="allow-scripts"`, `referrerpolicy="no-referrer"`, and an opaque
   origin. `extension-bridge.ts` validates the v1 `postMessage` envelope, size
   cap, method allowlist, sender frame, and manifest permissions.
-  `extension-surface.ts` handles theme, workspace, title, storage, and service
-  bridge calls, stream queueing, unavailable states, and cleanup on dispose.
+  `extension-surface.ts` handles theme, workspace, title, storage, host actions,
+  and service bridge calls, stream and socket queueing, unavailable states, and
+  cleanup on dispose.
   `extensions.ts`, `extensions-ui.ts`, and `extension-services.ts` hold pack
   state, the Settings panel, connection dialogs, and managed service UI.
   `groups.ts` and `session.ts` persist extension tabs and show surface icons in
@@ -342,15 +347,18 @@ surface runtime:
   built-in skins.
 - **Local services and credentials.** `services.rs` stores approved connection
   metadata under `extensions.connections`; secrets live in the OS credential
-  store or session cache and never in config. Requests are restricted to
-  loopback base URLs, validated paths, allowed headers, non-redirect responses,
-  and size and stream limits. `LocalServiceState` tracks active streams and
-  in-memory managed connections.
-- **Managed services.** `managed.rs` keeps running children in `ManagedState`,
-  starts them directly without a shell, waits for the readiness path, reuses
-  one instance per extension/service/workspace, and stops or reaps them on
-  user action, pack removal, or app exit. Manifest declarations and lifecycle
-  rules are documented in `extensions/surfaces/managed-services.md`.
+  store or session cache and never in config. Requests and WebSockets are
+  restricted to loopback base URLs, validated paths, allowed headers,
+  non-redirect responses, and size, timeout, stream, and socket limits.
+  `LocalServiceState` tracks active streams, active sockets, and in-memory
+  managed connections.
+- **Managed services.** `managed.rs` keeps running children and Windows Job
+  Object handles in `ManagedState`, starts batch shims through `cmd.exe` on
+  Windows and other commands directly without a shell, waits for the readiness
+  path, reuses one instance per extension/service/workspace, lets surfaces stop
+  their own service, and stops or reaps process trees on user action, pack
+  removal, or app exit. Manifest declarations and lifecycle rules are documented
+  in `extensions/surfaces/managed-services.md`.
 
 ## PTY subsystem
 
@@ -453,7 +461,7 @@ demand without resetting that preference.
   `whiteboard.ts` registers the native Whiteboard canvas surface with pure
   model/geometry in `whiteboard-model.ts`, canvas and rough.js rendering in
   `whiteboard-render.ts`, and SVG export and file helpers in `whiteboard-io.ts`;
-  `extension-surface.ts` registers the sandboxed extension surface.
+  `extension-surface.ts` registers the sandboxed extension surface and its bridge-backed streams and sockets.
 - `workspace.ts` owns the workspace list (pinned flags, active workspace, lazy
   mount/unmount, unload guards, cache limit, session save/restore). Only the
   active workspace is visible; inactive ones may keep running or unload

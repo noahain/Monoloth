@@ -14,6 +14,28 @@ export interface WhatsNewRelease {
 }
 
 const RELEASES: Record<string, WhatsNewItem[]> = {
+  '3.5.0': [
+    {
+      icon: 'i-plug',
+      title: 'Surfaces open up',
+      body: 'Surface extensions can now open live WebSocket connections through Monoloth with the new opt-in local-websocket permission, including OpenCode\'s PTY terminal.'
+    },
+    {
+      icon: 'i-files',
+      title: 'Room for bigger files',
+      body: 'Surfaces can send and receive 32 MiB payloads and 32 MiB SSE events, read binary files with base64 responses, and set request timeouts up to 10 minutes.'
+    },
+    {
+      icon: 'i-terminal',
+      title: 'Managed services you can trust',
+      body: 'Windows .cmd and .bat shims now launch reliably and stop without stray processes. Surfaces can stop their own service and launch bundled helpers with the {extensionDir} placeholder.'
+    },
+    {
+      icon: 'i-globe',
+      title: 'Links and copy buttons that work',
+      body: 'With the new open-external and clipboard permissions, surfaces can open http, https, and mailto links in your browser and copy text to the clipboard.'
+    }
+  ],
   '3.4.0': [
     {
       icon: 'i-whiteboard',

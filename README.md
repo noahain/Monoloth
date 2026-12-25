@@ -7,7 +7,7 @@
   <p>Your agent CLIs, terminals, files, git, and split panes in one window.</p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-3.4.0-blue" alt="version" />
+    <img src="https://img.shields.io/badge/version-3.5.0-blue" alt="version" />
     <a href="https://monoloth.noahain.xyz"><img src="https://img.shields.io/badge/website-monoloth.noahain.xyz-blue" alt="website" /></a>
     <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="license" />
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="platform" />
@@ -112,7 +112,7 @@ npm run tauri build
 - **Split panes and drag layout**: drag a tab onto a pane edge to split, onto a sash to create a third pane, or between strips to move it; the layout survives a restart.
 - **Files and git in the sidebar**: a lazy project tree that opens files as editor tabs, images and video in zoomable media tabs, and audio in player tabs, plus git status, diffs, stage/unstage, commit, push, and history. Drag rows onto folders to move them, drop files in from Explorer or Finder to copy or move them, and right-click to cut, copy, and paste files and folders (copies also go to the system clipboard). The tree and Git status refresh when files change on disk.
 - **Nine colour sets and six skins**: Graphite, Claude, Apple, Dragon, Nightfall, Fjord, Kiln, Harbor, and OLED; Solid, Transparent, Acrylic, Liquid Glass, Frosted Glass, and Aero; backgrounds, gradients, and wallpapers.
-- **Extensions**: install local theme and sandboxed surface packs from a `.zip` file or folder in Settings → Extensions. Themes add custom themes and surfaces add sandboxed tab types. See [EXTENSIONS.md](EXTENSIONS.md).
+- **Extensions**: install local theme and sandboxed surface packs from a `.zip` file or folder in Settings → Extensions. Themes add custom themes and surfaces add sandboxed tab types that can use approved loopback HTTP, SSE, and WebSocket services, start and stop managed local services, follow the active theme, and open links or copy text with opt-in permissions. See [EXTENSIONS.md](EXTENSIONS.md).
 - **Tasks**: a shared workspace board for todo lists and notes. Open it from the New Tab menu, edit todo lists and items inline, and keep drafts safe when an agent updates the same board through MCP. Deleting a todo list, task, or note asks for confirmation first.
 - **Browser**: a built-in preview browser tab with Back and Forward buttons, Reload, an address bar, Open external, and S, M, L, or Full width presets. It embeds a native webview in the pane, restores with valid saved URLs and presets, and keeps cookies and site storage in the shared webview profile until cleared from Settings → MCP.
 - **Whiteboard**: an Excalidraw-inspired infinite canvas in its own tab, with hand-drawn shapes, lines, arrows, freehand strokes, text, sticky notes, frames, an eraser, and pasted or dropped images. Boards live in a per-workspace library, follow the active theme, autosave, restore with your layout, and export to PNG or SVG.
@@ -141,7 +141,7 @@ Read-only tools work whenever MCP is enabled. Terminal input, Browser control, T
 
 ### Extensions
 
-Theme and surface packs install locally from Settings → Extensions. Themes add custom themes beside the built-in skins, and surfaces add sandboxed HTML/CSS/JS tab types that follow the active theme and can request approved local service connections.
+Theme and surface packs install locally from Settings → Extensions. Themes add custom themes beside the built-in skins, and surfaces add sandboxed HTML/CSS/JS tab types that follow the active theme. Surfaces can use approved loopback HTTP, SSE, and WebSocket connections, launch and stop managed local services, and open links or write to the clipboard with opt-in permissions.
 
 See [EXTENSIONS.md](EXTENSIONS.md) for pack format, permissions, the surface bridge API, and local and managed service behavior. Pack author documentation is in [extensions/README.md](extensions/README.md).
 
