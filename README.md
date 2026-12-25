@@ -8,6 +8,7 @@
 
   <p>
     <img src="https://img.shields.io/badge/version-3.4.0-blue" alt="version" />
+    <a href="https://monoloth.noahain.xyz"><img src="https://img.shields.io/badge/website-monoloth.noahain.xyz-blue" alt="website" /></a>
     <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="license" />
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="platform" />
     <img src="https://img.shields.io/badge/rust-1.77.2-orange" alt="rust" />
