@@ -8,9 +8,9 @@
 
   <p>
     <img src="https://img.shields.io/badge/version-3.5.0-746e87?style=social&amp;logo=git&amp;logoColor=%23333333" alt="version" />
-    <a href="https://monoloth.noahain.xyz"><img src="https://img.shields.io/badge/website-monoloth.noahain.xyz-0078D6?style=flat&amp;logo=googlechrome&amp;logoColor=white" alt="website" /></a>
-    <a href="https://monoloth.noahain.xyz/docs/"><img src="https://img.shields.io/badge/docs-monoloth.noahain.xyz-2F81F7?style=flat&amp;logo=readthedocs&amp;logoColor=white" alt="docs" /></a>
-    <img src="https://img.shields.io/badge/license-GPLv3-22C55E?style=flat&amp;logo=opensourceinitiative&amp;logoColor=white" alt="license" />
+    <a href="https://monoloth.noahain.xyz"><img src="https://img.shields.io/badge/website-white?style=flat&amp;logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMzMzMzMzIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iOSIvPjxwYXRoIGQ9Ik0zIDEyaDE4Ii8%2BPHBhdGggZD0iTTEyIDNjMyAzIDMgMTUgMCAxOCIvPjxwYXRoIGQ9Ik0xMiAzYy0zIDMtMyAxNSAwIDE4Ii8%2BPC9zdmc%2B" alt="website" /></a>
+    <a href="https://monoloth.noahain.xyz/docs/"><img src="https://img.shields.io/badge/docs-white?style=flat&amp;logo=readthedocs&amp;logoColor=black" alt="docs" /></a>
+    <img src="https://img.shields.io/badge/GPLv3-22C55E?style=flat&amp;logo=opensourceinitiative&amp;logoColor=white" alt="GPLv3" />
     <img src="https://img.shields.io/badge/Windows-0078D6?style=flat&amp;logo=windows&amp;logoColor=white" alt="Windows" />
     <img src="https://img.shields.io/badge/macOS-000000?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS" />
     <img src="https://img.shields.io/badge/Linux-FCC624?style=flat&amp;logo=linux&amp;logoColor=black" alt="Linux" />
