@@ -9,10 +9,9 @@
   <p>
     <img src="https://img.shields.io/badge/version-3.5.0-blue" alt="version" />
     <a href="https://monoloth.noahain.xyz"><img src="https://img.shields.io/badge/website-monoloth.noahain.xyz-blue" alt="website" /></a>
+    <a href="https://monoloth.noahain.xyz/docs/"><img src="https://img.shields.io/badge/docs-monoloth.noahain.xyz-blue" alt="docs" /></a>
     <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="license" />
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="platform" />
-    <img src="https://img.shields.io/badge/rust-1.77.2-orange" alt="rust" />
-    <img src="https://img.shields.io/badge/tauri-2.12.5-purple" alt="tauri" />
   </p>
 </div>
 
