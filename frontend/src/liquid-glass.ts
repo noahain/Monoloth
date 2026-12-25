@@ -209,8 +209,6 @@ export function enhanceLiquidGlass(
   const requestedBlur = options.blur;
   const depthEffect = options.depthEffect ?? 1;
   const filterId = `monolith-lg-${++filterCounter}`;
-  const reduced = window.matchMedia?.('(prefers-reduced-transparency: reduce)');
-  const contrast = window.matchMedia?.('(prefers-contrast: more)');
 
   let filterEl: SVGFilterElement | null = null;
   let imageEl: SVGFEImageElement | null = null;
@@ -222,9 +220,7 @@ export function enhanceLiquidGlass(
 
   function glassActive(): boolean {
     const skin = document.documentElement.dataset.skin;
-    return (skin === 'glass' || skin === 'frosted')
-      && !reduced?.matches
-      && !contrast?.matches;
+    return skin === 'glass' || skin === 'frosted';
   }
 
   function clearStyle(): void {
@@ -317,8 +313,6 @@ export function enhanceLiquidGlass(
         });
       });
   observer?.observe(el);
-  reduced?.addEventListener?.('change', onEnvironmentChange);
-  contrast?.addEventListener?.('change', onEnvironmentChange);
   window.addEventListener('monolith:themechange', onEnvironmentChange);
   refresh(true);
 
@@ -327,8 +321,6 @@ export function enhanceLiquidGlass(
     cleaned = true;
     observer?.disconnect();
     if (frame) window.cancelAnimationFrame(frame);
-    reduced?.removeEventListener?.('change', onEnvironmentChange);
-    contrast?.removeEventListener?.('change', onEnvironmentChange);
     window.removeEventListener('monolith:themechange', onEnvironmentChange);
     filterEl?.remove();
     clearStyle();

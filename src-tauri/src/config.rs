@@ -607,6 +607,11 @@ mod tests {
         assert_eq!(mcp.get("allowTerminalWrite").and_then(|value| value.as_bool()), Some(false));
         assert_eq!(mcp.get("allowBrowserControl").and_then(|value| value.as_bool()), Some(false));
         assert_eq!(mcp.get("allowTasksWrite").and_then(|value| value.as_bool()), Some(false));
+        assert_eq!(mcp.get("allowWhiteboardWrite").and_then(|value| value.as_bool()), Some(false));
+        assert_eq!(mcp.get("allowGitDiffOpen").and_then(|value| value.as_bool()), Some(false));
+        assert_eq!(mcp.get("allowAgentTabs").and_then(|value| value.as_bool()), Some(false));
+        assert_eq!(mcp.get("allowFileTabs").and_then(|value| value.as_bool()), Some(false));
+        assert_eq!(mcp.get("allowExtensionTabs").and_then(|value| value.as_bool()), Some(false));
         assert!(is_global_key("mcp"));
     }
 

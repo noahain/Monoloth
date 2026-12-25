@@ -7,13 +7,23 @@ describe('normalizeMcpSettings', () => {
       enabled: false,
       allowTerminalWrite: false,
       allowBrowserControl: false,
-      allowTasksWrite: false
+      allowTasksWrite: false,
+      allowWhiteboardWrite: false,
+      allowGitDiffOpen: false,
+      allowAgentTabs: false,
+      allowFileTabs: false,
+      allowExtensionTabs: false
     });
     expect(normalizeMcpSettings({ enabled: true, allowTerminalWrite: 'yes', allowBrowserControl: true })).toEqual({
       enabled: true,
       allowTerminalWrite: false,
       allowBrowserControl: true,
-      allowTasksWrite: false
+      allowTasksWrite: false,
+      allowWhiteboardWrite: false,
+      allowGitDiffOpen: false,
+      allowAgentTabs: false,
+      allowFileTabs: false,
+      allowExtensionTabs: false
     });
   });
 });

@@ -4,7 +4,12 @@ export const MCP_SETTING_FIELDS: ReadonlyArray<{ id: string; key: keyof McpSetti
   { id: 'mcp-enabled', key: 'enabled' },
   { id: 'mcp-allow-terminal', key: 'allowTerminalWrite' },
   { id: 'mcp-allow-browser', key: 'allowBrowserControl' },
-  { id: 'mcp-allow-tasks', key: 'allowTasksWrite' }
+  { id: 'mcp-allow-tasks', key: 'allowTasksWrite' },
+  { id: 'mcp-allow-whiteboard', key: 'allowWhiteboardWrite' },
+  { id: 'mcp-allow-git-diff', key: 'allowGitDiffOpen' },
+  { id: 'mcp-allow-agent-tabs', key: 'allowAgentTabs' },
+  { id: 'mcp-allow-file-tabs', key: 'allowFileTabs' },
+  { id: 'mcp-allow-extension-tabs', key: 'allowExtensionTabs' }
 ];
 
 export interface McpSnippet {
@@ -19,7 +24,12 @@ export function normalizeMcpSettings(raw: unknown): McpSettings {
     enabled: value.enabled === true,
     allowTerminalWrite: value.allowTerminalWrite === true,
     allowBrowserControl: value.allowBrowserControl === true,
-    allowTasksWrite: value.allowTasksWrite === true
+    allowTasksWrite: value.allowTasksWrite === true,
+    allowWhiteboardWrite: value.allowWhiteboardWrite === true,
+    allowGitDiffOpen: value.allowGitDiffOpen === true,
+    allowAgentTabs: value.allowAgentTabs === true,
+    allowFileTabs: value.allowFileTabs === true,
+    allowExtensionTabs: value.allowExtensionTabs === true
   };
 }
 

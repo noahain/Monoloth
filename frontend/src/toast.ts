@@ -1,5 +1,5 @@
 import { enhanceLiquidGlass } from './liquid-glass';
-import { motionMode, reducedMotion } from './motion';
+import { motionMode } from './motion';
 
 function toastRects(host: HTMLElement, exclude: HTMLElement): Map<HTMLElement, DOMRect> {
   const rects = new Map<HTMLElement, DOMRect>();
@@ -12,7 +12,7 @@ function toastRects(host: HTMLElement, exclude: HTMLElement): Map<HTMLElement, D
 }
 
 function settleToasts(rects: Map<HTMLElement, DOMRect>): void {
-  if (reducedMotion() || rects.size === 0) return;
+  if (rects.size === 0) return;
   const moving: HTMLElement[] = [];
   for (const [element, rect] of rects) {
     if (!element.isConnected) continue;
@@ -64,12 +64,6 @@ export function show(message: string): void {
   const remove = (): void => {
     if (toast.classList.contains('is-leaving') || !toast.isConnected) return;
     const siblings = toastRects(host, toast);
-    if (reducedMotion()) {
-      glassCleanup();
-      toast.remove();
-      settleToasts(siblings);
-      return;
-    }
     const rect = toast.getBoundingClientRect();
     toast.style.position = 'fixed';
     toast.style.left = `${rect.left}px`;

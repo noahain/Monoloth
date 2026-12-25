@@ -19,7 +19,7 @@ import { createFontPicker } from './font-picker';
 import { loadFontSettings } from './fonts';
 import { usageReport, formatDuration, type HistorySessionLike, type UsageRange } from './history';
 import { svgIcon } from './icons';
-import { cancelReveal, motionMode, reducedMotion, revealElement, syncSlider } from './motion';
+import { cancelReveal, motionMode, revealElement, syncSlider } from './motion';
 import { acquireOverlay, overlayViewportRect } from './overlay-lock';
 import { closeDialogFusion, openDialogFusion } from './overlay-fusion';
 import { syncCardIndicator, syncCardIndicators, syncNavIndicator, syncSegIndicator } from './seg';
@@ -423,10 +423,6 @@ function closeColorEditor(): void {
     dialog?.classList.remove('is-editing-colors');
     syncBackgroundRows();
   };
-  if (reducedMotion()) {
-    finish();
-    return;
-  }
   editor.classList.add('is-leaving');
   colorEditorTimer = window.setTimeout(finish, motionMode() === 'fluid' ? 220 : 150);
 }

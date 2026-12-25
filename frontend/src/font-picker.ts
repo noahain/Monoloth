@@ -11,7 +11,7 @@ import {
 } from './fonts';
 import { svgIcon } from './icons';
 import { enhanceLiquidGlass } from './liquid-glass';
-import { motionMode, reducedMotion } from './motion';
+import { motionMode } from './motion';
 import { show as showToast } from './toast';
 
 export interface FontPickerHandle {
@@ -83,7 +83,7 @@ export function createFontPicker(trigger: HTMLButtonElement, context: FontContex
     }
 
     menu.classList.add('is-leaving');
-    const exitMs = motionMode() === 'fluid' && !reducedMotion() ? 300 : 120;
+    const exitMs = motionMode() === 'fluid' ? 300 : 120;
     closeTimer = window.setTimeout(cleanup, exitMs);
   }
 
@@ -314,7 +314,7 @@ export function createFontPicker(trigger: HTMLButtonElement, context: FontContex
     menu.style.left = `${left - origin.left}px`;
     menu.style.top = `${top - origin.top}px`;
 
-    const useFusion = motionMode() === 'fluid' && !reducedMotion();
+    const useFusion = motionMode() === 'fluid';
     if (useFusion) {
       fusion = createMenuFusion({
         menu,

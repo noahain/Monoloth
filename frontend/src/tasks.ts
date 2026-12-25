@@ -2,7 +2,7 @@ import { showContextMenu } from './context-menu';
 import { isDialogSuppressed, showConfirm } from './dialog';
 import { EVENTS } from './events';
 import { svgIcon } from './icons';
-import { motionMode, readEasing, reducedMotion, revealElement, runAnim } from './motion';
+import { motionMode, readEasing, revealElement, runAnim } from './motion';
 import type { ApiResult, TaskBoard, TaskItem, TaskList, TaskNote } from './tauri-bridge';
 import { surfaces, type SurfaceInstance, type SurfaceTab } from './surfaces';
 import { hasDirtyDraft, nextSelection, savedFieldValue, type TaskFieldRef, type TaskSelection } from './tasks-state';
@@ -61,11 +61,10 @@ function create(tab: SurfaceTab, host: HTMLElement): SurfaceInstance {
   const renderedItemIds = new Set<string>();
 
   function fluidEnabled(): boolean {
-    return motionMode() === 'fluid' && !reducedMotion();
+    return motionMode() === 'fluid';
   }
 
   function enterElement(element: HTMLElement, kind: 'rail' | 'create' | 'main' | 'row' | 'banner', delay = 0): void {
-    if (reducedMotion()) return;
     if (motionMode() !== 'fluid') {
       revealElement(element, { y: 4, delay: kind === 'banner' ? 0 : delay, duration: 140 });
       return;

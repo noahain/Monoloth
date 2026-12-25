@@ -57,7 +57,11 @@
 .ws-menu,
 .new-menu,
 .toast,
-.tip {
+.tip,
+.whiteboard__group,
+.whiteboard__tools,
+.whiteboard__style,
+.whiteboard__text-editor {
     -webkit-backdrop-filter: var(--skin-overlay-backdrop);
     backdrop-filter: var(--skin-overlay-backdrop);
     background-image: var(--skin-overlay-sheen);
@@ -717,74 +721,5 @@ dialog.palette {
             color-mix(in srgb, var(--c-accent) 62%, transparent),
             color-mix(in srgb, var(--c-accent) 62%, transparent)),
         var(--skin-preview-bg, var(--swatch-backdrop));
-}
-
-/* -------------------------------------------------------------
-   accessibility — more contrast means opaque, not translucent
-   ------------------------------------------------------------- */
-
-@media (prefers-contrast: more) {
-    [data-skin="glass"],
-    [data-skin="frosted"] {
-        --skin-window-backdrop: none;
-        --skin-overlay-backdrop: none;
-        --skin-specular: transparent;
-        --skin-overlay-sheen: none;
-        --menu-bg: var(--c-overlay);
-        --surface-overlay: var(--c-overlay);
-        --surface-bg: var(--c-overlay);
-        --skin-dialog-bg: var(--c-overlay);
-    }
-
-    [data-skin="glass"] .tip,
-    [data-skin="glass"] .browser__card,
-    [data-skin="frosted"] .tip,
-    [data-skin="frosted"] .browser__card {
-        -webkit-backdrop-filter: none;
-        backdrop-filter: none;
-    }
-}
-
-/* -------------------------------------------------------------
-   accessibility — transparency off means solid, not blur
-   ------------------------------------------------------------- */
-
-@media (prefers-reduced-transparency: reduce) {
-    [data-skin] {
-        --surface-canvas: var(--c-canvas);
-        --surface-pane: var(--c-pane);
-        --surface-raised: var(--c-raised);
-        --surface-overlay: var(--c-overlay);
-        --surface-bg: var(--c-overlay);
-        --menu-bg: var(--c-overlay);
-        --skin-dialog-bg: var(--c-overlay);
-        --skin-dialog-border: var(--line-default);
-        --sidebar-bg: var(--c-canvas);
-        --stage-bg: var(--c-canvas);
-        --surface-line: var(--line-default);
-        --menu-line: var(--line-default);
-        --fill: var(--c-fill);
-        --fill-hover: var(--c-fill-hover);
-        --fill-active: var(--c-fill-active);
-        --skin-window-backdrop: none;
-        --skin-overlay-backdrop: none;
-        --skin-chrome-sheen: none;
-        --skin-chrome-texture: none;
-        --skin-panel-sheen: none;
-        --skin-overlay-sheen: none;
-        --skin-texture: none;
-        --skin-panel-shadow: none;
-        --skin-chrome-shadow: none;
-        --skin-specular: transparent;
-    }
-
-    dialog::backdrop,
-    [data-skin="glass"] .tip,
-    [data-skin="glass"] .browser__card,
-    [data-skin="frosted"] .tip,
-    [data-skin="frosted"] .browser__card {
-        -webkit-backdrop-filter: none;
-        backdrop-filter: none;
-    }
 }
 

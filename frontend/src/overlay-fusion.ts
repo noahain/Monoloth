@@ -1,4 +1,4 @@
-import { motionMode, readEasing, reducedMotion, runAnim } from './motion';
+import { motionMode, readEasing, runAnim } from './motion';
 
 interface OverlayRect {
   left: number;
@@ -21,7 +21,7 @@ const states = new WeakMap<HTMLDialogElement, OverlayState>();
 const watched = new WeakSet<HTMLDialogElement>();
 
 function canFuse(): boolean {
-  return motionMode() === 'fluid' && !reducedMotion();
+  return motionMode() === 'fluid';
 }
 
 function frameOf(dialog: HTMLDialogElement): HTMLElement | null {
@@ -116,9 +116,9 @@ export function openDialogFusion(
   let originX = 0;
   let originY = 0;
   if (frame) {
-    frame.style.width = `${frame.offsetWidth}px`;
-    frame.style.height = `${frame.offsetHeight}px`;
     const frameBox = frame.getBoundingClientRect();
+    frame.style.width = `${frameBox.width}px`;
+    frame.style.height = `${frameBox.height}px`;
     originX = anchor.left + anchor.width / 2 - frameBox.left;
     originY = anchor.top + anchor.height / 2 - frameBox.top;
   }
@@ -221,8 +221,9 @@ export function closeDialogFusion(dialog: HTMLDialogElement, done: () => void): 
 
   const frame = frameOf(dialog);
   if (frame) {
-    frame.style.width = `${frame.offsetWidth}px`;
-    frame.style.height = `${frame.offsetHeight}px`;
+    const frameBox = frame.getBoundingClientRect();
+    frame.style.width = `${frameBox.width}px`;
+    frame.style.height = `${frameBox.height}px`;
   }
   dialog.classList.add('is-fusing-closing');
   dialog.style.transition = 'none';

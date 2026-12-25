@@ -24,7 +24,6 @@ import { createSurfaceTabIcon, isSvgIconPath } from './surface-icon';
 import {
   motionMode,
   readEasing,
-  reducedMotion,
   revealElement,
   runAnim,
   settleGhost
@@ -43,7 +42,7 @@ function agentIcon(id: string, mark = false): SVGSVGElement {
 const MENU_EXIT_MS = 120;
 
 function menuExitMs(): number {
-  return motionMode() === 'fluid' && !reducedMotion() ? 300 : MENU_EXIT_MS;
+  return motionMode() === 'fluid' ? 300 : MENU_EXIT_MS;
 }
 
 function enterMenu(menu: HTMLElement): void {
@@ -96,6 +95,7 @@ export interface SerializedTab {
   title?: string;
   url?: string;
   widthPreset?: BrowserWidthPreset;
+  boardId?: string;
 }
 
 export interface SerializedGroup {
@@ -561,6 +561,7 @@ export interface GroupsApi {
   chooseAgent(groupId: string): void;
   activateTab(groupId: string, tabId: string): void;
   closeTab(groupId: string, tabId: string): Promise<boolean>;
+  closeTabById(tabId: string): Promise<boolean>;
   closeOthers(groupId: string, tabId: string): Promise<boolean>;
   closeRight(groupId: string, tabId: string): Promise<boolean>;
   closeTabsUnder(path: string, types?: string[]): Promise<boolean>;
@@ -652,7 +653,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
   }
 
   function pulseIndicator(section: HTMLElement): void {
-    if (motionMode() !== 'fluid' || reducedMotion()) return;
+    if (motionMode() !== 'fluid') return;
     const tabsEl = section.querySelector<HTMLElement>('.tabs');
     const indicator = tabsEl?.querySelector<HTMLElement>('.tab-indicator');
     const active = tabsEl?.querySelector<HTMLElement>('.tab.is-active');
@@ -1823,6 +1824,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       agentRow,
       menuItem('Terminal', () => api.openTab(groupId, { type: 'terminal', cwd: '' }), 'i-terminal'),
       menuItem('Tasks', () => api.openTab(groupId, { type: 'tasks', cwd: '' }), 'i-tasks'),
+      menuItem('Whiteboard', () => api.openTab(groupId, { type: 'whiteboard', cwd: '' }), 'i-whiteboard'),
       menuItem('Browser', () => api.openTab(groupId, { type: 'browser', cwd: '' }), 'i-globe')
     );
 
@@ -1965,7 +1967,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
           if (!key) return;
           void setDefaultAgent(key).then(() => {
             syncStars();
-            if (motionMode() !== 'fluid' || reducedMotion()) return;
+            if (motionMode() !== 'fluid') return;
             runAnim(star, [
               { transform: 'scale(0.7) rotate(-18deg)' },
               { transform: 'scale(1.18) rotate(4deg)', offset: 0.6 },
@@ -2017,7 +2019,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       sub.style.top = `${placedTop}px`;
       sub.style.transformOrigin = `${originX}px ${rowRect.top + rowRect.height / 2 - placedTop}px`;
       agentRow.setAttribute('aria-expanded', 'true');
-      const morph = motionMode() === 'fluid' && !reducedMotion()
+      const morph = motionMode() === 'fluid'
         ? startMenuMorph(sub, placedLeft, placedTop, rowRect)
         : null;
       subMorph = morph ?? [];
@@ -2068,7 +2070,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       }
     });
 
-    const useFusion = motionMode() === 'fluid' && !reducedMotion();
+    const useFusion = motionMode() === 'fluid';
     let fusionContent: HTMLElement | null = null;
     if (useFusion) {
       fusionContent = document.createElement('div');
@@ -2168,7 +2170,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     if ((tab.type === 'terminal' || tab.type === 'agent') && !tab.cwd) {
       tab.cwd = options.defaultCwd ?? '';
     }
-    if ((tab.type === 'extension' || tab.type === 'tasks' || tab.type === 'browser') && !tab.root) {
+    if ((tab.type === 'extension' || tab.type === 'tasks' || tab.type === 'browser' || tab.type === 'whiteboard') && !tab.root) {
       tab.root = options.defaultCwd ?? '';
     }
 
@@ -2305,7 +2307,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
 
     const closingEl = options.container.querySelector<HTMLElement>(`.tab[data-tab="${tabId}"]`);
     const closingRect = closingEl?.getBoundingClientRect() ?? null;
-    const closingGhost = closingEl && closingRect && !reducedMotion()
+    const closingGhost = closingEl && closingRect
       ? closingEl.cloneNode(true) as HTMLElement
       : null;
     const placements = captureTabPlacements();
@@ -2319,6 +2321,11 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     if (next?.activeTab) activateTab(groupId, next.activeTab);
     await settleEmptyGroup(groupId);
     return true;
+  }
+
+  function closeTabById(tabId: string): Promise<boolean> {
+    const group = groupOfTab(tabId);
+    return group ? closeTab(group.id, tabId) : Promise.resolve(false);
   }
 
   async function closeOthers(groupId: string, tabId: string): Promise<boolean> {
@@ -2513,8 +2520,6 @@ export function createGroups(options: GroupsOptions): GroupsApi {
   function collapsePane(section: HTMLElement | null): Promise<void> {
     const pane = section?.closest<HTMLElement>('.split__pane');
     if (!pane) return Promise.resolve();
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve();
-
     holdTerminalResizes();
     pane.classList.add('is-closing');
     void pane.offsetWidth;
@@ -2779,7 +2784,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
       dot.className = 'tab__dot';
       const action = tabEl.querySelector('.tab__action');
       tabEl.insertBefore(dot, action ?? null);
-      if (motionMode() === 'fluid' && !reducedMotion()) {
+      if (motionMode() === 'fluid') {
         runAnim(dot, [
           { transform: 'scale(0.2)', opacity: '0' },
           { transform: 'scale(1)', opacity: '1' }
@@ -2826,6 +2831,7 @@ export function createGroups(options: GroupsOptions): GroupsApi {
     chooseAgent,
     activateTab,
     closeTab,
+    closeTabById,
     closeOthers,
     closeRight,
     closeTabsUnder,

@@ -1,6 +1,6 @@
 import { createMenuFusion, startMenuMorph, type MenuFusion } from './context-menu';
 import { enhanceLiquidGlass } from './liquid-glass';
-import { motionMode, reducedMotion } from './motion';
+import { motionMode } from './motion';
 import { cleanupDialogFusion, closeDialogFusion, openDialogFusion } from './overlay-fusion';
 import { prewarmSettings } from './settings';
 
@@ -24,10 +24,6 @@ export interface WarmupEnvironment {
 
 export interface WarmupScheduler {
   start(): Promise<void>;
-}
-
-export function canWarmAnimations(mode: string, reduced: boolean): boolean {
-  return mode === 'fluid' && !reduced;
 }
 
 export function createWarmupScheduler(env: WarmupEnvironment): WarmupScheduler {
@@ -187,7 +183,7 @@ function cloneDialogProbe(source: HTMLDialogElement, host: HTMLElement): HTMLDia
 
 export async function runAnimationWarmup(): Promise<void> {
   if (typeof window === 'undefined' || typeof document === 'undefined' || !document.body) return;
-  if (!canWarmAnimations(motionMode(), reducedMotion())) return;
+  if (motionMode() !== 'fluid') return;
 
   await prewarmSettings().catch(() => {});
 
@@ -328,7 +324,7 @@ function whenIdle(task: () => void): void {
 
 function defaultEnvironment(): WarmupEnvironment {
   return {
-    eligible: () => canWarmAnimations(motionMode(), reducedMotion()),
+    eligible: () => motionMode() === 'fluid',
     waitForFonts: () => waitForFonts(FONT_WAIT_MS),
     whenIdle,
     dialogOpen: () => document.querySelector('dialog[open]') !== null,

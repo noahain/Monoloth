@@ -1407,11 +1407,13 @@ dialog.palette.is-fusing-closing::backdrop {
 }
 
 .modal__title {
+    min-width: 0;
     font-family: var(--font-display);
     font-size: var(--fs-xl);
     font-weight: var(--fw-semibold);
     letter-spacing: var(--track-wider);
     color: var(--fg-strong);
+    overflow-wrap: anywhere;
 }
 
 .modal__head .icon-btn {
@@ -1458,6 +1460,12 @@ dialog.modal--dialog {
     height: fit-content;
 }
 
+dialog.modal--dialog.modal--choice {
+    width: fit-content;
+    min-width: min(calc(var(--w-modal) / 2), calc(100vw - var(--space-3xl) - var(--space-3xl)));
+    max-width: min(var(--w-modal), calc(100vw - var(--space-3xl) - var(--space-3xl)));
+}
+
 .modal--dialog .modal__body {
     grid-template-columns: 1fr;
     align-content: start;
@@ -1467,6 +1475,7 @@ dialog.modal--dialog {
 
 .modal--dialog .modal__foot {
     justify-content: flex-end;
+    flex-wrap: wrap;
 }
 
 /* choice dialogs have no body, so the head's border is the only divider */
@@ -3016,12 +3025,6 @@ dialog.connection-dialog {
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .extension-surface__status--loading .extension-surface__icon {
-        animation: none;
-    }
-}
-
 .skin-option__swatch--extension {
     background: linear-gradient(135deg, var(--accent) 0%, var(--surface-raised) 52%, var(--surface-canvas) 100%);
 }
@@ -3866,22 +3869,6 @@ input[type="color"]::-webkit-color-swatch {
 /* -------------------------------------------------------------
    accessibility guards
    ------------------------------------------------------------- */
-
-@media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after,
-    dialog::backdrop {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
-        scroll-behavior: auto !important;
-    }
-
-    .update-toast-progress-fill.indeterminate {
-        animation: none;
-    }
-}
 
 .setting--button {
     width: 100%;

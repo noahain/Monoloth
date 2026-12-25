@@ -30,11 +30,6 @@ export function motionMode(): MotionMode {
   return document.documentElement.dataset.motion === 'legacy' ? 'legacy' : 'fluid';
 }
 
-export function reducedMotion(): boolean {
-  return typeof window !== 'undefined'
-    && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-}
-
 const revealAnims = new WeakMap<HTMLElement, Animation>();
 
 export function cancelReveal(el: HTMLElement): void {
@@ -54,7 +49,7 @@ export interface RevealOptions {
 }
 
 export function revealElement(el: HTMLElement, options: RevealOptions = {}): Animation | null {
-  if (reducedMotion() || typeof el.animate !== 'function') return null;
+  if (typeof el.animate !== 'function') return null;
   const previous = revealAnims.get(el);
   if (previous) previous.cancel();
   const fluid = motionMode() === 'fluid';
@@ -89,7 +84,7 @@ export function revealElement(el: HTMLElement, options: RevealOptions = {}): Ani
 
 export function settleGhost(ghost: HTMLElement, target: { left: number; top: number } | null): void {
   if (!ghost.isConnected) return;
-  if (reducedMotion() || motionMode() !== 'fluid' || typeof ghost.animate !== 'function') {
+  if (motionMode() !== 'fluid' || typeof ghost.animate !== 'function') {
     ghost.remove();
     return;
   }
@@ -168,7 +163,7 @@ export function placePillFluid(
     cancelPillFlight(pill);
     return false;
   }
-  if (width <= 0 || motionMode() !== 'fluid' || reducedMotion()) return false;
+  if (width <= 0 || motionMode() !== 'fluid') return false;
   if (!pill.style.width || pill.style.width === '0px') return false;
 
   const parent = pill.offsetParent as HTMLElement | null;
@@ -306,7 +301,7 @@ export function installSwitchDrag(): void {
   };
 
   document.addEventListener('pointerdown', (event) => {
-    if (motionMode() !== 'fluid' || reducedMotion() || event.button !== 0) return;
+    if (motionMode() !== 'fluid' || event.button !== 0) return;
     const found = (event.target as HTMLElement).closest?.('.switch');
     if (!found || found.tagName !== 'LABEL') return;
     const label = found as HTMLLabelElement;
@@ -392,7 +387,7 @@ export function installSwitchDrag(): void {
       suppressChange = false;
       return;
     }
-    if (motionMode() !== 'fluid' || reducedMotion()) return;
+    if (motionMode() !== 'fluid') return;
     const input = event.target as HTMLInputElement;
     if (input.type !== 'checkbox' || input.disabled) return;
     const label = input.closest?.('.switch') as HTMLLabelElement | null;
@@ -445,7 +440,7 @@ export function installSliderDrag(): void {
   });
 
   document.addEventListener('pointerdown', (event) => {
-    if (motionMode() !== 'fluid' || reducedMotion() || event.button !== 0) return;
+    if (motionMode() !== 'fluid' || event.button !== 0) return;
     const target = event.target as HTMLElement | null;
     const input = target?.closest<HTMLInputElement>('.slider input[type="range"]');
     if (!input || input.disabled) return;
@@ -599,7 +594,7 @@ export function installSegDrag(): void {
   };
 
   document.addEventListener('pointerdown', (event) => {
-    if (motionMode() !== 'fluid' || reducedMotion() || event.button !== 0) return;
+    if (motionMode() !== 'fluid' || event.button !== 0) return;
     const button = (event.target as HTMLElement).closest?.('.seg button') as HTMLElement | null;
     const container = button?.closest<HTMLElement>('.seg');
     if (!button || !container || (button as HTMLButtonElement).disabled) return;
@@ -712,7 +707,7 @@ export function installSegDrag(): void {
       }
     }
     if (!event.isTrusted) return;
-    if (motionMode() !== 'fluid' || reducedMotion()) return;
+    if (motionMode() !== 'fluid') return;
     const button = (event.target as HTMLElement).closest?.('.seg button') as HTMLElement | null;
     const container = button?.closest<HTMLElement>('.seg');
     if (!button || !container || button.offsetWidth <= 0) return;
@@ -805,7 +800,7 @@ export function installNavDrag(): void {
   };
 
   document.addEventListener('pointerdown', (event) => {
-    if (motionMode() !== 'fluid' || reducedMotion() || event.button !== 0) return;
+    if (motionMode() !== 'fluid' || event.button !== 0) return;
     const button = (event.target as HTMLElement).closest?.('.settings__nav button') as HTMLButtonElement | null;
     const container = button?.closest<HTMLElement>('.settings__nav');
     if (!button || !container || button.disabled) return;
@@ -925,7 +920,7 @@ export function installNavDrag(): void {
       }
     }
     if (!event.isTrusted) return;
-    if (motionMode() !== 'fluid' || reducedMotion()) return;
+    if (motionMode() !== 'fluid') return;
     const button = (event.target as HTMLElement).closest?.('.settings__nav button') as HTMLButtonElement | null;
     const container = button?.closest<HTMLElement>('.settings__nav');
     if (!button || !container || button.offsetHeight <= 0) return;
@@ -1020,7 +1015,7 @@ export function installCardDrag(): void {
   };
 
   document.addEventListener('pointerdown', (event) => {
-    if (motionMode() !== 'fluid' || reducedMotion() || event.button !== 0) return;
+    if (motionMode() !== 'fluid' || event.button !== 0) return;
     const found = buttonFromEvent(event.target as HTMLElement | null);
     if (!found) return;
     const indicator = found.container.querySelector<HTMLElement>(':scope > .card-indicator');
@@ -1130,7 +1125,7 @@ export function installCardDrag(): void {
       }
     }
     if (!event.isTrusted) return;
-    if (motionMode() !== 'fluid' || reducedMotion()) return;
+    if (motionMode() !== 'fluid') return;
     const found = buttonFromEvent(event.target as HTMLElement | null);
     if (!found || found.button.offsetWidth <= 0) return;
     if (found.container.classList.contains('is-pulsing')) return;

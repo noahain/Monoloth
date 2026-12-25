@@ -73,6 +73,27 @@ pub fn get_path_info(path: String) -> PathInfo {
 }
 
 #[tauri::command]
+pub fn pick_save_path(default_name: String, filter: Option<String>) -> Option<String> {
+    let mut dialog = rfd::FileDialog::new().set_file_name(&default_name);
+    if let Some(f) = filter {
+        let parts: Vec<&str> = f.split('|').collect();
+        if parts.len() >= 2 {
+            let label = parts[0];
+            let exts: Vec<&str> = parts[1].split(';')
+                .map(|s| s.trim_start_matches("*.").trim_start_matches("."))
+                .collect();
+            dialog = dialog.add_filter(label, &exts);
+        } else {
+            let exts: Vec<&str> = f.split(',')
+                .map(|s| s.trim_start_matches("*.").trim_start_matches("."))
+                .collect();
+            dialog = dialog.add_filter("Files", &exts);
+        }
+    }
+    dialog.save_file().map(|path| path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
 pub fn pick_directory() -> Option<String> {
     debug!("pick_directory called");
     let dialog = rfd::FileDialog::new();

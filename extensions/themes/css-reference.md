@@ -237,7 +237,7 @@ Use `--menu-bg`, `--menu-line`, `--surface-shadow`, and `--skin-overlay-backdrop
 --swatch-backdrop
 ```
 
-A theme based on `extends: "glass"` or another skin inherits that skin's hook values while the theme is active. `prefers-reduced-transparency` and `prefers-reduced-motion` downgrades are handled globally in the app; avoid relying on blur or motion that ignores those preferences.
+A theme based on `extends: "glass"` or another skin inherits that skin's hook values while the theme is active. The selected skin and motion mode are authoritative; the app does not override them from OS reduced-motion or reduced-transparency preferences.
 
 ## Typography tokens
 
@@ -328,7 +328,7 @@ You can redefine any of these in a theme, though most themes only need color, ty
 --lift-popover
 ```
 
-The fluid motion engine also defines `--spring-hero`, `--spring-soft`, `--spring-close`, `--ease-out-panel`, and `--duration-panel`. In `[data-motion="fluid"]` mode, `--ease-spring`, `--ease-in-out`, `--ease-out`, `--dur-overlay`, and `--dur-exit` are remapped to fluid values. A theme can override these tokens, but should respect the app's reduced-motion handling.
+The fluid motion engine also defines `--spring-hero`, `--spring-soft`, `--spring-close`, `--ease-out-panel`, and `--duration-panel`. In `[data-motion="fluid"]` mode, `--ease-spring`, `--ease-in-out`, `--ease-out`, `--dur-overlay`, and `--dur-exit` are remapped to fluid values. A theme can override these tokens; the app's selected motion mode controls when they apply.
 
 ## Layer tokens
 

@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-25
+
+### Added
+- Whiteboard: a new built-in tab with an Excalidraw-inspired infinite canvas. Draw hand-drawn rectangles, ellipses, diamonds, lines, arrows, freehand strokes, text, sticky notes, and frames, then move, resize, duplicate, layer, erase, copy, or paste with undo and redo.
+- Whiteboard boards and images: boards live in a per-workspace library. New Tab -> Whiteboard opens a fresh board, and the Boards panel switches, renames, duplicates, or deletes boards. Paste clipboard images, drop image files onto the canvas, or insert them with the file picker. Boards follow the active theme, autosave edits and view state, and restore with the workspace.
+- Whiteboard export: export the board or selection to PNG or SVG, or copy it to the clipboard as an image.
+- Whiteboard MCP tools: agents can list workspace whiteboards, read board elements and image metadata (optionally with image data), and render a visual PNG snapshot with images, annotations, and text. With Whiteboard editing enabled, they can open, create, rename, or delete boards, add, update, or delete elements, and place images from a local file path or base64 data. Open boards refresh live after agent edits.
+- Git diff MCP tool: with Git diff viewing enabled, agents can open or close a workspace file's diff tab using a relative or workspace-contained path. Existing diff tabs are focused instead of duplicated.
+- Tab MCP tools: agents can list loaded tabs and open or close tabs across all built-in surfaces. Tab open and close actions are gated per surface type by the matching MCP toggle. The new Agent tabs, File tabs, and Extension tabs toggles are off by default.
+- MCP permissions: Settings → MCP includes separate toggles for Terminal input, Browser control, Task editing, Whiteboard editing, Git diff viewing, Agent tabs, File tabs, and Extension tabs.
+
+### Changed
+- Whiteboard MCP opening: `whiteboard_open` now requires Whiteboard editing, matching the whiteboard tab permission.
+- Animation and skins: the selected Animation mode and skin now always apply. Monoloth no longer switches Fluid to legacy or flattens glass and blur skins when Windows has reduced motion, reduced transparency, or increased contrast enabled.
+
+### Fixed
+- Choice dialogs: dialogs such as New agent and Remove extension now size and wrap their action buttons so labels fit. Opening animations keep the same layout from the first frame.
+- Menus and tooltips: Export and other fused trigger buttons stay visible after their menu closes when a tooltip was active at the same time.
+
 ## [3.3.0] - 2026-12-20
 
 ### Added
@@ -668,7 +687,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Initial release.
 
-[Unreleased]: https://github.com/noahain/Monoloth/compare/v3.3.0...beta
+[Unreleased]: https://github.com/noahain/Monoloth/compare/v3.4.0...beta
+[3.4.0]: https://github.com/noahain/Monoloth/compare/v3.3.0...v3.4.0
 [3.3.0]: https://github.com/noahain/Monoloth/compare/v3.2.0...v3.3.0
 [3.2.0]: https://github.com/noahain/Monoloth/compare/v3.1.1...v3.2.0
 [3.0.0]: https://github.com/noahain/Monoloth/compare/v2.3.0...v3.0.0

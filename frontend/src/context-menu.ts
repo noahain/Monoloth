@@ -6,7 +6,6 @@ import {
   lerp,
   motionMode,
   readEasing,
-  reducedMotion,
   remapWindow,
   runAnim,
   settleGhost,
@@ -162,7 +161,7 @@ function dismissEntry(entry: MenuEntry, restoreFocus: boolean): void {
     entry.fuseClose(() => removeEntry(entry));
   } else {
     entry.menu.classList.add('is-leaving');
-    const exitMs = motionMode() === 'fluid' && !reducedMotion() ? 300 : MENU_EXIT_MS;
+    const exitMs = motionMode() === 'fluid' ? 300 : MENU_EXIT_MS;
     entry.exitTimer = window.setTimeout(() => removeEntry(entry), exitMs);
   }
   if (restoreFocus && target?.isConnected && !entry.menu.contains(target)) {
@@ -282,6 +281,40 @@ export interface MenuFusion {
   cleanup(): void;
 }
 
+interface TriggerHold {
+  count: number;
+  opacity: string;
+  transition: string;
+}
+
+const triggerHolds = new WeakMap<HTMLElement, TriggerHold>();
+
+function holdTrigger(trigger: HTMLElement): () => void {
+  const active = triggerHolds.get(trigger);
+  if (active) active.count += 1;
+  else {
+    triggerHolds.set(trigger, {
+      count: 1,
+      opacity: trigger.style.opacity,
+      transition: trigger.style.transition
+    });
+    trigger.style.transition = 'none';
+    trigger.style.opacity = '0';
+  }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const current = triggerHolds.get(trigger);
+    if (!current) return;
+    current.count -= 1;
+    if (current.count > 0) return;
+    triggerHolds.delete(trigger);
+    trigger.style.opacity = current.opacity;
+    trigger.style.transition = current.transition;
+  };
+}
+
 export function createMenuFusion(options: MenuFusionOptions): MenuFusion {
   const { menu, content, trigger, anchor, menuLeft, menuTop, onSettle } = options;
   const menuRect = menu.getBoundingClientRect();
@@ -295,10 +328,7 @@ export function createMenuFusion(options: MenuFusionOptions): MenuFusion {
     Math.min(anchor.width, anchor.height) / 2,
     triggerRadius > 0 ? triggerRadius : 10
   );
-  const previousTrigger = {
-    transition: trigger.style.transition,
-    opacity: trigger.style.opacity
-  };
+  const releaseTrigger = holdTrigger(trigger);
   const offsetX = anchor.left - menuLeft;
   const offsetY = anchor.top - menuTop;
   const originX = anchor.left + anchor.width / 2 - contentRect.left;
@@ -308,9 +338,6 @@ export function createMenuFusion(options: MenuFusionOptions): MenuFusion {
   let revealTimer = 0;
   let closeTimer = 0;
   let closing = false;
-
-  trigger.style.transition = 'none';
-  trigger.style.opacity = '0';
 
   menu.style.transition = 'none';
   menu.style.width = `${anchor.width}px`;
@@ -365,11 +392,6 @@ export function createMenuFusion(options: MenuFusionOptions): MenuFusion {
     settleTimer = window.setTimeout(settle, 520);
   });
 
-  const revealTrigger = (): void => {
-    trigger.style.opacity = previousTrigger.opacity;
-    trigger.style.transition = previousTrigger.transition;
-  };
-
   const cleanup = (): void => {
     closing = true;
     if (frame) window.cancelAnimationFrame(frame);
@@ -377,7 +399,7 @@ export function createMenuFusion(options: MenuFusionOptions): MenuFusion {
     if (revealTimer) window.clearTimeout(revealTimer);
     if (closeTimer) window.clearTimeout(closeTimer);
     frame = settleTimer = revealTimer = closeTimer = 0;
-    revealTrigger();
+    releaseTrigger();
   };
 
   const close = (done: () => void): void => {
@@ -410,7 +432,7 @@ export function createMenuFusion(options: MenuFusionOptions): MenuFusion {
     menu.style.borderRadius = `${startRadius}px`;
     menu.style.transform = `translate3d(${offsetX}px, ${offsetY}px, 0)`;
     menu.style.opacity = '0';
-    revealTimer = window.setTimeout(revealTrigger, 190);
+    revealTimer = window.setTimeout(releaseTrigger, 190);
     closeTimer = window.setTimeout(done, 310);
   };
 
@@ -468,7 +490,6 @@ function presentMenu(
   }
 
   function shiftRows(tops: Map<HTMLElement, number>): void {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
     const moving: HTMLElement[] = [];
     for (const [row, top] of tops) {
       if (!row.isConnected) continue;
@@ -783,7 +804,6 @@ function presentMenu(
 
   const useFusion = options.fuseAnchor === true
     && motionMode() === 'fluid'
-    && !reducedMotion()
     && Boolean(options.trigger)
     && Boolean(options.anchorRect);
   let fusionContent: HTMLElement | null = null;
@@ -829,15 +849,10 @@ function presentMenu(
   menu.style.transformOrigin = `${x - placement.left}px ${y - placement.top}px`;
 
   if (options.instant && options.trigger) {
-    const trigger = options.trigger;
-    const previousOpacity = trigger.style.opacity;
-    const previousTransition = trigger.style.transition;
+    const releaseTrigger = holdTrigger(options.trigger);
     const previousOnClose = options.onClose;
-    trigger.style.transition = 'none';
-    trigger.style.opacity = '0';
     options.onClose = () => {
-      trigger.style.opacity = previousOpacity;
-      trigger.style.transition = previousTransition;
+      releaseTrigger();
       previousOnClose?.();
     };
   }
@@ -902,7 +917,7 @@ function presentMenu(
     }
   } else {
     const anchor = options.anchorRect ?? { left: x - 12, top: y - 12, width: 24, height: 24 };
-    const morph = !options.instant && motionMode() === 'fluid' && !reducedMotion()
+    const morph = !options.instant && motionMode() === 'fluid'
       ? startMenuMorph(menu, placement.left, placement.top, anchor)
       : null;
     if (!morph && !options.instant) {

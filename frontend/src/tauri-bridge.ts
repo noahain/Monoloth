@@ -1,4 +1,18 @@
 import { EVENTS } from './events';
+import type { WhiteboardAsset, WhiteboardCommit, WhiteboardDocument, WhiteboardSummary } from './whiteboard-model';
+
+export interface WhiteboardChangeEvent {
+  workspace: string;
+  boardId: string;
+  revision: number;
+  source: string;
+  deleted?: boolean;
+}
+
+export interface ClipboardImagePayload {
+  dataBase64: string;
+  mimeType: string;
+}
 
 export interface ApiResponse {
   success: boolean;
@@ -46,6 +60,11 @@ export interface McpSettings {
   allowTerminalWrite: boolean;
   allowBrowserControl: boolean;
   allowTasksWrite: boolean;
+  allowWhiteboardWrite: boolean;
+  allowGitDiffOpen: boolean;
+  allowAgentTabs: boolean;
+  allowFileTabs: boolean;
+  allowExtensionTabs: boolean;
 }
 
 export interface McpStatus {
@@ -64,6 +83,14 @@ export interface TerminalContext {
   workspace: string;
 }
 
+export interface TabContext {
+  tabId: string;
+  type: string;
+  title: string;
+  workspace: string;
+  active: boolean;
+}
+
 export interface NativeContextSnapshot {
   revision: number;
   activeWorkspace: string | null;
@@ -71,6 +98,7 @@ export interface NativeContextSnapshot {
   defaultTerminalId: string | null;
   defaultBrowserId: string | null;
   terminals: TerminalContext[];
+  tabs: TabContext[];
 }
 
 export interface TaskItem {
@@ -408,6 +436,20 @@ export interface MonolithApi {
   update_task_note(workspace: string, noteId: string, changes: { title?: string; body?: string }): Promise<ApiResult<{ board: TaskBoard }>>;
   delete_task_note(workspace: string, noteId: string): Promise<ApiResult<{ board: TaskBoard }>>;
   reset_task_storage(): Promise<ApiResult>;
+  whiteboards_list(workspace: string): Promise<ApiResult<{ boards: WhiteboardSummary[] }>>;
+  get_whiteboard(workspace: string, boardId: string): Promise<ApiResult<{ board: WhiteboardDocument }>>;
+  create_whiteboard(workspace: string, name?: string): Promise<ApiResult<{ board: WhiteboardDocument }>>;
+  rename_whiteboard(workspace: string, boardId: string, name: string): Promise<ApiResult<{ summary: WhiteboardSummary }>>;
+  duplicate_whiteboard(workspace: string, boardId: string): Promise<ApiResult<{ board: WhiteboardDocument }>>;
+  delete_whiteboard(workspace: string, boardId: string): Promise<ApiResult>;
+  commit_whiteboard(workspace: string, boardId: string, commit: WhiteboardCommit): Promise<ApiResult<{ board: WhiteboardDocument }>>;
+  import_whiteboard_asset(workspace: string, boardId: string, fileName: string, dataBase64: string): Promise<ApiResult<{ board: WhiteboardDocument; asset: WhiteboardAsset }>>;
+  import_whiteboard_asset_from_path(workspace: string, boardId: string, sourcePath: string): Promise<ApiResult<{ board: WhiteboardDocument; asset: WhiteboardAsset }>>;
+  read_whiteboard_asset(workspace: string, boardId: string, assetId: string): Promise<ApiResult<{ data: { mimeType: string; dataBase64: string } }>>;
+  read_clipboard_image(): Promise<ApiResult<{ image: ClipboardImagePayload | null }>>;
+  write_clipboard_image(dataBase64: string): Promise<ApiResult>;
+  write_export_file(path: string, dataBase64: string): Promise<ApiResult>;
+  pick_save_path(defaultName: string, filter?: string): Promise<PickFileResult>;
   browser_create(tabId: string, workspace: string, url: string, x: number, y: number, width: number, height: number, visible: boolean): Promise<ApiResult>;
   browser_set_bounds(tabId: string, x: number, y: number, width: number, height: number, visible: boolean): Promise<ApiResult>;
   browser_navigate(tabId: string, url: string): Promise<ApiResult>;
@@ -1012,6 +1054,78 @@ const api: MonolithApi = {
     return callApi('reset_task_storage', {});
   },
 
+  whiteboards_list(workspace) {
+    return callApi('whiteboards_list', { workspace }, (boards) => ({ boards: (Array.isArray(boards) ? boards : []) as WhiteboardSummary[] }));
+  },
+
+  get_whiteboard(workspace, boardId) {
+    return callApi('get_whiteboard', { workspace, boardId }, (board) => ({ board: board as WhiteboardDocument }));
+  },
+
+  create_whiteboard(workspace, name) {
+    return callApi('create_whiteboard', { workspace, name: name ?? null }, (board) => ({ board: board as WhiteboardDocument }));
+  },
+
+  rename_whiteboard(workspace, boardId, name) {
+    return callApi('rename_whiteboard', { workspace, boardId, name }, (summary) => ({ summary: summary as WhiteboardSummary }));
+  },
+
+  duplicate_whiteboard(workspace, boardId) {
+    return callApi('duplicate_whiteboard', { workspace, boardId }, (board) => ({ board: board as WhiteboardDocument }));
+  },
+
+  delete_whiteboard(workspace, boardId) {
+    return callApi('delete_whiteboard', { workspace, boardId });
+  },
+
+  commit_whiteboard(workspace, boardId, commit) {
+    return callApi('commit_whiteboard', { workspace, boardId, commit }, (board) => ({ board: board as WhiteboardDocument }));
+  },
+
+  import_whiteboard_asset(workspace, boardId, fileName, dataBase64) {
+    return callApi(
+      'import_whiteboard_asset',
+      { workspace, boardId, fileName, dataBase64 },
+      (value) => {
+        const payload = value as { document: WhiteboardDocument; asset: WhiteboardAsset };
+        return { board: payload.document, asset: payload.asset };
+      }
+    );
+  },
+
+  import_whiteboard_asset_from_path(workspace, boardId, sourcePath) {
+    return callApi(
+      'import_whiteboard_asset_from_path',
+      { workspace, boardId, sourcePath },
+      (value) => {
+        const payload = value as { document: WhiteboardDocument; asset: WhiteboardAsset };
+        return { board: payload.document, asset: payload.asset };
+      }
+    );
+  },
+
+  read_whiteboard_asset(workspace, boardId, assetId) {
+    return callApi('read_whiteboard_asset', { workspace, boardId, assetId }, (value) => ({ data: value as { mimeType: string; dataBase64: string } }));
+  },
+
+  read_clipboard_image() {
+    return callApi('read_clipboard_image', {}, (value) => ({ image: (value ?? null) as ClipboardImagePayload | null }));
+  },
+
+  write_clipboard_image(dataBase64) {
+    return callApi('write_clipboard_image', { dataBase64 });
+  },
+
+  write_export_file(path, dataBase64) {
+    return callApi('write_export_file', { path, dataBase64 });
+  },
+
+  pick_save_path(defaultName, filter) {
+    return invoke<string | null>('pick_save_path', { defaultName, filter: filter ?? null })
+      .then((path) => ({ success: Boolean(path), path: path ?? '' }))
+      .catch((error: unknown) => ({ success: false, path: '', error: String(error) }));
+  },
+
   browser_create(tabId, workspace, url, x, y, width, height, visible) {
     return callApi('browser_create', { tabId, workspace, url, x, y, width, height, visible });
   },
@@ -1132,6 +1246,27 @@ function attachTasksListener(listen: TauriListen): void {
   }).catch((error: unknown) => console.error('Failed to set up tasks listener:', error));
 }
 
+function attachWhiteboardsListener(listen: TauriListen): void {
+  void listen(EVENTS.whiteboardsChange, (event) => {
+    const payload = event.payload as WhiteboardChangeEvent | null;
+    if (!payload || typeof payload.boardId !== 'string' || typeof payload.workspace !== 'string') return;
+    window.dispatchEvent(new CustomEvent(EVENTS.whiteboardsChangeWindow, { detail: payload }));
+  }).catch((error: unknown) => console.error('Failed to set up whiteboards listener:', error));
+}
+
+function attachTabListener(listen: TauriListen): void {
+  void listen(EVENTS.tabOpen, (event) => {
+    const payload = event.payload as { workspace?: string; type?: string } | null;
+    if (!payload || typeof payload.type !== 'string' || typeof payload.workspace !== 'string') return;
+    window.dispatchEvent(new CustomEvent(EVENTS.tabOpenWindow, { detail: payload }));
+  }).catch((error: unknown) => console.error('Failed to set up tab open listener:', error));
+  void listen(EVENTS.tabClose, (event) => {
+    const payload = event.payload as { workspace?: string; tabId?: string } | null;
+    if (!payload || typeof payload.tabId !== 'string' || typeof payload.workspace !== 'string') return;
+    window.dispatchEvent(new CustomEvent(EVENTS.tabCloseWindow, { detail: payload }));
+  }).catch((error: unknown) => console.error('Failed to set up tab close listener:', error));
+}
+
 function attachBrowserListener(listen: TauriListen): void {
   void listen(EVENTS.browserState, (event) => {
     const payload = event.payload as BrowserStateEvent | null;
@@ -1156,7 +1291,9 @@ function setupListeners(): void {
     attachPtyListener(listen);
     attachFsListener(listen);
     attachTasksListener(listen);
+    attachWhiteboardsListener(listen);
     attachBrowserListener(listen);
+    attachTabListener(listen);
     return;
   }
 
@@ -1167,7 +1304,9 @@ function setupListeners(): void {
     attachPtyListener(ready);
     attachFsListener(ready);
     attachTasksListener(ready);
+    attachWhiteboardsListener(ready);
     attachBrowserListener(ready);
+    attachTabListener(ready);
   }, 50);
   window.setTimeout(() => window.clearInterval(timer), 10000);
 }

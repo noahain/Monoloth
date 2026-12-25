@@ -22,6 +22,11 @@ pub struct McpSettings {
     pub allow_terminal_write: bool,
     pub allow_browser_control: bool,
     pub allow_tasks_write: bool,
+    pub allow_whiteboard_write: bool,
+    pub allow_git_diff_open: bool,
+    pub allow_agent_tabs: bool,
+    pub allow_file_tabs: bool,
+    pub allow_extension_tabs: bool,
 }
 
 impl Default for McpSettings {
@@ -31,6 +36,11 @@ impl Default for McpSettings {
             allow_terminal_write: false,
             allow_browser_control: false,
             allow_tasks_write: false,
+            allow_whiteboard_write: false,
+            allow_git_diff_open: false,
+            allow_agent_tabs: false,
+            allow_file_tabs: false,
+            allow_extension_tabs: false,
         }
     }
 }
@@ -343,7 +353,7 @@ mod tests {
     #[test]
     fn mcp_settings_use_the_frontend_config_keys() {
         let value = serde_json::to_value(McpSettings::default()).unwrap();
-        for key in ["enabled", "allowTerminalWrite", "allowBrowserControl", "allowTasksWrite"] {
+        for key in ["enabled", "allowTerminalWrite", "allowBrowserControl", "allowTasksWrite", "allowWhiteboardWrite", "allowGitDiffOpen", "allowAgentTabs", "allowFileTabs", "allowExtensionTabs"] {
             assert!(value.get(key).and_then(Value::as_bool).is_some(), "missing key {}", key);
         }
         let decoded: McpSettings = serde_json::from_value(value).unwrap();

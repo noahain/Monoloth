@@ -7,7 +7,7 @@
   <p>Your agent CLIs, terminals, files, git, and split panes in one window.</p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-3.3.0-blue" alt="version" />
+    <img src="https://img.shields.io/badge/version-3.4.0-blue" alt="version" />
     <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="license" />
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="platform" />
     <img src="https://img.shields.io/badge/rust-1.77.2-orange" alt="rust" />
@@ -100,7 +100,7 @@ npm run tauri build
 ### Usage
 
 1. Open a project folder from the workspace chip at the top of the sidebar; when the sidebar is collapsed, the chip moves into the tab bar beside the sidebar toggle.
-2. Click `+` in a tab strip to open an Agent tab, a terminal, or a split. Clicking Agent launches the default; its chevron opens the picker.
+2. Click `+` in a tab strip to open an Agent tab, a terminal, Tasks, a Whiteboard, a Browser, an extension surface, or a split. Clicking Agent launches the default; its chevron opens the picker.
 3. Drag a tab onto a pane edge to split, or right-click any surface for its menu.
 4. Press `Ctrl+P` for the command palette, `Ctrl+\` to split right, and `Ctrl+Alt+T` to open a terminal beside the current tab.
 
@@ -114,15 +114,16 @@ npm run tauri build
 - **Extensions**: install local theme and sandboxed surface packs from a `.zip` file or folder in Settings → Extensions. Themes add custom themes and surfaces add sandboxed tab types. See [EXTENSIONS.md](EXTENSIONS.md).
 - **Tasks**: a shared workspace board for todo lists and notes. Open it from the New Tab menu, edit todo lists and items inline, and keep drafts safe when an agent updates the same board through MCP. Deleting a todo list, task, or note asks for confirmation first.
 - **Browser**: a built-in preview browser tab with Back and Forward buttons, Reload, an address bar, Open external, and S, M, L, or Full width presets. It embeds a native webview in the pane, restores with valid saved URLs and presets, and keeps cookies and site storage in the shared webview profile until cleared from Settings → MCP.
-- **MCP server**: an optional local Model Context Protocol server that lets agents read and act on your Tasks board, Browser tabs, and plain terminals through separate permissions. See [MCP](#mcp).
-- **Fluid motion or Legacy**: Settings → Appearance switches between the spring-based Fluid animations and the original Legacy motion; menus, dialogs, tooltips, tabs, and controls morph or glide with the same spring motion. What's New shows release highlights once on the first launch of a new version and can be reopened from Settings → About.
+- **Whiteboard**: an Excalidraw-inspired infinite canvas in its own tab, with hand-drawn shapes, lines, arrows, freehand strokes, text, sticky notes, frames, an eraser, and pasted or dropped images. Boards live in a per-workspace library, follow the active theme, autosave, restore with your layout, and export to PNG or SVG.
+- **MCP server**: an optional local Model Context Protocol server that lets agents read and act on your Tasks board, Whiteboards, Browser tabs, plain terminals, Git diffs, and open tabs through separate permissions. See [MCP](#mcp).
+- **Fluid motion or Legacy**: Settings → Appearance switches between the spring-based Fluid animations and the original Legacy motion; menus, dialogs, tooltips, tabs, and controls morph or glide with the same spring motion. The selected animation mode and skin always apply. What's New shows release highlights once on the first launch of a new version and can be reopened from Settings → About.
 - **Fonts, app icon, and dialogs**: pick app, terminal, and agent fonts from built-in or imported custom font files; choose an app icon preset or add a custom image from Settings → About to update the app window, Alt+Tab, and taskbar previews (on Windows 11, edit or repin the shortcut to change the combined taskbar button too); and manage confirmation prompts from Settings → Dialogs or with a "Don't ask again" checkbox.
 - **Right-click menus and a command palette**: every surface has a context menu, and `Ctrl+P` searches files and actions.
 - **Rebindable shortcuts and usage history**: a filterable shortcut editor and adaptive usage charts.
 
 ### MCP
 
-Monoloth includes an optional local Model Context Protocol server that lets MCP-capable agents work inside Monoloth itself, not just in their own terminal. An agent connected to it can see the Tasks board, Browser tabs, and plain terminals you have open, inspect them, and make changes when you grant permission.
+Monoloth includes an optional local Model Context Protocol server that lets MCP-capable agents work inside Monoloth itself, not just in their own terminal. An agent connected to it can see the Tasks board, Whiteboards, Browser tabs, and plain terminals you have open, inspect them, and make changes when you grant permission. It can also list open tabs and, when the matching surface permission is enabled, open or close tabs for every built-in surface, including Git diffs and files.
 
 To connect an agent, open Settings → MCP, turn on the server, and copy the ready-made stdio snippet into Claude Code, Codex, or OpenCode. Any other MCP client can launch the app executable with the `mcp` argument (`Monoloth.exe mcp` on Windows), which bridges stdio to Monoloth's loopback listener using a random per-session token. The server is off by default and stops when you disable it or exit Monoloth.
 
@@ -131,8 +132,11 @@ To connect an agent, open Settings → MCP, turn on the server, and copy the rea
 | Terminal | List plain terminal tabs and read their retained output | With Terminal input enabled, send command text and optional Enter |
 | Browser | List tabs, inspect pages with element refs, and read console, page error, and network records | With Browser control enabled, navigate, go back or forward, reload, click, type, press keys, run page scripts, and clear cookies, site storage, cache, and service workers |
 | Tasks and notes | Read the workspace Tasks board | With Task editing enabled, add todo lists, add, update, or delete items, and create, update, or delete notes |
+| Whiteboards | List workspace whiteboards, read board elements and image metadata (optionally with image data), and render a visual snapshot including images, annotations, and text | With Whiteboard editing enabled, create, rename, open, or delete boards, add, update, or delete elements, place local or base64 images on a board, and close board tabs |
+| Git diffs | None | With Git diff viewing enabled, open or close a diff tab for a workspace file by relative or workspace-contained absolute path |
+| Tabs | List loaded tabs with tabId, type, title, workspace, and active state | With the matching surface toggle enabled, open tabs (terminal, agent, browser, tasks, whiteboard, diff, file, extension) and close them by tabId |
 
-Read-only tools work whenever MCP is enabled. Terminal input, Browser control, and Task editing are separate toggles in Settings → MCP, all off by default. When MCP is running, `mcp-endpoint.json` in the Monoloth config directory holds the loopback port and session token and is removed when MCP stops. See [SECURITY.md](SECURITY.md) for the security model and [ARCHITECTURE.md](ARCHITECTURE.md) for internals.
+Read-only tools work whenever MCP is enabled. Terminal input, Browser control, Task editing, Whiteboard editing, Git diff viewing, Agent tabs, File tabs, and Extension tabs are separate toggles in Settings → MCP, all off by default. When MCP is running, `mcp-endpoint.json` in the Monoloth config directory holds the loopback port and session token and is removed when MCP stops. See [SECURITY.md](SECURITY.md) for the security model and [ARCHITECTURE.md](ARCHITECTURE.md) for internals.
 
 ### Extensions
 
@@ -144,7 +148,7 @@ See [EXTENSIONS.md](EXTENSIONS.md) for pack format, permissions, the surface bri
 
 Monoloth runs each terminal session in its own PTY (pseudoterminal) managed by `portable-pty`. Each PTY maps to a tab-scoped xterm.js instance. Session generation tokens prevent output from terminated sessions from writing to the wrong tab.
 
-Every tab is a surface: a terminal, an agent PTY, a file editor, a diff, an extension surface, a Tasks board, or a Browser preview. The workspace model keeps each surface's state, tab order, split sizes, and active group, then restores them on relaunch.
+Every tab is a surface: a terminal, an agent PTY, a file editor, a diff, an extension surface, a Tasks board, a Whiteboard, or a Browser preview. The workspace model keeps each surface's state, tab order, split sizes, and active group, then restores them on relaunch.
 
 The sidebar watches the visible tree, the workspace root plus each expanded folder, and reloads it when entries change. The Git view watches the whole workspace and refreshes its status. Files created by an agent or another editor appear without a manual refresh.
 
@@ -169,7 +173,7 @@ See [CONFIGURATION.md](CONFIGURATION.md) for storage details, key settings and d
 
 ### Tech Stack
 
-Rust 1.77.2 • Tauri 2.12.5 • portable-pty • xterm.js • TypeScript • Vite • CodeMirror • notify • HTML5 • CSS3 • rfd • image • serde_json • reqwest • zip
+Rust 1.77.2 • Tauri 2.12.5 • portable-pty • xterm.js • TypeScript • Vite • CodeMirror • roughjs • notify • HTML5 • CSS3 • rfd • image • serde_json • reqwest • zip
 
 ### Troubleshooting
 

@@ -1,4 +1,5 @@
-import type { NativeContextSnapshot, TerminalContext } from './tauri-bridge';
+import { surfaces } from './surfaces';
+import type { NativeContextSnapshot, TabContext, TerminalContext } from './tauri-bridge';
 import { workspace } from './workspace';
 
 export interface NativeContextTab {
@@ -30,9 +31,17 @@ export interface NativeContextInput {
 
 export function buildNativeContext(input: NativeContextInput): NativeContextSnapshot {
   const terminals: TerminalContext[] = [];
+  const tabs: TabContext[] = [];
   for (const entry of input.workspaces) {
     if (!entry.mounted) continue;
     for (const tab of entry.tabs) {
+      tabs.push({
+        tabId: tab.id,
+        type: tab.type,
+        title: tab.title?.trim() || tab.type,
+        workspace: entry.root,
+        active: entry.root === input.activeRoot && tab.id === entry.activeTabId
+      });
       if (tab.type !== 'terminal' || !tab.sessionId) continue;
       terminals.push({
         id: tab.sessionId,
@@ -56,7 +65,8 @@ export function buildNativeContext(input: NativeContextInput): NativeContextSnap
     openWorkspaces: input.workspaces.map((entry) => entry.root),
     defaultTerminalId: recentTerminal && activeTerminalIds.has(recentTerminal) ? recentTerminal : null,
     defaultBrowserId: browserTab ? browserTab.sessionId ?? browserTab.id : null,
-    terminals
+    terminals,
+    tabs
   };
 }
 
@@ -85,7 +95,7 @@ function syncNow(): void {
         id: tab.id,
         type: tab.type,
         sessionId: tab.sessionId,
-        title: tab.title,
+        title: tab.title?.trim() || surfaces.get(tab.type)?.title(tab) || tab.type,
         cwd: tab.cwd
       }))
     };

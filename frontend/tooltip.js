@@ -38,13 +38,7 @@
         } catch (_) {}
     }
 
-    function prefersReducedMotion() {
-        return typeof window.matchMedia === 'function'
-            && window.matchMedia('(prefers-reduced-motion: reduce)').matches === true;
-    }
-
     function canFuse() {
-        if (prefersReducedMotion()) return false;
         var motion = document.documentElement && document.documentElement.dataset
             && document.documentElement.dataset.motion;
         return motion !== 'legacy';
@@ -63,7 +57,6 @@
     }
 
     function exitMs() {
-        if (prefersReducedMotion()) return 0;
         var fluid = document.documentElement && document.documentElement.dataset
             && document.documentElement.dataset.motion === 'fluid';
         return fluid ? 220 : 120;

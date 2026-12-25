@@ -198,20 +198,14 @@
         if (closeBtn) closeBtn.addEventListener('click', removeMounted);
     }
 
-    function prefersReducedMotion() {
-        return typeof window.matchMedia === 'function'
-            && window.matchMedia('(prefers-reduced-motion: reduce)').matches === true;
-    }
-
     function motionExitMs() {
-        if (prefersReducedMotion()) return 0;
         var fluid = document.documentElement && document.documentElement.dataset
             && document.documentElement.dataset.motion === 'fluid';
         return fluid ? 260 : 220;
     }
 
     function enterMounted(el) {
-        if (!el || prefersReducedMotion()) return;
+        if (!el) return;
         el.classList.add('is-entering');
         void el.offsetWidth;
         el.classList.remove('is-entering');

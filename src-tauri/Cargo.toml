@@ -1,6 +1,6 @@
 [package]
 name = "monoloth"
-version = "3.3.0"
+version = "3.4.0"
 description = "Desktop launcher for TUI coding agents"
 authors = ["Noahain"]
 license = "GPL-3.0-only"

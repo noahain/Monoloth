@@ -1,6 +1,6 @@
 import { svgIcon } from './icons';
 import { enhanceLiquidGlass } from './liquid-glass';
-import { motionMode, reducedMotion } from './motion';
+import { motionMode } from './motion';
 import { acquireOverlay, overlayViewportRect } from './overlay-lock';
 import { cleanupDialogFusion, closeDialogFusion, openDialogFusion } from './overlay-fusion';
 
@@ -89,7 +89,7 @@ export function open(
 
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
-    dialog.className = 'modal modal--dialog';
+    dialog.className = body ? 'modal modal--dialog' : 'modal modal--dialog modal--choice';
     dialog.innerHTML =
       '<div class="modal__frame">' +
       '<div class="modal__head"><div class="modal__title"></div></div>' +
@@ -174,10 +174,6 @@ export function open(
 
     dialog.addEventListener('close', () => {
       resolve(cancelIndex);
-      if (reducedMotion()) {
-        removeDialog();
-        return;
-      }
       window.setTimeout(removeDialog, motionMode() === 'fluid' ? 190 : 110);
     });
 

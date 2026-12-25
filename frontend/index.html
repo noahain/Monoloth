@@ -65,6 +65,70 @@
         <path d="M17.5 14v7" />
         <path d="M14 17.5h7" />
     </symbol>
+    <symbol id="i-whiteboard" viewBox="0 0 24 24">
+        <path d="M2 3h20" />
+        <path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3" />
+        <path d="m7 21 5-5 5 5" />
+    </symbol>
+    <symbol id="i-wb-select" viewBox="0 0 24 24">
+        <path d="M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z" />
+    </symbol>
+    <symbol id="i-wb-rect" viewBox="0 0 24 24">
+        <rect width="18" height="18" x="3" y="3" rx="2" />
+    </symbol>
+    <symbol id="i-wb-ellipse" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+    </symbol>
+    <symbol id="i-wb-diamond" viewBox="0 0 24 24">
+        <path d="M2.7 10.3a2.41 2.41 0 0 0 0 3.41l7.59 7.59a2.41 2.41 0 0 0 3.41 0l7.59-7.59a2.41 2.41 0 0 0 0-3.41L13.7 2.71a2.41 2.41 0 0 0-3.41 0Z" />
+    </symbol>
+    <symbol id="i-wb-line" viewBox="0 0 24 24">
+        <path d="M22 2 2 22" />
+    </symbol>
+    <symbol id="i-wb-arrow" viewBox="0 0 24 24">
+        <path d="M7 7h10v10" />
+        <path d="M7 17 17 7" />
+    </symbol>
+    <symbol id="i-wb-sticky" viewBox="0 0 24 24">
+        <path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z" />
+        <path d="M15 3v5a1 1 0 0 0 1 1h5" />
+    </symbol>
+    <symbol id="i-wb-frame" viewBox="0 0 24 24">
+        <line x1="22" x2="2" y1="6" y2="6" />
+        <line x1="22" x2="2" y1="18" y2="18" />
+        <line x1="6" x2="6" y1="2" y2="22" />
+        <line x1="18" x2="18" y1="2" y2="22" />
+    </symbol>
+    <symbol id="i-wb-undo" viewBox="0 0 24 24">
+        <path d="M9 14 4 9l5-5" />
+        <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />
+    </symbol>
+    <symbol id="i-wb-redo" viewBox="0 0 24 24">
+        <path d="m15 14 5-5-5-5" />
+        <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13" />
+    </symbol>
+    <symbol id="i-wb-zoom-in" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="8" />
+        <line x1="21" x2="16.65" y1="21" y2="16.65" />
+        <line x1="11" x2="11" y1="8" y2="14" />
+        <line x1="8" x2="14" y1="11" y2="11" />
+    </symbol>
+    <symbol id="i-wb-zoom-out" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="8" />
+        <line x1="21" x2="16.65" y1="21" y2="16.65" />
+        <line x1="8" x2="14" y1="11" y2="11" />
+    </symbol>
+    <symbol id="i-wb-fit" viewBox="0 0 24 24">
+        <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+        <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+        <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+        <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+    </symbol>
+    <symbol id="i-wb-image" viewBox="0 0 24 24">
+        <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+        <circle cx="9" cy="9" r="2" />
+        <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+    </symbol>
     <symbol id="i-split" viewBox="0 0 24 24">
         <rect width="18" height="18" x="3" y="3" rx="2" />
         <path d="M12 3v18" />
@@ -939,6 +1003,41 @@
                         </div>
                         <div class="setting">
                             <div class="setting__text">
+                                <span class="setting__label">Whiteboard editing</span>
+                                <span class="setting__hint">Allow agents to create, rename, delete, and edit workspace whiteboards.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" id="mcp-allow-whiteboard"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Git diff viewing</span>
+                                <span class="setting__hint">Allow agents to open and close diff tabs for workspace files.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" id="mcp-allow-git-diff"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Agent tabs</span>
+                                <span class="setting__hint">Allow agents to open and close agent tabs.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" id="mcp-allow-agent-tabs"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">File tabs</span>
+                                <span class="setting__hint">Allow agents to open and close file tabs.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" id="mcp-allow-file-tabs"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Extension tabs</span>
+                                <span class="setting__hint">Allow agents to open and close extension tabs.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" id="mcp-allow-extension-tabs"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
                                 <span class="setting__label">Browser data</span>
                                 <span class="setting__hint">Clear cookies, site storage, cache, and service workers for the shared Browser profile. Open Browser tabs keep in-memory state until reloaded.</span>
                             </div>
@@ -1048,6 +1147,13 @@
                                 <span class="setting__hint">Ask before deleting a note.</span>
                             </div>
                             <label class="switch"><input type="checkbox" data-dialog-pref="confirmDeleteNote" aria-label="Ask before deleting a note"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
+                        </div>
+                        <div class="setting">
+                            <div class="setting__text">
+                                <span class="setting__label">Delete whiteboard</span>
+                                <span class="setting__hint">Ask before deleting a whiteboard and its images.</span>
+                            </div>
+                            <label class="switch"><input type="checkbox" data-dialog-pref="confirmDeleteWhiteboard" aria-label="Ask before deleting a whiteboard and its images"><span class="switch__track"></span><span class="switch__thumb" aria-hidden="true"></span></label>
                         </div>
                         <div class="setting">
                             <div class="setting__text">

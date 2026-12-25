@@ -1,9 +1,11 @@
 import './tauri-bridge';
+import { defaultAgentCommand } from './agents';
 import { installBackground } from './background';
 import { closeContextMenu, createMenuFusion, installContextMenu } from './context-menu';
 import { installBrowser } from './browser';
 import { installDiff } from './diff';
 import { installEditor } from './editor';
+import { EVENTS } from './events';
 import { initMcpPanel } from './mcp-settings';
 import { installNativeContextSync } from './native-context';
 import { installExtensionSurfaces } from './extension-surface';
@@ -12,16 +14,18 @@ import { installLiquidGlassDialogs } from './liquid-glass';
 import { installCardDrag, installNavDrag, installSegDrag, installSliderDrag, installSwitchDrag } from './motion';
 import { migrateTheme } from './migrate';
 import { palette } from './palette';
+import { pathKey } from './paths';
 import { startSession } from './session';
 import { bootstrapSettings, settings } from './settings';
 import { shell } from './shell';
 import { loadOverrides, matches } from './shortcuts';
 import { sidebar } from './sidebar';
 import { installTasks } from './tasks';
+import { installWhiteboard } from './whiteboard';
 import { installTerminal } from './terminal';
 import { installTheme } from './theme';
 import { isWhatsNewOpen, prepareWhatsNew, showPreparedWhatsNew } from './whats-new';
-import { workspace } from './workspace';
+import { sameRoot, workspace } from './workspace';
 import { scheduleAnimationWarmup } from './warmup';
 import type { WindowsPtyInfo } from './tauri-bridge';
 
@@ -85,6 +89,7 @@ async function boot(): Promise<void> {
   installEditor();
   installDiff();
   installTasks();
+  installWhiteboard();
   installBrowser();
   installExtensionSurfaces();
   await loadOverrides();
@@ -95,6 +100,65 @@ async function boot(): Promise<void> {
 
   await bootstrapSettings();
   await workspace.init(savedSession);
+  window.addEventListener(EVENTS.tabOpenWindow, (event) => {
+    const detail = (event as CustomEvent<{
+      workspace?: string;
+      type?: string;
+      path?: string;
+      boardId?: string;
+      url?: string;
+      extensionId?: string;
+    }>).detail;
+    if (!detail?.workspace || !detail.type) return;
+    const entry = workspace.list().find((item) => sameRoot(item.root, detail.workspace!));
+    if (!entry) return;
+    if (workspace.active()?.id !== entry.id) workspace.activate(entry.id);
+    const groups = workspace.activeGroups();
+    if (!groups) return;
+    const existing = groups.tabs().find((tab) => {
+      if (detail.type === 'whiteboard') return tab.type === 'whiteboard' && tab.boardId === detail.boardId;
+      if (detail.type === 'diff' || detail.type === 'file') return tab.type === detail.type && pathKey(tab.path ?? '') === pathKey(detail.path ?? '');
+      if (detail.type === 'extension') return tab.type === 'extension' && tab.extensionId === detail.extensionId;
+      return false;
+    });
+    if (existing) {
+      groups.focusTab(existing.id);
+      return;
+    }
+    const root = entry.root;
+    switch (detail.type) {
+      case 'terminal':
+        groups.openTab(groups.activeGroupId(), { type: 'terminal', cwd: root });
+        break;
+      case 'agent':
+        groups.openTab(groups.activeGroupId(), { type: 'agent', agent: defaultAgentCommand(), cwd: root });
+        break;
+      case 'browser':
+        groups.openTab(groups.activeGroupId(), { type: 'browser', root, url: detail.url });
+        break;
+      case 'tasks':
+        groups.openTab(groups.activeGroupId(), { type: 'tasks', root });
+        break;
+      case 'whiteboard':
+        groups.openTab(groups.activeGroupId(), { type: 'whiteboard', boardId: detail.boardId, root, cwd: '' });
+        break;
+      case 'diff':
+        groups.openTab(groups.activeGroupId(), { type: 'diff', path: detail.path, root, pinned: false });
+        break;
+      case 'file':
+        groups.openTab(groups.activeGroupId(), { type: 'file', path: detail.path, root, pinned: false });
+        break;
+      case 'extension':
+        groups.openTab(groups.activeGroupId(), { type: 'extension', extensionId: detail.extensionId, root, cwd: '' });
+        break;
+    }
+  });
+  window.addEventListener(EVENTS.tabCloseWindow, (event) => {
+    const detail = (event as CustomEvent<{ workspace?: string; tabId?: string }>).detail;
+    if (!detail?.workspace || !detail.tabId) return;
+    const entry = workspace.list().find((item) => sameRoot(item.root, detail.workspace!));
+    if (entry?.groups) void entry.groups.closeTabById(detail.tabId);
+  });
   sidebar.applyUi(savedUi);
   sidebar.init();
   startSession({ workspace, sidebar });

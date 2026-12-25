@@ -89,6 +89,14 @@ function sanitizeTab(raw: unknown, knownTypes: Set<string>): SerializedTab | nul
     if (typeof record.url === 'string' && isHttpUrl(record.url)) tab.url = record.url;
     if (isBrowserWidthPreset(record.widthPreset)) tab.widthPreset = record.widthPreset;
   }
+  if (type === 'whiteboard') {
+    if (typeof record.boardId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(record.boardId)) return null;
+    tab.boardId = record.boardId;
+    if (typeof record.title === 'string') {
+      const title = record.title.trim();
+      if (title) tab.title = title.slice(0, 120);
+    }
+  }
   return tab;
 }
 

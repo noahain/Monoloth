@@ -1,6 +1,6 @@
 import { isDialogSuppressed, open as openDialog } from './dialog';
 import { enhanceLiquidGlass } from './liquid-glass';
-import { motionMode, reducedMotion } from './motion';
+import { motionMode } from './motion';
 import { cleanupDialogFusion, closeDialogFusion, openDialogFusion } from './overlay-fusion';
 import { acquireOverlay, overlayViewportRect } from './overlay-lock';
 import { show as showToast } from './toast';
@@ -295,10 +295,6 @@ export function openConnectionDialog(options: {
     dialog.addEventListener('close', () => {
       if (settled) return;
       settled = true;
-      if (reducedMotion()) {
-        removeDialog();
-        return;
-      }
       window.setTimeout(removeDialog, motionMode() === 'fluid' ? 190 : 110);
     });
 

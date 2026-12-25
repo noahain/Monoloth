@@ -14,6 +14,8 @@ mod pty;
 mod services;
 mod tasks;
 mod terminal_output;
+pub(crate) mod whiteboard_snapshot;
+mod whiteboards;
 pub use mcp_bridge::run_mcp_stdio_bridge;
 
 #[derive(Clone)]
@@ -336,6 +338,7 @@ pub fn run() {
         .manage(native_context::NativeContextState::default())
         .manage(mcp::McpState::default())
         .manage(tasks::TasksStore::new())
+        .manage(whiteboards::WhiteboardsStore::new())
         .manage(CancelDownloadState::default())
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
@@ -345,6 +348,7 @@ pub fn run() {
             commands::set_many_config,
             commands::pick_directory,
             commands::pick_file,
+            commands::pick_save_path,
             commands::list_directory,
             commands::get_drives,
             commands::get_path_info,
@@ -359,6 +363,8 @@ pub fn run() {
             commands::write_text_file,
             commands::read_clipboard,
             commands::write_clipboard_files,
+            commands::read_clipboard_image,
+            commands::write_clipboard_image,
             commands::watch_tree,
             commands::create_directory,
             commands::backup_config,
@@ -380,6 +386,17 @@ pub fn run() {
             commands::update_task_note,
             commands::delete_task_note,
             commands::reset_task_storage,
+            commands::whiteboards_list,
+            commands::get_whiteboard,
+            commands::create_whiteboard,
+            commands::rename_whiteboard,
+            commands::duplicate_whiteboard,
+            commands::delete_whiteboard,
+            commands::commit_whiteboard,
+            commands::import_whiteboard_asset,
+            commands::import_whiteboard_asset_from_path,
+            commands::read_whiteboard_asset,
+            commands::write_export_file,
             commands::sync_native_state,
             commands::browser_create,
             commands::browser_set_bounds,

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   WARMUP_RETRY_LIMIT,
-  canWarmAnimations,
   createWarmupScheduler,
   type WarmupEnvironment
 } from './warmup';
@@ -25,12 +24,6 @@ function settle(): Promise<void> {
 }
 
 describe('animation warmup', () => {
-  it('is eligible only for fluid motion without reduced motion', () => {
-    expect(canWarmAnimations('fluid', false)).toBe(true);
-    expect(canWarmAnimations('legacy', false)).toBe(false);
-    expect(canWarmAnimations('fluid', true)).toBe(false);
-  });
-
   it('skips fonts, idle, and probes when the app is not eligible', () => {
     const waitForFonts = vi.fn(() => Promise.resolve());
     const whenIdle = vi.fn((task: () => void) => { task(); });

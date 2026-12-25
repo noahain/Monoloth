@@ -1,9 +1,10 @@
 import { copyText } from './clipboard';
 import { closeContextMenu, isContextMenuOpen, showContextMenu, showMenuAt, type ContextMenuItem } from './context-menu';
 import { isDialogSuppressed, showConfirm, showPrompt } from './dialog';
+import { EVENTS } from './events';
 import { fileIconElement, type FileIconStyle } from './file-icons';
 import { svgIcon } from './icons';
-import { motionMode, readEasing, reducedMotion, revealElement, runAnim, settleGhost } from './motion';
+import { motionMode, readEasing, revealElement, runAnim, settleGhost } from './motion';
 import { baseName, isPathUnder, joinPath, pathKey, replacePathPrefix } from './paths';
 import { matches } from './shortcuts';
 import { syncSegIndicator } from './seg';
@@ -379,7 +380,6 @@ function captureRowTops(): Map<string, number> {
 /* rows below the folder slide to their new slots; revealed children fade in,
    so the tree grows instead of jumping a row at a time */
 function animateRows(tops: Map<string, number>): void {
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
   const container = document.getElementById('view-files');
   if (!container) return;
 
@@ -956,6 +956,17 @@ function installExternalDrop(): void {
         x: position.x / window.devicePixelRatio,
         y: position.y / window.devicePixelRatio
       };
+    const paths = payload.paths ?? [];
+    if (payload.type === 'drop' && paths.length > 0) {
+      const claimed = !window.dispatchEvent(new CustomEvent(EVENTS.whiteboardDropWindow, {
+        detail: { x: logical.x, y: logical.y, paths },
+        cancelable: true
+      }));
+      if (claimed) {
+        clearDropHighlight();
+        return;
+      }
+    }
     const target = dropTargetAt(logical.x, logical.y);
     if (!target) {
       clearDropHighlight();
@@ -966,7 +977,6 @@ function installExternalDrop(): void {
     if (payload.type !== 'drop') return;
 
     clearDropHighlight();
-    const paths = payload.paths ?? [];
     if (paths.length > 0) importExternal(paths, target.dir);
   }).catch(() => {});
 }
@@ -1585,7 +1595,7 @@ function animateWorkspaceMenuUpdate(): void {
   const iconKey = pendingWorkspaceIconKey;
   pendingWorkspaceMenuSnapshot = null;
   pendingWorkspaceIconKey = null;
-  if (!snapshot || reducedMotion()) return;
+  if (!snapshot) return;
   const menu = document.querySelector<HTMLElement>('.ws-menu.context-menu--wide');
   if (!menu) return;
   const fluid = motionMode() === 'fluid';

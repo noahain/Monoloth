@@ -18,6 +18,17 @@ pub struct TerminalContext {
     pub workspace: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TabContext {
+    pub tab_id: String,
+    #[serde(rename = "type")]
+    pub tab_type: String,
+    pub title: String,
+    pub workspace: String,
+    pub active: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeContextSnapshot {
@@ -33,6 +44,8 @@ pub struct NativeContextSnapshot {
     pub default_browser_id: Option<String>,
     #[serde(default)]
     pub terminals: Vec<TerminalContext>,
+    #[serde(default)]
+    pub tabs: Vec<TabContext>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -43,6 +56,7 @@ struct Inner {
     default_terminal_id: Option<String>,
     default_browser_id: Option<String>,
     terminals: Vec<TerminalContext>,
+    tabs: Vec<TabContext>,
     terminal_focus: HashMap<String, u64>,
 }
 
@@ -79,6 +93,7 @@ impl NativeContextState {
         inner.active_workspace = snapshot.active_workspace;
         inner.open_workspaces = snapshot.open_workspaces;
         inner.terminals = snapshot.terminals;
+        inner.tabs = snapshot.tabs;
         let next_terminal = snapshot.default_terminal_id.filter(|value| !value.is_empty());
         if let Some(id) = &next_terminal {
             inner.terminal_focus.insert(id.clone(), self.focus_seq.fetch_add(1, Ordering::SeqCst));
@@ -94,6 +109,10 @@ impl NativeContextState {
 
     pub fn terminals(&self) -> Vec<TerminalContext> {
         self.inner.lock().terminals.clone()
+    }
+
+    pub fn tabs(&self) -> Vec<TabContext> {
+        self.inner.lock().tabs.clone()
     }
 
     pub fn default_terminal_id(&self) -> Option<String> {

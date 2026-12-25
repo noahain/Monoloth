@@ -104,6 +104,7 @@ Monoloth/
 │   │   │   ├── mcp.rs          # MCP settings and listener commands
 │   │   │   ├── native_context.rs # Native context sync command
 │   │   │   ├── tasks.rs        # Tasks board commands
+│   │   │   ├── whiteboards.rs  # Whiteboard commands and change events
 │   │   │   ├── mod.rs          # Shared path/shell utilities
 │   │   │   ├── profile.rs      # Profile storage for the v2 migration
 │   │   │   ├── services.rs     # Local service connections and streams
@@ -126,6 +127,8 @@ Monoloth/
 │   │   ├── mcp_tools.rs        # MCP tool schemas, permissions, handlers
 │   │   ├── native_context.rs   # Native focus and workspace snapshots
 │   │   ├── tasks.rs            # Tasks board storage and mutations
+│   │   ├── whiteboards.rs      # Whiteboard library storage, validation, assets
+│   │   ├── whiteboard_snapshot.rs # Rust PNG compositor for MCP board snapshots
 │   │   ├── terminal_output.rs  # Bounded terminal output buffers
 │   │   ├── pty.rs              # PtyManager, PTY lifecycle
 │   │   └── services.rs         # LocalServiceState, loopback proxy, streams
@@ -152,6 +155,10 @@ Monoloth/
 │   │   ├── overlay-lock.ts     # Native browser view overlay lock
 │   │   ├── tasks-state.ts      # Tasks board state helpers
 │   │   ├── tasks.ts            # Tasks tab surface
+│   │   ├── whiteboard.ts       # Whiteboard surface, tools, autosave, boards panel
+│   │   ├── whiteboard-model.ts # Whiteboard types, geometry, ops, undo, dirty tracker
+│   │   ├── whiteboard-render.ts # Canvas renderer, rough.js cache, theme palette
+│   │   ├── whiteboard-io.ts    # SVG export, clipboard and export helpers
 │   │   ├── surface-icon.ts     # Inline SVG surface tab icons
 │   │   ├── sidebar.ts          # Files/Git views and workspace menu
 │   │   ├── settings.ts         # Settings dialog
@@ -225,6 +232,7 @@ file per concern:
 | `managed.rs` | Listing declared launchers, saving executable overrides, and starting/listing/stopping managed services |
 | `browser.rs` | Creating, sizing, navigating, closing, and clearing embedded browser child webviews; page state and tool evaluation |
 | `tasks.rs` | Workspace-scoped Tasks boards: todo lists, items, notes, atomic storage, corruption reset |
+| `whiteboards.rs` | Workspace-scoped Whiteboard library: board documents, element validation, image asset storage, duplicate and delete, clipboard image and export file commands |
 | `native_context.rs` | Native workspace, tab, focus, and terminal snapshots for MCP target resolution |
 | `mcp.rs` | Local loopback MCP listener, token auth, JSON-RPC tools protocol, and lifecycle status |
 | `window.rs` | Custom titlebar controls (minimize, maximize, close) |
@@ -259,6 +267,7 @@ The core subsystems sit one level up:
   generated loopback ports and credentials, polls readiness, reuses or reaps
   processes, and manages launcher executable overrides.
 - **`browser.rs`**: owns `BrowserState`, one session per Browser tab (history
+
   entries, current URL and title, loading/error state, focus order, creation
   order). Page instrumentation (`browser_agent.js`) records console, errors,
   history, and network events, while `browser_tools.js` exposes snapshot and
@@ -266,16 +275,26 @@ The core subsystems sit one level up:
   or same-document navigation with a timeout. `clear_browsing_data` clears the
   shared webview profile through the main window.
 - **`events.rs`**: shared backend event-name constants for `tasks-change`,
-  `browser-state`, `browser-menu`, and `browser-menu-prepare`.
+  `whiteboards-change`, `browser-state`, `browser-menu`, and
+  `browser-menu-prepare`.
 - **`tasks.rs`**: owns `TasksStore`, a mutex-guarded, atomically written
   `tasks.json` wrapper with a file-level version and per-workspace boards.
   Mutations validate limits and emit `tasks-change` from command handlers.
+- **`whiteboards.rs`**: owns `WhiteboardsStore`, a mutex-guarded library under
+  `whiteboards/` with `library.json`, `boards/<boardId>.json`, and
+  `assets/<boardId>/`. It validates and normalizes elements, applies commit ops
+  per element with a monotonic revision, imports raster images with size and
+  pixel limits, copies assets on duplicate, removes them on delete, and backs
+  edits with atomic writes. Frontend autosave sends dirty upserts and deletes
+  through `commit_whiteboard`; MCP tools use the same store and every mutation
+  emits `whiteboards-change` for live refresh.
 - **`terminal_output.rs`**: bounded per-PTY output buffers (256 KiB) with
   stripped-output snapshots, size tracking, and exited state, wired into
   `PtyManager` read loops, resize, and termination.
 - **`native_context.rs`**: stores the latest frontend snapshot (open
-  workspaces, plain terminal metadata, default terminal and browser ids) behind
-  an increasing revision guard and resolves MCP targets against live state.
+  workspaces, loaded tabs, plain terminal metadata, default terminal and browser
+  ids) behind an increasing revision guard and resolves MCP targets against live
+  state.
 - **`mcp.rs`**: owns `McpState` and the MCP JSON-RPC protocol. The listener
   binds `127.0.0.1:0`, authenticates the first line with a random token, writes
   `mcp-endpoint.json`, handles `initialize`, `ping`, tool discovery/calls, and
@@ -283,8 +302,16 @@ The core subsystems sit one level up:
 - **`mcp_bridge.rs`**: `run_mcp_stdio_bridge` powers `Monoloth.exe mcp`; it reads
   the endpoint file, connects to loopback, authenticates, and forwards
   newline-delimited JSON-RPC between stdin/stdout and the socket with an 8 MiB
-  line cap. `mcp_tools.rs` defines the 23 tools, permission checks, and tool
-  handlers for terminals, Browser, Tasks, and notes.
+  line cap. `mcp_tools.rs` defines the 38 tools, permission checks, and tool
+  handlers for terminals, Browser, Tasks, notes, Whiteboards, Git diffs, and
+  tabs. `tabs_list` reads the tab list pushed in the native context snapshot;
+  `tab_open` and `tab_close` check the surface-specific permission and emit
+  `tab-open` or `tab-close` for the frontend to open, focus, or close tabs.
+  `whiteboard_open` and `git_open_diff` use the same `tab-open` path.
+  `whiteboard_snapshot` uses `whiteboard_snapshot.rs` to composite placed
+  images, geometric annotations, and text labels (with a built-in bitmap font
+  for text, sticky notes, and frame titles) into a PNG returned as MCP image
+  content.
 
 ## Extensions subsystem
 
@@ -404,7 +431,7 @@ module entry in this order: `lib/xterm.js`, `lib/xterm-addon-fit.js`,
 extensions, migrates and installs the theme with any extension themes, and sets
 up shared interactions (context menu, dialog liquid glass, motion drag
 handlers). After loading Windows PTY info, it registers the terminal, agent,
-file, diff, tasks, browser, and extension surfaces, loads shortcut overrides,
+file, diff, tasks, whiteboard, browser, and extension surfaces, loads shortcut overrides,
 and boots the shell. It then restores settings, workspace session, sidebar UI,
 session persistence, and background; starts the palette, settings, tooltip, and
 updater; opens What's New after the warm-up; and owns the single delegated
@@ -423,6 +450,9 @@ demand without resetting that preference.
   and agent PTY surfaces; `editor.ts` registers the file surface (CodeMirror
   text editing, media routing to image/video/audio surfaces, Markdown/HTML/SVG
   and CSV/TSV previews); `diff.ts` registers the git diff surface;
+  `whiteboard.ts` registers the native Whiteboard canvas surface with pure
+  model/geometry in `whiteboard-model.ts`, canvas and rough.js rendering in
+  `whiteboard-render.ts`, and SVG export and file helpers in `whiteboard-io.ts`;
   `extension-surface.ts` registers the sandboxed extension surface.
 - `workspace.ts` owns the workspace list (pinned flags, active workspace, lazy
   mount/unmount, unload guards, cache limit, session save/restore). Only the
@@ -496,6 +526,10 @@ directory elsewhere):
   the active profile.
 - `tasks.json`: versioned wrapper around per-workspace Tasks boards under
   `boards`; corrupt files are backed up to `tasks.corrupt-<ms>.json` by reset.
+- `whiteboards/`: Whiteboard library: `library.json` maps workspace keys to
+  board summaries, `boards/<boardId>.json` stores each board document and
+  revision, and `assets/<boardId>/<assetId>.<ext>` stores pasted or dropped
+  images. Deleting a board removes its document and asset folder.
 - `mcp-endpoint.json`: active MCP listener port and session token while MCP is
   running; removed on disable or clean exit.
 - `profiles/*.json`: per-profile overrides. Keys not in `GLOBAL_KEYS` are

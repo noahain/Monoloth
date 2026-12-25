@@ -55,6 +55,33 @@
 
     --c-accent-purple: var(--c-accent);
     --c-accent-cyan: color-mix(in srgb, var(--c-accent-blue) 60%, var(--c-accent-green));
+
+    --wb-raw-ink: var(--c-ink);
+    --wb-raw-muted: var(--c-fg-muted);
+    --wb-raw-accent: var(--c-accent);
+    --wb-raw-red: color-mix(in srgb, var(--c-accent-red) 88%, var(--c-ink));
+    --wb-raw-orange: color-mix(in srgb, var(--c-accent-warning) 88%, var(--c-ink));
+    --wb-raw-yellow: color-mix(in srgb, var(--c-accent-warning) 48%, var(--c-ink) 52%);
+    --wb-raw-green: color-mix(in srgb, var(--c-accent-green) 88%, var(--c-ink));
+    --wb-raw-blue: color-mix(in srgb, var(--c-accent-blue) 88%, var(--c-ink));
+    --wb-raw-violet: color-mix(in srgb, var(--c-accent-purple) 85%, var(--c-ink));
+    --wb-raw-pink: color-mix(in srgb, color-mix(in srgb, var(--c-accent-red) 55%, var(--c-accent-purple)) 88%, var(--c-ink));
+    --wb-raw-fill-ink: color-mix(in srgb, var(--c-ink) 10%, transparent);
+    --wb-raw-fill-muted: color-mix(in srgb, var(--c-ink) 6%, transparent);
+    --wb-raw-fill-accent: color-mix(in srgb, var(--c-accent) 22%, transparent);
+    --wb-raw-fill-red: color-mix(in srgb, var(--c-accent-red) 22%, transparent);
+    --wb-raw-fill-orange: color-mix(in srgb, var(--c-accent-warning) 22%, transparent);
+    --wb-raw-fill-yellow: color-mix(in srgb, var(--c-accent-warning) 26%, transparent);
+    --wb-raw-fill-green: color-mix(in srgb, var(--c-accent-green) 22%, transparent);
+    --wb-raw-fill-blue: color-mix(in srgb, var(--c-accent-blue) 22%, transparent);
+    --wb-raw-fill-violet: color-mix(in srgb, var(--c-accent-purple) 22%, transparent);
+    --wb-raw-fill-pink: color-mix(in srgb, color-mix(in srgb, var(--c-accent-red) 55%, var(--c-accent-purple)) 22%, transparent);
+    --wb-raw-canvas: var(--c-canvas);
+    --wb-raw-raised: var(--c-raised);
+    --wb-raw-grid: color-mix(in srgb, var(--c-ink) 14%, transparent);
+    --wb-raw-select: var(--c-accent-text);
+    --wb-raw-frame-label: var(--c-fg-body);
+    --wb-raw-frame-line: color-mix(in srgb, var(--c-ink) 30%, transparent);
 }
 
 /* Graphite is the built-in dark set and the default before JS runs. */

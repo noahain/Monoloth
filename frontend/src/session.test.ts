@@ -145,6 +145,36 @@ describe('session schema', () => {
     ]);
   });
 
+  it('keeps whiteboard tabs with valid board ids and drops invalid ones', () => {
+    const session = sanitizeSession({
+      v: 1,
+      activeWorkspace: 'w1',
+      workspaces: [{
+        id: 'w1',
+        root: 'C:\\repo',
+        activeGroup: 'g1',
+        layout: {
+          kind: 'group',
+          id: 'g1',
+          activeTab: 't1',
+          tabs: [
+            { id: 't1', type: 'whiteboard', boardId: 'wb1234abcd', title: '  Sketch  ', root: 'C:\\repo', pinned: true },
+            { id: 't2', type: 'whiteboard', title: 'missing id', pinned: true },
+            { id: 't3', type: 'whiteboard', boardId: '../escape', pinned: true },
+            { id: 't4', type: 'whiteboard', boardId: 'wb2', title: 'x'.repeat(200), pinned: true }
+          ]
+        }
+      }]
+    }, new Set([...known, 'whiteboard']));
+    const layout = session?.workspaces[0]?.layout;
+    const tabs = layout?.kind === 'group' ? layout.tabs : [];
+
+    expect(tabs).toEqual([
+      { id: 't1', type: 'whiteboard', boardId: 'wb1234abcd', title: 'Sketch', root: 'C:\\repo', pinned: true },
+      { id: 't4', type: 'whiteboard', boardId: 'wb2', title: 'x'.repeat(120), pinned: true }
+    ]);
+  });
+
   it('collapses a one-child split and normalizes sizes', () => {
     const session = sanitizeSession({
       v: 1,

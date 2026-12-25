@@ -15,7 +15,7 @@ import {
 } from './media';
 import { renderMarkdown } from './markdown';
 import { fitScale, formatZoom, nextZoomLevel, zoomScale } from './media-zoom';
-import { motionMode, readEasing, reducedMotion, revealElement, runAnim } from './motion';
+import { motionMode, readEasing, revealElement, runAnim } from './motion';
 import { surfaces, type SurfaceInstance, type SurfaceTab } from './surfaces';
 import { show as showToast } from './toast';
 import { workspace } from './workspace';
@@ -286,7 +286,6 @@ function createVisualMedia(
     canvas.style.height = `${nextHeight}px`;
     if (
       animate
-      && !reducedMotion()
       && Number.isFinite(previousWidth)
       && Number.isFinite(previousHeight)
       && previousWidth > 0

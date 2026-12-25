@@ -14,6 +14,7 @@ export interface SurfaceTab {
   extensionId?: string;
   url?: string;
   widthPreset?: BrowserWidthPreset;
+  boardId?: string;
   pinned?: boolean;
 }
 

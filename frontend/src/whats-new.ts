@@ -14,6 +14,28 @@ export interface WhatsNewRelease {
 }
 
 const RELEASES: Record<string, WhatsNewItem[]> = {
+  '3.4.0': [
+    {
+      icon: 'i-whiteboard',
+      title: 'Whiteboard, built in',
+      body: 'Open a Whiteboard from the New Tab menu for an Excalidraw-inspired canvas with hand-drawn shapes, arrows, freehand pen, text, sticky notes, frames, images, and PNG or SVG export. Boards autosave, follow your theme, and restore with your workspace.'
+    },
+    {
+      icon: 'i-plug',
+      title: 'Whiteboards for your agents',
+      body: 'Agents can list and read workspace whiteboards and render visual snapshots with images, annotations, and text. With Whiteboard editing enabled they can create or edit boards and elements, place images, and watch open boards update live.'
+    },
+    {
+      icon: 'i-git',
+      title: 'Diffs and tabs for agents',
+      body: 'With MCP enabled, agents can open a workspace file\'s git diff and list, open, or close tabs across built-in surfaces. Each surface uses its own Settings → MCP permission, including new Agent tabs, File tabs, and Extension tabs toggles.'
+    },
+    {
+      icon: 'i-check',
+      title: 'Fixes that stick',
+      body: 'Choice dialogs now fit and wrap their buttons, Export and other menu buttons stay visible after closing, and your selected Fluid animations and skins always apply even when Windows effects are off.'
+    }
+  ],
   '3.3.0': [
     {
       icon: 'i-tasks',

@@ -22,6 +22,7 @@ mod tasks;
 mod terminal;
 mod version;
 mod watcher;
+mod whiteboards;
 mod window;
 
 pub use app_icons::*;
@@ -45,6 +46,7 @@ pub use tasks::*;
 pub use terminal::*;
 pub use version::*;
 pub use watcher::*;
+pub use whiteboards::*;
 pub use window::*;
 
 pub(super) fn expand_env_vars(path: &str) -> String {

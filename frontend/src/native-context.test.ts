@@ -33,6 +33,12 @@ describe('buildNativeContext', () => {
     expect(snapshot.activeWorkspace).toBe('C:\\one');
     expect(snapshot.openWorkspaces).toEqual(['C:\\one', 'C:\\two', 'C:\\three']);
     expect(snapshot.terminals.map((entry) => entry.id)).toEqual(['s1', 's2']);
+    expect(snapshot.tabs).toEqual([
+      { tabId: 't1', type: 'terminal', title: 'Terminal', workspace: 'C:\\one', active: false },
+      { tabId: 't2', type: 'browser', title: 'Docs', workspace: 'C:\\one', active: true },
+      { tabId: 't3', type: 'agent', title: 'Agent', workspace: 'C:\\one', active: false },
+      { tabId: 't4', type: 'terminal', title: 'Shell', workspace: 'C:\\two', active: false }
+    ]);
     expect(snapshot.defaultTerminalId).toBe('s1');
     expect(snapshot.defaultBrowserId).toBe('browser-t2-1');
   });
